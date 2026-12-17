@@ -13,6 +13,18 @@ its captures, and nothing else.
 declares each capture's state. `store/seeded.json` names any frame that shows a
 value the app does not own.
 
+## Adding an app
+
+Two lines go in the app's `.gitignore` before the first render:
+
+    __pycache__/
+    *.pyc
+
+`store/make_art.py` imports `sheet`, so Python writes `store/__pycache__/` on
+every run. That directory was committed twice by accident on this fleet because
+nothing ignored it, and a compiled file in a store repo is noise that never
+needs to be there.
+
 ## What the kit refuses to do
 
 Four gates, each one paid for by a defect that shipped or nearly did:
