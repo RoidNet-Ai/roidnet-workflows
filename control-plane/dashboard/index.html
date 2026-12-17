@@ -15,7 +15,7 @@ input,textarea,select{border-radius:8px;padding:11px;border:1px solid #c4d2dc;ba
 #tabs .on{border-color:var(--accent);color:var(--accent)}.hint{background:#fff6e5;color:#805014;border:1px solid #f3d8aa;border-radius:11px;font-size:14px;line-height:1.85;margin:12px 0;padding:12px 15px}
 .box{padding:15px;border:1px solid var(--line);border-radius:12px;min-width:0}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}.cards strong{font-size:22px;display:block;margin:8px 0}.step{padding:14px 0;border-bottom:1px solid var(--line)}.step p{margin:4px 0}
 .pill{background:#edf3f7;color:#3c6072;border-radius:20px;font-size:12px;padding:5px 10px}.good{color:#076a55;background:#dff5ec}.bad{color:#963c32;background:#ffedea}summary{cursor:pointer;font-weight:bold;padding:10px 0}details{margin-top:10px}li{line-height:1.7}code{direction:ltr;display:inline-block;max-width:100%;overflow-wrap:anywhere;color:#3a5365}textarea{min-height:155px;line-height:1.6;margin:10px 0}
-#answer,#photo{width:100%;height:100%;max-height:100%;max-width:100%;border:none;padding:0;background:#f6f7f9}iframe{border:0;width:100%;height:100%;display:block}#photo{background:#102d3a;text-align:center}#photo img{max-width:96vw;max-height:87vh;display:block;margin:2vh auto}dialog>button{margin-top:10px}.shots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:14px 0}.shots button{padding:0;border:none}.shots img{width:100%;border-radius:7px;display:block}.shots .wide{grid-column:span 2}#content{min-height:380px;overflow-wrap:anywhere}#content h3{margin:12px 0 6px}
+#answer,#photo{width:100vw;height:100dvh;max-height:none;max-width:none;position:fixed;inset:0;margin:0;border:none;padding:0;background:#f6f7f9}iframe{border:0;width:100vw;height:100dvh;display:block}#photo{background:#102d3a;text-align:center}#photo img{max-width:96vw;max-height:87vh;display:block;margin:2vh auto}dialog>button{margin-top:10px}.shots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:14px 0}.shots button{padding:0;border:none}.shots img{width:100%;border-radius:7px;display:block}.shots .wide{grid-column:span 2}#content{min-height:380px;overflow-wrap:anywhere}#content h3{margin:12px 0 6px}
 #note{padding:12px;margin-top:14px;display:none}.run{padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}.run small{direction:ltr}.table{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px;text-align:right}td,th{border-bottom:1px solid var(--line);padding:11px;white-space:nowrap}
 @media(max-width:800px){main{padding:15px 10px}.grid{grid-template-columns:1fr;gap:10px}#rows{max-height:185px}#detail,.pad{padding:14px}.cards{gap:7px}.box{padding:10px}header{padding:15px}h1{font-size:22px}#filters{flex-wrap:nowrap;overflow:auto;padding-bottom:4px}#filters button{flex:none}.shots{grid-template-columns:repeat(4,1fr)}#tabs{gap:14px}header span{font-size:11px}.cards strong{font-size:19px}}
 </style></head><body>
@@ -53,13 +53,15 @@ $('q').oninput=()=>list(true);
 $('filters').onclick=ev=>{let b=ev.target.closest('[data-filter]');if(b){filter=b.dataset.filter;$('q').value='';list(true)}};
 $('rows').onclick=ev=>{let b=ev.target.closest('[data-id]');if(!b)return;item=rows.find(r=>r.id===b.dataset.id);tab='pipeline';list(false);detail()};
 function showForm(){
- const f=d.forms[item.id],frame=$('answer').querySelector('iframe');
+ const f=d.forms[item.id],frame=document.createElement('iframe');
+ frame.title='أجوبة المتاجر';frame.allow='clipboard-write';frame.setAttribute('sandbox','allow-scripts allow-downloads');
+ $('answer').replaceChildren(frame);
  const payload=JSON.stringify(f).replace(/</g,'\\u003c');
  let html=d.answer_template.replace('const $=s=>',()=> 'const form='+payload+';const fetch=async u=>({ok:true,json:async()=>u.startsWith("data/index")?[form]:form});const $=s=>');
  html=html.replace('addEventListener("hashchange",route);route();','app(form.id).then(()=>{document.querySelector(".back").onclick=e=>{e.preventDefault();parent.postMessage("return-board","*")}});');
- frame.srcdoc=html;$('answer').showModal()
+ $('answer').showModal();frame.srcdoc=html
 }
-window.addEventListener('message',ev=>{if(ev.source===$('answer').querySelector('iframe').contentWindow&&ev.data==='return-board')$('answer').close()});
+window.addEventListener('message',ev=>{if(ev.data==='return-board'&&ev.source===$('answer').querySelector('iframe')?.contentWindow){$('answer').close();$('answer').replaceChildren()}});
 function evidence(k){let v=e[k];return v?a(run(v.run_id),'فحص '+v.created_at.slice(0,10)):'<small>بحاجة إلى فحص</small>'}
 function service(){
  const lines=k=>e[k]?.observations||[],num=(k,rx)=>lines(k).join('\n').match(rx)?.[1]??'—';
@@ -92,7 +94,7 @@ function detail(){
  const flags=[...(item.warnings||[]),...(item.duplicate?['ظهر هذا التطبيق مرتين في القائمة، وتم توحيده هنا.']:[]),...(item.conflict?['فلتر الواجهة يختلف عن حالة ملف البيانات.']:[])];
  if(tab==='pipeline'){
  let states=is?{research:'يحتاج مقارنة بصرية',build:d.version,billing:'راجع فحوص الخدمات',quality:d.checks.gates==='success'?'Gates ناجح':'مراجعة',listing:d.media.filter(x=>x.valid).length+' / 42',forms:'مراجعة التصريحات',release:'يتطلب موافقة',verify:'تحقق من المتجر'}:{forms:item.answers?'الصفحة متاحة':'لم تجهّز بعد'};
- $('content').innerHTML=flags.map(hint).join('')+(is?'<div class="flex spread"><bdi><code>'+d.app_sha.slice(0,10)+'</code></bdi>'+a(repo+'actions/workflows/control-plane.yml','فتح التشغيل على GitHub')+'</div>'+[...d.issues,...d.visual_notes].map(hint).join(''): '<p>بيانات من قائمة التطبيقات. التشغيل التجريبي مخصّص لـ Islamic Quiz.</p>')+
+ $('content').innerHTML=flags.map(hint).join('')+(is?'<div class="flex spread"><bdi><code>'+d.app_sha.slice(0,10)+'</code></bdi>'+a(repo+'actions','فتح التشغيل على GitHub')+'</div>'+[...d.issues,...d.visual_notes].map(hint).join(''): '<p>بيانات من قائمة التطبيقات. التشغيل التجريبي مخصّص لـ Islamic Quiz.</p>')+
  d.roles.map(([k,n,desc])=>'<div class="step"><div class="flex spread"><b>'+esc(n)+'</b><span class="pill">'+esc(states[k]||'لم يُفحص')+'</span></div><p>'+esc(desc)+'</p></div>').join('')+
  '<details><summary>مصدر القائمة</summary><p>'+d.raw_count+' سجل قبل توحيد المكرّر. الحالات من تصنيفات اللوحة القديمة، وقد تختلف عن وضع المتجر.</p>'+a(gh+'roidnet-dashboard/tree/'+d.dash_sha,'ملفات اللوحة')+'</details>'
  }else if(tab==='art'){

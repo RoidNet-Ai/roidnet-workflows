@@ -44,9 +44,13 @@ with sync_playwright() as p:
   t.click('#back');t.click('[data-filter=missing]');print('missing',t.locator('.entry').count())
   t.click('[data-filter=forms]')
   for x in range(t.locator('.entry').count()):
-   t.locator('.entry').nth(x).click()
+   row=t.locator('.entry').nth(x)
+   print('opening',x,row.get_attribute('data-id'),flush=True)
+   row.click()
    t.click('#answers')
+   t.locator('#answer[open]').wait_for()
    fr.locator('a.dl').wait_for()
+   assert fr.locator('a.dl').get_attribute('download')=='data_safety_'+row.get_attribute('data-id')+'.csv'
    fr.locator('.back').click()
    t.locator('#answer').wait_for(state='hidden')
   print('All answer views opened')

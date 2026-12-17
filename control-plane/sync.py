@@ -5,6 +5,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 from urllib.parse import quote
 from pipeline import assets, build, write
+from evidence import collect_evidence
 
 APP = 'islamicquiz'
 DASH = 'roidnet-dashboard'
@@ -67,6 +68,7 @@ def fetch(root):
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         forms=dict(pool.map(form,json.loads((root/'index.json').read_text())))
         list(pool.map(media,assets()))
+    (root/'observations.json').write_text(json.dumps(collect_evidence()))
     (root/'forms.json').write_text(json.dumps(forms,ensure_ascii=False))
 
 if __name__=='__main__':
