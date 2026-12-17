@@ -12,6 +12,7 @@ Arabic is shaped by libraqm (PIL feature "raqm") with direction='rtl'.
 from __future__ import annotations
 
 import os
+import zlib
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 assert features.check("raqm"), "libraqm required for correct Arabic shaping"
@@ -171,7 +172,12 @@ def compose(screen: Image.Image, W: int, H: int, palette, pill: str,
     """
     top, bottom, pill_col, accent, text_col = palette
     u = W / 1320.0
-    img = decorate(vertical(W, H, top, bottom), accent, hash(pill) % 7)
+    # A stable seed. Python's hash() of a str changes with PYTHONHASHSEED, so a
+    # frame's decoration would differ from process to process and a re-render of
+    # unchanged copy would not reproduce its own pixels. crc32 is the same
+    # number in every process and on every machine.
+    img = decorate(vertical(W, H, top, bottom), accent,
+                   zlib.crc32(pill.encode('utf-8')) % 7)
     d = ImageDraw.Draw(img)
 
     # keyword pill, uppercase, centred at the top
