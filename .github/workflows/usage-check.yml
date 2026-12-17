@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   inspect:
-    if: github.repository_id == '1500546152' && github.run_attempt == '1' && github.event.before == 'eab10ea37f9f21c4bdae5cdbcde7f005dd9fe9c8'
+    if: github.repository_id == '1500546152' && github.run_attempt == '1' && github.event.before == '0b97a2ac3e2900e41cba2766fb77bce17f3cff40'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -39,7 +39,7 @@ jobs:
           async function run(){
             const token=(process.env.CF_TOKEN||'').trim()
             const id=(process.env.CF_ACCOUNT||'').trim()
-            if(!token||!/^[a-f0-9]{32}$/i.test(id))throw new Error('configuration')
+            if(!token||!/^[a-f0-9]{32}$/i.test(id)){seal({problem:!token?'missing_token':!id?'missing_account':'invalid_account_format'});process.exitCode=1;return}
             const report=[]
             const now=new Date(), midnight=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())
             let variant=0
@@ -49,15 +49,16 @@ jobs:
               const day=start.toISOString().slice(0,10)
               let rows,problem='no_data'
               for(;variant<3;variant++){
-                const query='query Usage($id: string!, $start: '+(variant===1?'string':'Time')+'!, $end: '+(variant===1?'string':'Time')+'!) { viewer { accounts(filter:{accountTag:$id}) { workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$start, datetime_leq:$end}) { dimensions {status '+(variant===2?'':'scriptName')+'} sum {requests errors} } } } }'
+                const template='query Usage($id: string!, $start: '+(variant===1?'string':'Time')+'!, $end: '+(variant===1?'string':'Time')+'!) { viewer { accounts(filter:{accountTag:$id}) { workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$start, datetime_leq:$end}) { dimensions {status '+(variant===2?'':'scriptName')+'} sum {requests errors} } } } }'
+                const query=variant===0?template.replace(/^query Usage.*?\) \{ viewer/,'query Usage { viewer').replace('$id',JSON.stringify(id)).replace('$start',JSON.stringify(start.toISOString().slice(0,19)+'Z')).replace('$end',JSON.stringify(end.toISOString().slice(0,19)+'Z')):template
                 const res=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',redirect:'error',
                   signal:AbortSignal.timeout(8500),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-                  body:JSON.stringify({query,variables:{id,start:start.toISOString().slice(0,19)+'Z',end:end.toISOString().slice(0,19)+'Z'}})})
+                  body:JSON.stringify(variant===0?{query}:{query,variables:{id,start:start.toISOString().slice(0,19)+'Z',end:end.toISOString().slice(0,19)+'Z'}})})
                 if(!res.ok){problem='http_'+res.status;break}
                 const result=await res.json()
                 if(result.errors?.length){
                   const cause=result.errors.map(x=>x.message).join(' ')
-                  if(/unknown field|must be of type|invalid type|expected type|cannot query|variable .*type/i.test(cause)){problem='schema';continue}
+                  if(/unknown type|unknown field|must be of type|invalid type|expected type|cannot query|variable .*type/i.test(cause)){problem='schema';continue}
                   problem=/permission|auth|forbidden|access denied/i.test(cause)?'access':/retention|older|time range|too far/i.test(cause)?'retention':'graphql'
                   break
                 }
@@ -86,4 +87,5 @@ jobs:
             if(!report.some(x=>x.requests!==undefined))process.exitCode=1
           }
           run().catch(()=>{seal({problem:'configuration_or_network'});process.exitCode=1})
+
           JS
