@@ -15,7 +15,10 @@ APPLE_FRAMES = 10
 
 # A price the buyer will hold the app to. If a frame shows one, it has to say
 # where it came from.
-_PRICE = re.compile(r'(\$|£|€|SAR|AED|USD|ريال|درهم)\s?\d|(\d+[.,]\d{2})')
+# A price is a currency marker, or an amount with exactly two decimals. A
+# thousands-separated count such as "94,800 receipts" is not a price, and the
+# lookahead is what tells the two apart.
+_PRICE = re.compile(r'(\$|£|€|SAR|AED|USD|ريال|درهم)\s?\d|(\d+[.,]\d{2})(?!\d)')
 
 
 class GateError(SystemExit):
