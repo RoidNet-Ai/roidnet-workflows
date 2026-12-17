@@ -1,0 +1,57 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import sys,shutil
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),args=['--no-sandbox'])
+ try:
+  t=b.new_page(viewport={'width':1360,'height':900},accept_downloads=True)
+  t.set_default_timeout(12000)
+  t.on('pageerror',lambda x:print("JS error",x))
+  t.goto((Path(__file__).resolve().parents[1]/'output/index.html').as_uri())
+  print(t.locator('#heading').inner_text())
+  assert t.locator('.entry').count()>0
+  t.click('#answers')
+  fr=t.frame_locator('#answer iframe')
+  print(fr.locator('h1').inner_text(),fr.locator('.tag').count())
+  fr.locator('#basic [data-i]').first.click()
+  assert 'تم' in fr.locator('#toast').inner_text()
+  with t.expect_download() as a:fr.locator('a.dl').click()
+  print(a.value.suggested_filename, a.value.path().stat().st_size)
+  fr.locator('.back').click()
+  t.click('#art')
+  assert t.locator('#content img').count()==21
+  t.click('[data-photo="0"]')
+  t.click('#photo button')
+  t.click('#langen')
+  t.click('#services')
+  print(t.locator('#content').inner_text()[:350])
+  t.click('#runs');t.fill('#findrun','Gates')
+  print(t.locator('.run').count())
+  t.set_viewport_size({'width':390,'height':844})
+  t.click('#pipeline')
+  assert t.evaluate('document.body.scrollWidth')<=390
+  print('mobile width', t.evaluate("document.body.scrollWidth"))
+  t.fill('#q','islamicquiz')
+  t.click('#agent')
+  t.fill('#task','راجع صور التطبيق')
+  with t.expect_download() as a:t.click('#save')
+  print(a.value.suggested_filename)
+  t.click('#new')
+  t.fill('#newid','roidnet-test-123')
+  t.fill('#task','build demo')
+  with t.expect_download() as a:t.click('#save')
+  print(a.value.suggested_filename)
+  t.click('#back');t.click('[data-filter=missing]');print('missing',t.locator('.entry').count())
+  t.click('[data-filter=forms]')
+  for x in range(t.locator('.entry').count()):
+   row=t.locator('.entry').nth(x)
+   print('opening',x,row.get_attribute('data-id'),flush=True)
+   row.click()
+   t.click('#answers')
+   t.locator('#answer[open]').wait_for()
+   fr.locator('a.dl').wait_for()
+   assert fr.locator('a.dl').get_attribute('download')=='data_safety_'+row.get_attribute('data-id')+'.csv'
+   fr.locator('.back').click()
+   t.locator('#answer').wait_for(state='hidden')
+  print('All answer views opened')
+ finally:b.close()
