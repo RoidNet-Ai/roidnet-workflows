@@ -1,0 +1,41 @@
+name: Control Plane checks
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['control-plane/**','.github/workflows/control-plane-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: control-plane
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p 'test_*.py'
+      - name: Check the non-publishing run plan
+        run: python runner.py prepare --version 1.0.0+4
+      - name: Build report from public repositories
+        env:
+          ROIDNET_GITHUB_READ_TOKEN: ${{ github.token }}
+        run: python sync.py
+      - name: Check the agent bridge and the Arabic app including the answer pages
+        run: |
+          python -m pip install -q -r requirements.txt playwright
+          python tests/mcp_smoke.py
+          python tests/browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: public-pilot-report
+          path: |
+            control-plane/output/index.html
+            control-plane/output/portfolio.json
+          retention-days: 3

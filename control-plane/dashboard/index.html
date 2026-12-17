@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoidNet • إدارة التطبيقات</title>
+<style>
+:root{--ink:#122c3a;--quiet:#587080;--blue:#1756ae;--bg:#f3f6f9;--line:#dae3ea;--accent:#087f72;--white:#fff;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+*{box-sizing:border-box}body,h1,h2,h3,p{margin:0}button,input,select,textarea{font:inherit;color:inherit}button,a{cursor:pointer}a{text-decoration:none;color:var(--blue)}a:hover{text-decoration:underline}
+header{background:#102d3a;color:white;display:flex;align-items:center;padding:18px 4vw;justify-content:space-between;gap:14px}header strong{font:800 23px Arial;letter-spacing:-.8px}header span{color:#bdd2dd;font-size:13px}header b{color:#73ebcf}
+main{max-width:1520px;margin:auto;padding:22px 3vw 60px}.flex{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}
+button,.button{background:white;border:1px solid var(--line);padding:9px 14px;border-radius:9px;font-weight:600;font-size:14px}button:hover,.button:hover{border-color:var(--accent);text-decoration:none}button.selected,.primary{background:var(--accent);border-color:var(--accent);color:white}h1{font-size:25px}h2{font-size:19px}h3{font-size:16px}p,small,.quiet{color:var(--quiet);font-size:14px;line-height:1.7}small{font-size:12px}bdi{overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(265px,29%) minmax(0,1fr);gap:18px;margin-top:19px;align-items:start}.panel,aside{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden;min-width:0}
+#filters{margin-top:18px}#filters button{display:flex;align-items:center;gap:14px}#filters b{font-size:17px;font-variant-numeric:tabular-nums}
+input,textarea,select{border-radius:8px;padding:11px;border:1px solid #c4d2dc;background:white;width:100%;min-width:0}input:focus,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #59b7d5;outline-offset:1px}
+#rows{max-height:72vh;overflow:auto;padding:0 8px 8px}.entry{display:block;text-align:right;border-radius:10px;border:1px solid transparent;background:white;width:100%;padding:12px 13px}.entry+.entry{border-top-color:var(--line)}.entry span,.entry small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.entry small{margin-top:5px;font:12px monospace;text-align:right}.entry.chosen{background:#e0f4f1;color:#006b60;border-color:#a4d7cd}.entry i{font-style:normal;font-size:11px;color:#a1550a}
+.pad{padding:18px 20px}#detail{padding:22px}#tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:14px 0;overflow:auto}#tabs button{flex:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px 3px;color:var(--quiet)}
+#tabs .on{border-color:var(--accent);color:var(--accent)}.hint{background:#fff6e5;color:#805014;border:1px solid #f3d8aa;border-radius:11px;font-size:14px;line-height:1.85;margin:12px 0;padding:12px 15px}
+.box{padding:15px;border:1px solid var(--line);border-radius:12px;min-width:0}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}.cards strong{font-size:22px;display:block;margin:8px 0}.step{padding:14px 0;border-bottom:1px solid var(--line)}.step p{margin:4px 0}
+.pill{background:#edf3f7;color:#3c6072;border-radius:20px;font-size:12px;padding:5px 10px}.good{color:#076a55;background:#dff5ec}.bad{color:#963c32;background:#ffedea}summary{cursor:pointer;font-weight:bold;padding:10px 0}details{margin-top:10px}li{line-height:1.7}code{direction:ltr;display:inline-block;max-width:100%;overflow-wrap:anywhere;color:#3a5365}textarea{min-height:155px;line-height:1.6;margin:10px 0}
+#answer,#photo{width:100%;height:100%;max-height:100%;max-width:100%;border:none;padding:0;background:#f6f7f9}iframe{border:0;width:100%;height:100%;display:block}#photo{background:#102d3a;text-align:center}#photo img{max-width:96vw;max-height:87vh;display:block;margin:2vh auto}dialog>button{margin-top:10px}.shots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:14px 0}.shots button{padding:0;border:none}.shots img{width:100%;border-radius:7px;display:block}.shots .wide{grid-column:span 2}#content{min-height:380px;overflow-wrap:anywhere}#content h3{margin:12px 0 6px}
+#note{padding:12px;margin-top:14px;display:none}.run{padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}.run small{direction:ltr}.table{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px;text-align:right}td,th{border-bottom:1px solid var(--line);padding:11px;white-space:nowrap}
+@media(max-width:800px){main{padding:15px 10px}.grid{grid-template-columns:1fr;gap:10px}#rows{max-height:185px}#detail,.pad{padding:14px}.cards{gap:7px}.box{padding:10px}header{padding:15px}h1{font-size:22px}#filters{flex-wrap:nowrap;overflow:auto;padding-bottom:4px}#filters button{flex:none}.shots{grid-template-columns:repeat(4,1fr)}#tabs{gap:14px}header span{font-size:11px}.cards strong{font-size:19px}}
+</style></head><body>
+<header><strong dir="ltr">RoidNet <b>·</b></strong><span id="stamp"></span></header>
+<main><div class="flex spread"><h1>إدارة التطبيقات</h1><button class="primary" id="new">+ مشروع جديد</button></div>
+<div id="filters" class="flex"></div>
+<div class="grid"><aside><div class="pad"><input id="q" type="search" placeholder="اسم التطبيق أو الباكج" aria-label="بحث في التطبيقات"><small id="total"></small></div><div id="rows"></div></aside>
+<section class="panel" id="detail"><div id="heading"></div><nav id="tabs"></nav><div id="content"></div><p role="status" id="note"></p></section></div></main>
+<dialog id="answer"><iframe title="أجوبة المتاجر" allow="clipboard-write" sandbox="allow-scripts allow-downloads"></iframe></dialog>
+<dialog id="photo"><button>العودة للصور</button><img alt="معاينة الصورة"></dialog>
+<script type="application/json" id="snapshot">__PILOT_SNAPSHOT__</script>
+<script>
+const d=JSON.parse(document.querySelector('#snapshot').textContent), $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gh='https://github.com/RoidNet-Ai/',repo=gh+'islamicquiz/',run=id=>repo+'actions/runs/'+Number(id);
+const a=(url,t)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(t)+'</a>';
+const button=(id,title,cls='')=>'<button class="'+cls+'" id="'+id+'">'+esc(title)+'</button>';
+const hint=s=>'<div class="hint">'+esc(s)+'</div>',kv=(t,v,sub)=>'<div class="box"><p>'+esc(t)+'</p><strong><bdi>'+esc(v)+'</bdi></strong>'+sub+'</div>';
+const bind=(id,f)=>{if($(id))$(id).onclick=f};
+const text=(id,v)=>$(id).textContent=v;
+function note(v){$('note').style.display='block';text('note',v)}
+function exportFile(value,file){let u=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),b=document.createElement('a');b.href=u;b.download=file;b.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+const rows=d.catalog||[],pilot='islamicquiz',e=d.evidence||{},langs={ar:'العربية',en:'English'};
+let item=rows[0],filter='active',tab='pipeline',lang='ar';
+const filters={active:['قيد العمل',r=>r.group==='active'],all:['الكل',r=>true],done:['منتهية في اللوحة القديمة',r=>r.group==='done'],rest:['قائمة الانتظار',r=>r.group==='rest'],forms:['صفحات الأجوبة',r=>r.answers],missing:['ناقص Play',r=>r.answers&&!r.play],conflict:['تعارض الحالة',r=>r.conflict]};
+function list(reset){
+ $('filters').innerHTML=Object.entries(filters).map(([k,[t,fn]])=>'<button data-filter="'+k+'" class="'+(k===filter?'selected':'')+'">'+t+'<b>'+rows.filter(fn).length+'</b></button>').join('');
+ let q=$('q').value.toLowerCase().trim(),found=rows.filter(r=>(q||filters[filter][1](r))&&[r.id,r.name,r.ar,r.package].join(' ').toLowerCase().includes(q));
+ text('total',found.length+' تطبيق'+(q?' · بحث في كل المجموعات':''));
+ if(reset)item=found[0];
+ $('rows').innerHTML=found.map(r=>'<button class="entry '+(item===r?'chosen':'')+'" data-id="'+esc(r.id)+'"><span>'+esc(r.ar||r.name||r.id)+'</span><small dir="ltr">'+esc(r.package)+'</small>'+(r.conflict?'<i>تعارض الحالة</i>':'')+'</button>').join('')||'<p class="pad">ما في نتائج مطابقة.</p>';
+ if(reset){$('rows').scrollTop=0;tab='pipeline';detail()}
+}
+$('q').oninput=()=>list(true);
+$('filters').onclick=ev=>{let b=ev.target.closest('[data-filter]');if(b){filter=b.dataset.filter;$('q').value='';list(true)}};
+$('rows').onclick=ev=>{let b=ev.target.closest('[data-id]');if(!b)return;item=rows.find(r=>r.id===b.dataset.id);tab='pipeline';list(false);detail()};
+function showForm(){
+ const f=d.forms[item.id],frame=$('answer').querySelector('iframe');
+ const payload=JSON.stringify(f).replace(/</g,'\\u003c');
+ let html=d.answer_template.replace('const $=s=>',()=> 'const form='+payload+';const fetch=async u=>({ok:true,json:async()=>u.startsWith("data/index")?[form]:form});const $=s=>');
+ html=html.replace('addEventListener("hashchange",route);route();','app(form.id).then(()=>{document.querySelector(".back").onclick=e=>{e.preventDefault();parent.postMessage("return-board","*")}});');
+ frame.srcdoc=html;$('answer').showModal()
+}
+window.addEventListener('message',ev=>{if(ev.source===$('answer').querySelector('iframe').contentWindow&&ev.data==='return-board')$('answer').close()});
+function evidence(k){let v=e[k];return v?a(run(v.run_id),'فحص '+v.created_at.slice(0,10)):'<small>بحاجة إلى فحص</small>'}
+function service(){
+ const lines=k=>e[k]?.observations||[],num=(k,rx)=>lines(k).join('\n').match(rx)?.[1]??'—';
+ const play=num('play',/TRACK production \[\('([a-zA-Z]+)'/),apple=num('asc',/VERSION [\d.]+ ([A-Z_]+)/),rc=num('rc',/PRODUCTS (\d+)/),units=p=>num('admob',new RegExp('FINAL_UNITS_COUNT '+p+' (\\d+)'));
+ const metrics=d.metrics;
+ return '<p>كل نتيجة مرتبطة بتاريخ الفحص. حالة المسار وحدها ما بتثبت إتاحة التطبيق للمستخدمين.</p><div class="cards">'+kv('Google Play · production',play,evidence('play'))+kv('App Store Connect',apple,evidence('asc'))+kv('RevenueCat · المنتجات',rc,evidence('rc'))+kv('AdMob · الوحدات',units('ANDROID')+' Android / '+units('IOS')+' iOS',evidence('admob'))+'</div>'+
+ (lines('ascfail').join(' ').includes('APP_DATA_USAGES_REQUIRED')?hint('توقّف إرسال سابق إلى Apple بسبب أجوبة App Privacy ومتطلبات SECURITY وAIGENERATE. يلزم التحقق من وضعها الحالي.')+evidence('ascfail'):'')+
+ '<h3>أرقام الدخل والاستخدام</h3>'+(metrics?'<pre dir="ltr">'+esc(JSON.stringify(metrics,null,2))+'</pre>':'<p>ما في تقرير مالي مرفق. شغّل التقرير الخاص لعرض الدخل والمشتركين ومرات ظهور الإعلانات.</p>')+
+ Object.keys(e).filter(k=>['play','asc','admob','rc','store'].includes(k)).map(k=>'<details><summary>'+({play:'صور Google Play',asc:'مقاسات Apple وحالة النسخة',admob:'صيغ الإعلانات',rc:'منتجات الاشتراك وحزمها',store:'المنتجات والأسعار حسب البلد'})[k]+'</summary>'+evidence(k)+lines(k).map(l=>'<p dir="ltr">'+esc(l)+'</p>').join('')+'</details>').join('')
+}
+function pictures(){
+ let files=d.media.filter(x=>x.lang===lang);
+ return '<div class="flex">'+Object.entries(langs).map(([k,t])=>button('lang'+k,t,k===lang?'selected':'')).join('')+'<span class="pill">'+files.filter(x=>x.valid).length+' / '+files.length+' ملف مطابق</span></div>'+
+ d.visual_notes.map(hint).join('')+'<p>فحص الملف والمقاس والتكرار لا يحسم جودة التصميم. راجع كل لقطة بالحجم الكامل وقارنها بالمنافسين.</p>'+
+ Object.entries({play:'Google Play',feature:'Feature graphic',iphone:'Apple · iPhone',header:'Header',search:'Search results'}).map(([k,t])=>'<h3>'+t+'</h3><div class="shots">'+files.filter(x=>x.kind===k).map(x=>x.image?'<button class="'+(x.width>x.height?'wide':'')+'" data-photo="'+d.media.indexOf(x)+'"><img alt="'+esc(t)+' '+x.index+'" src="'+x.image+'"><small>'+x.width+' × '+x.height+'</small></button>':hint(x.problem)).join('')+'</div>').join('')
+}
+function plan(){
+ return d.roles.map(([key,label,task])=>({stage:key,name:label,task,skills:d.skills[key].map(x=>x+'/SKILL.md')}))
+}
+function brief(id,request){
+ return {id,request,repository:id===pilot?d.repo:null,base_sha:id===pilot?d.app_sha:null,scope:'plan_and_test',publication_authorized:false,stages:plan(),package:item?.id===id?item.package:null,requirements:['Real app screens only. Benchmark distinct localized visuals against actual competitors.','Per language 8 Play + 1 feature, 10 iPhone + header and search.','Keep answers page design. Resolve evidence conflicts, do not invent declarations.'],findings:id===pilot?d.issues.concat(d.visual_notes):[],source:'RoidNet-Ai/skills',verify_identity_before_execution:true}
+}
+function detail(){
+ $('note').style.display='none';if(!item){text('heading','');text('tabs','');text('content','اختر تطبيقاً');return}
+ let is=item.id===pilot,main=gh+encodeURIComponent(item.id),tabs={pipeline:'مسار العمل',...(is?{services:'المتاجر والدخل',art:'الصور',runs:'الاختبارات والتشغيل'}:{}),agent:'تسليم للوكيل'};
+ $('heading').innerHTML='<div class="flex spread"><div><h2>'+esc(item.ar||item.name)+'</h2><p dir="ltr">'+esc(item.package)+'</p></div><div class="flex">'+(item.answers?button('answers','أجوبة المتاجر','primary'):'')+a(main,'GitHub')+'</div></div>';
+ $('tabs').innerHTML=Object.entries(tabs).map(([k,t])=>button(k,t,tab===k?'on':'')).join('');
+ for(let key of Object.keys(tabs))bind(key,()=>{tab=key;detail()});
+ bind('answers',showForm);
+ const flags=[...(item.warnings||[]),...(item.duplicate?['ظهر هذا التطبيق مرتين في القائمة، وتم توحيده هنا.']:[]),...(item.conflict?['فلتر الواجهة يختلف عن حالة ملف البيانات.']:[])];
+ if(tab==='pipeline'){
+ let states=is?{research:'يحتاج مقارنة بصرية',build:d.version,billing:'راجع فحوص الخدمات',quality:d.checks.gates==='success'?'Gates ناجح':'مراجعة',listing:d.media.filter(x=>x.valid).length+' / 42',forms:'مراجعة التصريحات',release:'يتطلب موافقة',verify:'تحقق من المتجر'}:{forms:item.answers?'الصفحة متاحة':'لم تجهّز بعد'};
+ $('content').innerHTML=flags.map(hint).join('')+(is?'<div class="flex spread"><bdi><code>'+d.app_sha.slice(0,10)+'</code></bdi>'+a(repo+'actions/workflows/control-plane.yml','فتح التشغيل على GitHub')+'</div>'+[...d.issues,...d.visual_notes].map(hint).join(''): '<p>بيانات من قائمة التطبيقات. التشغيل التجريبي مخصّص لـ Islamic Quiz.</p>')+
+ d.roles.map(([k,n,desc])=>'<div class="step"><div class="flex spread"><b>'+esc(n)+'</b><span class="pill">'+esc(states[k]||'لم يُفحص')+'</span></div><p>'+esc(desc)+'</p></div>').join('')+
+ '<details><summary>مصدر القائمة</summary><p>'+d.raw_count+' سجل قبل توحيد المكرّر. الحالات من تصنيفات اللوحة القديمة، وقد تختلف عن وضع المتجر.</p>'+a(gh+'roidnet-dashboard/tree/'+d.dash_sha,'ملفات اللوحة')+'</details>'
+ }else if(tab==='art'){
+ $('content').innerHTML=pictures();for(let k of Object.keys(langs))bind('lang'+k,()=>{lang=k;detail()});
+ }else if(tab==='services')$('content').innerHTML=service();
+ else if(tab==='runs'){
+ $('content').innerHTML='<p>نتائج آخر تعديل في main. عند عدم وجود نتيجة ضمن آخر 50 تشغيلاً تبقى الحالة غير مؤكدة.</p><div class="cards">'+Object.entries(d.checks).map(([k,s])=>kv(k,s==='unobserved'?'غير مؤكّد':s,'')).join('')+'</div>'+
+ (e.gates?.head_sha===d.app_sha?'<p dir="ltr">'+esc(e.gates.observations[0])+'</p>':'')+
+ '<h3>عمليات GitHub</h3><p>'+d.workflow_count+' مساراً · '+d.historical_run_count+' عملية مسجلة</p><input id="findrun" placeholder="بحث في آخر 50 عملية"><div id="history"></div>';
+ const update=()=>{$('history').innerHTML=d.recent_runs.filter(r=>[r.name,r.conclusion,r.path].join(' ').toLowerCase().includes($('findrun').value.toLowerCase())).map(r=>'<div class="run flex spread">'+a(run(r.id),r.name)+'<small>'+esc(r.created_at.slice(0,16))+'</small><span class="pill '+(r.conclusion==='success'?'good':'bad')+'">'+esc(r.conclusion||r.status)+'</span></div>').join('')};$('findrun').oninput=update;update()
+ }else{agent(false)}
+}
+function agent(fresh){
+ $('content').innerHTML=(fresh?'<h3>تجهيز طلب إنشاء تطبيق</h3><input id="newid" placeholder="معرّف المشروع مثل dailyquiz">':'<h3>مهمة مرتبطة بالتطبيق</h3>')+'<textarea id="task" placeholder="اكتب المطلوب من الوكيل"></textarea><div class="flex">'+button('save','تنزيل ملف المهمة','primary')+button('copy','نسخ المهمة')+'</div><p>يتضمن الملف خطوات التنفيذ والمهارات وفحوص القبول. يُسلّم للوكيل الذي يتولى البرمجة عبر GitHub.</p>';
+ const make=()=>{let id=fresh?$('newid').value.trim():item.id;let msg=$('task').value.trim();if(!msg||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(id)||id.includes('..')||fresh&&rows.some(r=>r.id===id)){note('اكتب المهمة ومعرّفاً صالحاً وغير مكرّر.');return}return brief(id,msg)};
+ bind('save',()=>{let x=make();if(x)exportFile(x,x.id+'-task.json')});bind('copy',async()=>{let x=make();if(x)try{await navigator.clipboard.writeText(JSON.stringify(x,null,2));note('تم النسخ')}catch{note('تعذّر النسخ، استخدم تنزيل الملف.')}})
+}
+bind('new',()=>{text('heading','مشروع جديد');$('tabs').innerHTML=button('back','الرجوع للتطبيقات');bind('back',detail);agent(true);$('newid').focus()});
+$('content').addEventListener('click',ev=>{const b=ev.target.closest('[data-photo]');if(b){$('photo').querySelector('img').src=d.media[+b.dataset.photo].image;$('photo').showModal()}});
+$('photo').onclick=()=>$('photo').close();
+text('stamp','لقطة GitHub · '+new Date(d.observed_at).toLocaleString('en-GB',{timeZone:'Europe/Istanbul',dateStyle:'medium',timeStyle:'short'})+' · إسطنبول');
+if(rows.length){list(true)}else{text('heading','GitHub · '+d.app);text('content',d.warning);$('new').hidden=true}
+</script></body></html>
