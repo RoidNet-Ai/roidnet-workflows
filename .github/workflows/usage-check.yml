@@ -1,0 +1,89 @@
+name: Workers analytics read-only check
+on:
+  push:
+    branches: ['factory/usage-7cf7da7e']
+    paths: ['.github/workflows/usage-check.yml']
+permissions: {}
+jobs:
+  inspect:
+    if: github.repository_id == '1500546152' && github.run_attempt == '1' && github.event.before == 'eab10ea37f9f21c4bdae5cdbcde7f005dd9fe9c8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read aggregate analytics and encrypt result
+        env:
+          CF_TOKEN: ${{ secrets.CF_ANALYTICS_READ_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node <<'JS'
+          const crypto = require('node:crypto')
+          const publicKey = `-----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA9FRgMeGrLWU45+QwEh1t
+          pTOzlwO9C1jjxOeugMcAnkpswIn+ZxuuFgbaItor75mXXQZdU1lI6QYD/qrMPfPc
+          PlR8IVfch1eG2f6Lp049vkpfM1Bk5PY3zUKoU0L7OG90CXFK7zVzxfPo2ojSoQNh
+          zLrmdp0mtIvP2U6657IqIRYdwtsNAJnqSoGcNmEcpRjbIY+xq4ic/Z9r3L8xGI32
+          oqLceRtmZX+7aK+3bq7Xl1ICnnHnMxvMmnpBkH7kJrrVtrtzMd7cw9df1vyeeQ5q
+          4ZJlRk3Ah5vjhI1Z9urDI4zz+wiCQ2osd4Ym/ohc3ySk2jifbf1DbmUKsTqgNh95
+          bqe+uDkrP3Khmu3z66K65vp2LUHqeQ+V0LhJUirTavUwwBkL6og3gBx8a2DRrhet
+          UpMJVV9twqYb9mooz7JB5ES7PZ4LY+bd8Zf7QJQgSXmK04Q0iTPLa1j9/azn8OM1
+          G6nibanrrYO3m58+M6QdOC8TYHqXFDmocOyhMEgh144jAgMBAAE=
+          -----END PUBLIC KEY-----`
+          function seal(report) {
+            const key=crypto.randomBytes(32), iv=crypto.randomBytes(12)
+            const aes=crypto.createCipheriv('aes-256-gcm',key,iv)
+            const body=Buffer.concat([aes.update(JSON.stringify(report)),aes.final()])
+            const wrapped=crypto.publicEncrypt({key:publicKey,oaepHash:'sha256'},key)
+            const msg=Buffer.concat([wrapped,iv,aes.getAuthTag(),body]).toString('base64')
+            for(let i=0;i<msg.length;i+=1500) console.log('CFBOX_'+i+'_'+msg.slice(i,i+1500))
+          }
+          async function run(){
+            const token=(process.env.CF_TOKEN||'').trim()
+            const id=(process.env.CF_ACCOUNT||'').trim()
+            if(!token||!/^[a-f0-9]{32}$/i.test(id))throw new Error('configuration')
+            const report=[]
+            const now=new Date(), midnight=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())
+            let variant=0
+            for(let ago=0;ago<=7;ago++){
+              const start=new Date(midnight-ago*86400000)
+              const end=ago===0?now:new Date(+start+86400000-1000)
+              const day=start.toISOString().slice(0,10)
+              let rows,problem='no_data'
+              for(;variant<3;variant++){
+                const query='query Usage($id: string!, $start: '+(variant===1?'string':'Time')+'!, $end: '+(variant===1?'string':'Time')+'!) { viewer { accounts(filter:{accountTag:$id}) { workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$start, datetime_leq:$end}) { dimensions {status '+(variant===2?'':'scriptName')+'} sum {requests errors} } } } }'
+                const res=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',redirect:'error',
+                  signal:AbortSignal.timeout(8500),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+                  body:JSON.stringify({query,variables:{id,start:start.toISOString().slice(0,19)+'Z',end:end.toISOString().slice(0,19)+'Z'}})})
+                if(!res.ok){problem='http_'+res.status;break}
+                const result=await res.json()
+                if(result.errors?.length){
+                  const cause=result.errors.map(x=>x.message).join(' ')
+                  if(/unknown field|must be of type|invalid type|expected type|cannot query|variable .*type/i.test(cause)){problem='schema';continue}
+                  problem=/permission|auth|forbidden|access denied/i.test(cause)?'access':/retention|older|time range|too far/i.test(cause)?'retention':'graphql'
+                  break
+                }
+                rows=result.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive
+                break
+              }
+              if(!rows?.length||rows.length>=1000){
+                report.push({day,problem:rows?.length?'truncated':problem})
+                if(['access','schema','http_401','http_403','http_429'].includes(problem))break
+                continue
+              }
+              const sums={day,requests:0,errors:0}, statuses=new Map(),scripts=new Map()
+              for(const {sum,dimensions} of rows){
+                if(!Number.isFinite(sum.requests)||!Number.isFinite(sum.errors))throw Error()
+                sums.requests+=sum.requests
+                sums.errors+=sum.errors
+                if(sum.errors){
+                  const s=dimensions.status, n=dimensions.scriptName
+                  statuses.set(s,(statuses.get(s)||0)+sum.errors)
+                  if(n)scripts.set(n,(scripts.get(n)||0)+sum.errors)
+                }
+              }
+              report.push({...sums,statuses:[...statuses],scripts:[...scripts].sort((a,b)=>b[1]-a[1]).slice(0,8)})
+            }
+            seal({at:now,report})
+            if(!report.some(x=>x.requests!==undefined))process.exitCode=1
+          }
+          run().catch(()=>{seal({problem:'configuration_or_network'});process.exitCode=1})
+          JS
