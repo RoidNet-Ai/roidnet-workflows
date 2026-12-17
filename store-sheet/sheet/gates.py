@@ -67,8 +67,9 @@ def prices_are_traceable(app_root: str, frames):
     seeded = {str(k): v for k, v in seeded.items()}
     untraced = []
     for index, frame in enumerate(frames, start=1):
-        text = ' '.join([frame.get('pill', ''), frame.get('sub', '')] +
-                        [t for line in frame.get('lines', []) for t, _ in line])
+        text = ' '.join([frame.get('pill') or '', frame.get('sub') or '',
+                         frame.get('line') or ''] +
+                        [t for line in frame.get('lines') or [] for t, _ in line])
         if _PRICE.search(text) and str(index) not in seeded:
             untraced.append(f'frame {index}: {text.strip()[:60]}')
     if untraced:

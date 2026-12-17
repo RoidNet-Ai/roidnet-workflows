@@ -19,6 +19,13 @@ assert features.check("raqm"), "libraqm required for correct Arabic shaping"
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(os.path.dirname(HERE), "assets", "fonts")
 
+# Three knobs the apps differ on. The renderer sets them from the app's config
+# before composing, so an app keeps the type and spacing it shipped with instead
+# of being quietly restyled by a refactor.
+FONT_LAYOUT = "flat"   # "flat": assets/fonts/NotoSans-Bold.ttf, "nested": noto/...
+SUB_GAP_U = 74         # air between the headline and the subline, in 1/1320 units
+PHONE_MODE = "fixed"   # "fixed": a share of the canvas width; "fit": fills the space
+
 
 def font(lang: str, size: int, weight: str = "bold") -> ImageFont.FreeTypeFont:
     """Almarai for Arabic, Noto Sans for English, at the weight asked for."""
@@ -26,11 +33,13 @@ def font(lang: str, size: int, weight: str = "bold") -> ImageFont.FreeTypeFont:
         name = {"regular": "Almarai-Regular.ttf",
                 "bold": "Almarai-Bold.ttf",
                 "black": "Almarai-ExtraBold.ttf"}[weight]
-        return ImageFont.truetype(os.path.join(FONTS, name), size)
-    name = {"regular": "NotoSans-Regular.ttf",
-            "bold": "NotoSans-Bold.ttf",
-            "black": "NotoSans-Bold.ttf"}[weight]
-    return ImageFont.truetype(os.path.join(FONTS, name), size)
+        folder = "almarai" if FONT_LAYOUT == "nested" else ""
+    else:
+        name = {"regular": "NotoSans-Regular.ttf",
+                "bold": "NotoSans-Bold.ttf",
+                "black": "NotoSans-Bold.ttf"}[weight]
+        folder = "noto" if FONT_LAYOUT == "nested" else ""
+    return ImageFont.truetype(os.path.join(FONTS, folder, name), size)
 
 
 def _kw(lang: str) -> dict:
@@ -185,7 +194,7 @@ def compose(screen: Image.Image, W: int, H: int, palette, pill: str,
         y += int(size * lead)
 
     # subline, bold, with air under the headline
-    y += int(74 * u)
+    y += int(SUB_GAP_U * u)
     sf = font(lang, int(40 * u), "bold")
     for line in wrap(d, sub, sf, lang, int(W * 0.86)):
         d.text((W / 2, y), line, font=sf, fill=text_col + (235,),
@@ -198,8 +207,27 @@ def compose(screen: Image.Image, W: int, H: int, palette, pill: str,
     # start it below a fixed band of ground, whatever the copy above it says, so
     # every frame in a set lines up with the next when a shopper swipes. The
     # screen runs past the bottom edge.
-    ph_phone = phone(screen, int(W * 0.664))
-    y = min(max(y + int(60 * u), int(H * 0.29)), H - int(ph_phone.height * 0.94))
+    if PHONE_MODE == "fit":
+        # the adaptive sizing one app shipped with: the phone is sized from the
+        # space left so it always reaches the bottom edge
+        y += int(46 * u)
+        needed_h = int(H * 1.03) - int(y)
+        aspect = screen.height / screen.width
+        pw_phone = int(needed_h / (aspect + 0.034))
+        ph_phone = phone(screen, pw_phone)
+        max_w = int(W * 0.94)
+        if ph_phone.width > max_w:
+            scale = max_w / ph_phone.width
+            ph_phone = ph_phone.resize((max_w, int(ph_phone.height * scale)),
+                                       Image.LANCZOS)
+        if ph_phone.height < needed_h:
+            scale = needed_h / ph_phone.height
+            new_w = int(ph_phone.width * scale)
+            if new_w <= max_w:
+                ph_phone = ph_phone.resize((new_w, needed_h), Image.LANCZOS)
+    else:
+        ph_phone = phone(screen, int(W * 0.664))
+        y = min(max(y + int(60 * u), int(H * 0.29)), H - int(ph_phone.height * 0.94))
     paste_shadow(img, ph_phone, int((W - ph_phone.width) / 2), int(y),
                  blur=int(40 * u), dy=int(26 * u))
     return img.convert("RGB")
