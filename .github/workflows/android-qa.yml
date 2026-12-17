@@ -1,0 +1,74 @@
+name: Android verification without release credentials
+run-name: Android QA · islamicquiz · d17161592e3c
+on:
+  push:
+    branches: [factory/android-pilot-d1716159]
+    paths: ['.github/workflows/android-qa.yml']
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Full reviewed Islamic Quiz main commit
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: isolated-islamicquiz-android
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: >-
+      github.repository_id == '1500546152' &&
+      github.run_attempt == '1' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/factory/android-pilot-d1716159' && github.event.before == 'eab10ea37f9f21c4bdae5cdbcde7f005dd9fe9c8') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.reviewed_sha == 'd17161592e3cc4ec0df607db3503b27edbdfa07c'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SOURCE_SHA: 'd17161592e3cc4ec0df607db3503b27edbdfa07c'
+      GIT_TERMINAL_PROMPT: '0'
+      CI: 'true'
+    steps:
+      - name: Fetch only the reviewed public app from its main branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git -c credential.helper= -c http.followRedirects=false fetch --quiet --no-tags --depth=1 https://github.com/RoidNet-Ai/islamicquiz.git refs/heads/main
+          test "$(git rev-parse FETCH_HEAD)" = "$SOURCE_SHA"
+          git checkout --quiet --detach "$SOURCE_SHA"
+          test ! -e android/key.properties
+          test ! -e .gitmodules
+          grep -Fxq 'name: islamicquiz' pubspec.yaml
+          grep -Fq 'applicationId = "com.roidnet.islamicquiz"' android/app/build.gradle.kts
+          if git ls-files | grep -Ei '\.(jks|keystore|p12|p8|pem|mobileprovision)$|(^|/)(key\.properties|play-sa\.json|\.env)$' >/dev/null; then
+            echo "::error::Unexpected sensitive file type. Review the app."
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+          cache: false
+      - name: Validate locked dependencies and content
+        run: |
+          flutter pub get --enforce-lockfile
+          python3 tools/listing_guard.py
+          python3 tools/l10n_content_gate.py
+          python3 tool/answer_key_gate.py
+          python3 tool/count_claims_gate.py
+      - name: Analyze
+        run: dart analyze
+      - name: Unit and widget tests
+        run: flutter test --no-pub
+      - name: Build test APK with no publishing credentials
+        run: |
+          flutter build apk --debug --target-platform android-x64 --no-pub
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          test -s "$apk"
+          unzip -tqq "$apk"
+          echo "QA only · $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
