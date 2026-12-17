@@ -13,6 +13,65 @@ its captures, and nothing else.
 declares each capture's state. `store/seeded.json` names any frame that shows a
 value the app does not own.
 
+## The measured template
+
+The default template places the phone at a fixed share of the canvas:
+
+    y = min(max(y + 60u, H * 0.29), H - phone_h * 0.94)
+
+That floor is a share of the canvas, not of the copy above it. A headline and
+subline taller than the floor leaves room for put the phone on top of the
+subline, so the frames whose copy runs longest are the ones that ship cut.
+toddlerspeech's Play frames 04 and 05 were cut exactly that way: one subline
+entirely under the phone, one half under it. The template also has no tablet
+path, so an iPad frame is the phone template at another bleed, which is a crop
+of the phone layout rather than the app laid out for a tablet.
+
+An app selects the measured template with
+
+    'template': {'layout': 'measured'}
+
+and an app that does not select it keeps the default, byte for byte. Two
+primitives carry the idea, both in `sheet/measured.py`:
+
+    measure_block(lang, frame, max_w, sizes)   the pill, headline and subline
+        measured before anything is drawn, returning the height the block takes
+
+    place_device(capture, width=..., kind=..., avail_h=...)   the capture inside
+        a bezel at the capture's own aspect: at a fixed width that runs past the
+        bottom edge (the phone frame), or shown whole inside the height it is
+        given (the tablet frame)
+
+A set measures every frame, takes the tallest block and starts every device at
+one top below it, so the set lines up when a shopper swipes and no device can
+cover a line of its own copy. The tablet set asks `place_device` for the height
+left under the copy, so the tablet is shown whole and its bezel follows the
+capture instead of leaving a strip of ground at the edges.
+
+The measured path takes the same four gates. On top of the default config an app
+supplies:
+
+    template   {'layout': 'measured'}
+    fonts      {(lang, role): filename} under the app's assets/fonts
+    lead       line height per language, {'en': 1.16, 'ar': 1.34}
+    palette_roles  the twelve sheet colours this app's theme names, by role
+    palette_extra  the roles the theme does not name, as the app's own values
+    icon       {'glyph': callable(draw, ox, oy, unit, colours), 'span', 'lift'}
+    app_counts callable returning the numbers the app really holds
+
+The mark is a callable the app passes in, so this repo never carries an app's
+brand.
+
+## A stable decoration seed
+
+`compose()` seeds each frame's decoration from the pill text. It used Python's
+`hash()` of that text, which changes with `PYTHONHASHSEED`, so the seed was a
+different number in every process. `decorate()` does not read its seed today, so
+no committed frame moved when this changed, but the moment it, or an app's own
+decoration, starts using it, a re-render of unchanged copy stops reproducing its
+own pixels. The seed is now `zlib.crc32(pill.encode()) % 7`: the same number in
+every process and on every machine.
+
 ## Adding an app
 
 Two lines go in the app's `.gitignore` before the first render:

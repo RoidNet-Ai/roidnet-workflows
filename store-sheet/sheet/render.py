@@ -56,6 +56,12 @@ def _frames_for(config, lang):
 
 
 def run(app_root, config, dry_run=False):
+    # the measured template is a separate path on purpose: an app that does not
+    # ask for it keeps the fixed template, and its output does not move
+    if (config.get('template') or {}).get('layout') == 'measured':
+        from . import measured
+        measured.run(app_root, config)
+        return
     palette = P.store_palette(app_root, tuple(config['palette']))
     # the fonts are the app's own, and the three template knobs come from the
     # app's config, so a conversion cannot restyle a sheet by accident
