@@ -1,0 +1,1155 @@
+{
+  "_comment": "Template only: replace every 0...0 hash, the task id and both SHAs with the real task record values. The validator rejects this file as-is.",
+  "contract_version": 1,
+  "task_id": "REPLACE-WITH-TASK-ID",
+  "app": {
+    "package": "com.roidnet.islamicquiz",
+    "version": "1.0.0+4"
+  },
+  "source_sha": "0000000000000000000000000000000000000000",
+  "generator_sha": "0000000000000000000000000000000000000000",
+  "items": [
+    {
+      "locale": "ar",
+      "kind": "play_phone",
+      "index": 1,
+      "path": "ar/play_phone/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "play_phone",
+      "index": 2,
+      "path": "ar/play_phone/02.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "play_phone",
+      "index": 3,
+      "path": "ar/play_phone/03.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "play_phone",
+      "index": 4,
+      "path": "ar/play_phone/04.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "play_phone",
+      "index": 5,
+      "path": "ar/play_phone/05.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "play_phone",
+      "index": 6,
+      "path": "ar/play_phone/06.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "play_phone",
+      "index": 7,
+      "path": "ar/play_phone/07.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "play_phone",
+      "index": 8,
+      "path": "ar/play_phone/08.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "play_feature",
+      "index": 1,
+      "path": "ar/play_feature/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 1,
+      "path": "ar/apple_phone/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 2,
+      "path": "ar/apple_phone/02.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 3,
+      "path": "ar/apple_phone/03.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 4,
+      "path": "ar/apple_phone/04.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 5,
+      "path": "ar/apple_phone/05.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 6,
+      "path": "ar/apple_phone/06.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 7,
+      "path": "ar/apple_phone/07.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 8,
+      "path": "ar/apple_phone/08.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 9,
+      "path": "ar/apple_phone/09.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone",
+      "index": 10,
+      "path": "ar/apple_phone/10.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_header",
+      "index": 1,
+      "path": "ar/apple_header/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_search",
+      "index": 1,
+      "path": "ar/apple_search/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 1,
+      "path": "ar/apple_phone_1179/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 2,
+      "path": "ar/apple_phone_1179/02.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 3,
+      "path": "ar/apple_phone_1179/03.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 4,
+      "path": "ar/apple_phone_1179/04.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 5,
+      "path": "ar/apple_phone_1179/05.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 6,
+      "path": "ar/apple_phone_1179/06.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 7,
+      "path": "ar/apple_phone_1179/07.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 8,
+      "path": "ar/apple_phone_1179/08.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 9,
+      "path": "ar/apple_phone_1179/09.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_phone_1179",
+      "index": 10,
+      "path": "ar/apple_phone_1179/10.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 1,
+      "path": "ar/apple_ipad/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 2,
+      "path": "ar/apple_ipad/02.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 3,
+      "path": "ar/apple_ipad/03.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 4,
+      "path": "ar/apple_ipad/04.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 5,
+      "path": "ar/apple_ipad/05.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 6,
+      "path": "ar/apple_ipad/06.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 7,
+      "path": "ar/apple_ipad/07.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 8,
+      "path": "ar/apple_ipad/08.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 9,
+      "path": "ar/apple_ipad/09.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "ar",
+      "kind": "apple_ipad",
+      "index": 10,
+      "path": "ar/apple_ipad/10.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_phone",
+      "index": 1,
+      "path": "en/play_phone/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_phone",
+      "index": 2,
+      "path": "en/play_phone/02.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_phone",
+      "index": 3,
+      "path": "en/play_phone/03.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_phone",
+      "index": 4,
+      "path": "en/play_phone/04.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_phone",
+      "index": 5,
+      "path": "en/play_phone/05.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_phone",
+      "index": 6,
+      "path": "en/play_phone/06.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_phone",
+      "index": 7,
+      "path": "en/play_phone/07.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_phone",
+      "index": 8,
+      "path": "en/play_phone/08.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "play_feature",
+      "index": 1,
+      "path": "en/play_feature/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "android",
+        "environment": "android-emulator api35",
+        "captured_at": "2026-12-17T20:00:00+03:00"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 1,
+      "path": "en/apple_phone/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 2,
+      "path": "en/apple_phone/02.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 3,
+      "path": "en/apple_phone/03.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 4,
+      "path": "en/apple_phone/04.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 5,
+      "path": "en/apple_phone/05.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 6,
+      "path": "en/apple_phone/06.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 7,
+      "path": "en/apple_phone/07.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 8,
+      "path": "en/apple_phone/08.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 9,
+      "path": "en/apple_phone/09.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone",
+      "index": 10,
+      "path": "en/apple_phone/10.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_header",
+      "index": 1,
+      "path": "en/apple_header/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_search",
+      "index": 1,
+      "path": "en/apple_search/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 1,
+      "path": "en/apple_phone_1179/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 2,
+      "path": "en/apple_phone_1179/02.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 3,
+      "path": "en/apple_phone_1179/03.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 4,
+      "path": "en/apple_phone_1179/04.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 5,
+      "path": "en/apple_phone_1179/05.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 6,
+      "path": "en/apple_phone_1179/06.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 7,
+      "path": "en/apple_phone_1179/07.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 8,
+      "path": "en/apple_phone_1179/08.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 9,
+      "path": "en/apple_phone_1179/09.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_phone_1179",
+      "index": 10,
+      "path": "en/apple_phone_1179/10.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 1,
+      "path": "en/apple_ipad/01.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 2,
+      "path": "en/apple_ipad/02.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 3,
+      "path": "en/apple_ipad/03.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 4,
+      "path": "en/apple_ipad/04.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 5,
+      "path": "en/apple_ipad/05.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 6,
+      "path": "en/apple_ipad/06.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 7,
+      "path": "en/apple_ipad/07.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 8,
+      "path": "en/apple_ipad/08.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 9,
+      "path": "en/apple_ipad/09.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    },
+    {
+      "locale": "en",
+      "kind": "apple_ipad",
+      "index": 10,
+      "path": "en/apple_ipad/10.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "capture": {
+        "platform": "ios",
+        "environment": "ios-simulator iphone16",
+        "captured_at": "2026-12-17T20:00:00+03:00",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "visual_review": "pending"
+    }
+  ]
+}

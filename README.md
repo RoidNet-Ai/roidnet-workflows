@@ -40,3 +40,11 @@ from the build, and then the secret must exist.
 Callers must grant `permissions: contents: write`, because the called workflow
 publishes a GitHub release. A caller that grants less makes GitHub fail the run
 at startup with no jobs, which is a confusing failure to debug.
+
+## store-art/
+
+The central store-art contract (42 core + 40 extra files across ar/en) and
+its local validator: result folder + source manifest in, technical/visual
+report out, with source and generator SHAs pinned per task. See
+`store-art/README.md`. It validates locally only; it does not capture,
+upload or publish anything.
