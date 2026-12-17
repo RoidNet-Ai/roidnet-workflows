@@ -25,6 +25,9 @@ FONTS = os.path.join(os.path.dirname(HERE), "assets", "fonts")
 FONT_LAYOUT = "flat"   # "flat": assets/fonts/NotoSans-Bold.ttf, "nested": noto/...
 SUB_GAP_U = 74         # air between the headline and the subline, in 1/1320 units
 PHONE_MODE = "fixed"   # "fixed": a share of the canvas width; "fit": fills the space
+DISPLAY = "noto"       # "noto": the body face everywhere; "fraunces": the app's display face
+HEADER = {}            # header art knobs: phone, layout, margin, overlap, y1, y2
+LEAD = {"en": 1.16, "ar": 1.33}   # headline line leading, per language
 
 
 def font(lang: str, size: int, weight: str = "bold") -> ImageFont.FreeTypeFont:
@@ -35,6 +38,27 @@ def font(lang: str, size: int, weight: str = "bold") -> ImageFont.FreeTypeFont:
                 "black": "Almarai-ExtraBold.ttf"}[weight]
         folder = "almarai" if FONT_LAYOUT == "nested" else ""
     else:
+        # An app whose screens carry a display face keeps it in the store art,
+        # so the sheet and the app share one identity. It is a variable font:
+        # weight and optical size are set by axis. Body copy stays in Noto Sans.
+        if DISPLAY == "fraunces" and weight in ("bold", "black"):
+            try:
+                f = ImageFont.truetype(
+                    os.path.join(FONTS, "fraunces", "Fraunces.ttf"), size)
+                values = []
+                for axis in [a["name"] for a in f.get_variation_axes()]:
+                    if axis == b"Weight":
+                        values.append(640)
+                    elif axis == b"Optical Size":
+                        values.append(max(9, min(144, size)))
+                    elif axis == b"Softness":
+                        values.append(40)
+                    else:
+                        values.append(0)
+                f.set_variation_by_axes(values)
+                return f
+            except Exception:
+                pass
         name = {"regular": "NotoSans-Regular.ttf",
                 "bold": "NotoSans-Bold.ttf",
                 "black": "NotoSans-Bold.ttf"}[weight]
@@ -179,7 +203,7 @@ def compose(screen: Image.Image, W: int, H: int, palette, pill: str,
     # Arabic stacks diacritics above the letter body, so the same leading that
     # suits Latin lets a tanwin from one line collide with the tall letters of
     # the next. Give the Arabic headline extra air between its lines.
-    lead = 1.16 if lang == "en" else 1.33
+    lead = LEAD.get(lang, 1.16)
     for line in lines:
         total = sum(tw(d, t, hf, lang) for t, _ in line) + \
             int(22 * u) * max(0, len(line) - 1)
@@ -288,7 +312,9 @@ def zoom_img(screen: Image.Image, W: int, H: int, palette, lang: str,
 
 
 def header_img(W: int, H: int, palette, lang: str, title_lines: list[str],
-               sub: str, chips: list[str], screens: list[Image.Image]) -> Image.Image:
+               sub: str, chips: list[str], screens: list[Image.Image],
+               phone_px: int = 700, layout: str = "fixed", margin: int = 110,
+               overlap: int = -90, y1: int = 130, y2: int = 200) -> Image.Image:
     top, bottom, pill_col, accent, text_col = palette
     img = decorate(vertical(W, H, top, bottom), accent, 0)
     d = ImageDraw.Draw(img)
@@ -323,9 +349,19 @@ def header_img(W: int, H: int, palette, lang: str, title_lines: list[str],
                anchor="mm", **_kw(lang))
         cx = cx - cwid - 22 if rtl else cx + cwid + 22
     # two phones on the other side
-    p1 = phone(screens[1], 700).rotate(3, expand=True, resample=Image.BICUBIC)
-    p2 = phone(screens[2], 700).rotate(-3, expand=True, resample=Image.BICUBIC)
-    if rtl:
+    p1 = phone(screens[1], phone_px).rotate(3, expand=True, resample=Image.BICUBIC)
+    p2 = phone(screens[2], phone_px).rotate(-3, expand=True, resample=Image.BICUBIC)
+    if layout == "margins":
+        # both phones sit fully inside the canvas: a phone cut by the edge clips
+        # the words on it, which reads as broken rather than as a crop
+        if rtl:
+            paste_shadow(img, p2, margin, y2, blur=34, dy=18)
+            paste_shadow(img, p1, margin + p2.width - overlap, y1, blur=34, dy=18)
+        else:
+            x2 = W - margin - p2.width
+            paste_shadow(img, p2, x2, y2, blur=34, dy=18)
+            paste_shadow(img, p1, x2 - p1.width + overlap, y1, blur=34, dy=18)
+    elif rtl:
         paste_shadow(img, p2, 170, 200, blur=34, dy=18)
         paste_shadow(img, p1, 750, 130, blur=34, dy=18)
     else:
@@ -418,3 +454,18 @@ def trim_bottom(img: Image.Image, pad: int = 40) -> Image.Image:
             break
         last -= 1
     return img.crop((0, 0, w, min(h, last + pad)))
+
+
+def icon_img(size: int, palette, glyph_drawer) -> Image.Image:
+    """App icon: rounded-square brand gradient with a drawn glyph.
+
+    The glyph is the app's own, passed in with the ground it draws on, so the
+    icon is not a shared shape wearing a shared palette.
+    """
+    top, bottom, _pill, accent, _ = palette
+    base = vertical(size, size, top, bottom).convert("RGBA")
+    glow = radial_glow(int(size * 1.2), (255, 255, 255), 40)
+    base.alpha_composite(glow, (int(-size * 0.1), int(-size * 0.2)))
+    d = ImageDraw.Draw(base)
+    glyph_drawer(d, size, accent, top)
+    return rounded(base, int(size * 0.225))

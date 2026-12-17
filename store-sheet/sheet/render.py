@@ -64,6 +64,9 @@ def run(app_root, config, dry_run=False):
     K.FONT_LAYOUT = template.get('fonts', 'flat')
     K.SUB_GAP_U = template.get('sub_gap', 74)
     K.PHONE_MODE = template.get('phone', 'fixed')
+    K.DISPLAY = template.get('display', 'noto')
+    K.HEADER = template.get('header', {})
+    K.LEAD = template.get('lead', {'en': 1.16, 'ar': 1.33})
     nums = C.load(app_root)
     # the gates run per locale: each set has to stand on its own
     # keyed by (locale, capture): two locales can share a capture name, and one
@@ -123,7 +126,8 @@ def run(app_root, config, dry_run=False):
             strip.append(shots[(lang, name)])
         first = strip[0]
         allshots = strip
-        _save(K.header_img(3840, 1646, palette, lang, [brand], tagline, chips, allshots),
+        _save(K.header_img(3840, 1646, palette, lang, [brand], tagline, chips,
+                           allshots, **K.HEADER),
               f'{app_root}/fastlane/screenshots/{loc}/designed/header-3840x1646.png')
         _save(K.search_img(3840, 2560, palette, lang, tagline, C.fill(config['search'][lang], nums),
                            brand, allshots),
@@ -132,5 +136,8 @@ def run(app_root, config, dry_run=False):
                             [brand, C.fill(config['feature'][lang], nums)],
                             C.fill(config['feature_sub'][lang], nums), first),
               f'{app_root}/fastlane/metadata/android/{play}/images/featureGraphic.png')
+        if config.get('icon'):
+            _save(K.icon_img(1024, palette, config['icon']),
+                  f'{app_root}/fastlane/metadata/android/{play}/images/icon.png')
 
     G.seeded_notice(app_root)
