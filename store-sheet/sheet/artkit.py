@@ -351,7 +351,10 @@ def header_img(W: int, H: int, palette, lang: str, title_lines: list[str],
         x0 = cx - cwid if rtl else cx
         d.rounded_rectangle([x0, cy, x0 + cwid, cy + 86], radius=43,
                             fill=(255, 255, 255, 240))
-        d.text((x0 + cwid / 2, cy + 43), chip, font=cf, fill=top + (255,),
+        # The chip label is the page's text colour, not its background: on an
+        # app whose surface is near-white the old fill drew white on white and
+        # the chips were unreadable.
+        d.text((x0 + cwid / 2, cy + 43), chip, font=cf, fill=text_col + (255,),
                anchor="mm", **_kw(lang))
         cx = cx - cwid - 22 if rtl else cx + cwid + 22
     # two phones on the other side

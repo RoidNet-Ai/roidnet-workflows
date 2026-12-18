@@ -122,7 +122,10 @@ def run(app_root, config, dry_run=False):
         chips = [C.fill(c, nums) for c in chips]
         # the header and search strips show the raw capture set in its own
         # order, which is not the frame order when a zoom frame sits second
-        names = config.get('art_shots') or [f['capture'] for f in frames]
+        names = config.get('art_shots')
+        if isinstance(names, dict):
+            names = names.get(lang)
+        names = names or [f['capture'] for f in frames]
         strip = []
         for name in names:
             if (lang, name) not in shots:
