@@ -39,7 +39,8 @@ PLAY = {'en': 'en-US', 'ar': 'ar'}
 def _compose(frame, shot, palette, lang, W, H, bleed=0.80):
     """One frame: the whole screen, or a zoom into parts of it."""
     if frame.get('kind') == 'zoom':
-        return K.zoom_img(shot, W, H, palette, lang, frame['line'], frame['boxes'])
+        return K.zoom_img(shot, W, H, palette, lang, frame['line'], frame['boxes'],
+                          box_ref_width=frame.get('box_ref_width', 2160))
     return K.compose(shot, W, H, palette, frame['pill'], frame['lines'], frame['sub'],
                      lang, bleed=bleed)
 
