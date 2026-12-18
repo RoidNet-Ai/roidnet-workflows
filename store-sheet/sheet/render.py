@@ -39,7 +39,8 @@ PLAY = {'en': 'en-US', 'ar': 'ar'}
 def _compose(frame, shot, palette, lang, W, H, bleed=0.80):
     """One frame: the whole screen, or a zoom into parts of it."""
     if frame.get('kind') == 'zoom':
-        return K.zoom_img(shot, W, H, palette, lang, frame['line'], frame['boxes'])
+        return K.zoom_img(shot, W, H, palette, lang, frame['line'], frame['boxes'],
+                          box_ref_width=frame.get('box_ref_width', 2160))
     return K.compose(shot, W, H, palette, frame['pill'], frame['lines'], frame['sub'],
                      lang, bleed=bleed)
 
@@ -122,7 +123,10 @@ def run(app_root, config, dry_run=False):
         chips = [C.fill(c, nums) for c in chips]
         # the header and search strips show the raw capture set in its own
         # order, which is not the frame order when a zoom frame sits second
-        names = config.get('art_shots') or [f['capture'] for f in frames]
+        names = config.get('art_shots')
+        if isinstance(names, dict):
+            names = names.get(lang)
+        names = names or [f['capture'] for f in frames]
         strip = []
         for name in names:
             if (lang, name) not in shots:
