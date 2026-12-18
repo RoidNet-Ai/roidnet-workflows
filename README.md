@@ -40,3 +40,29 @@ from the build, and then the secret must exist.
 Callers must grant `permissions: contents: write`, because the called workflow
 publishes a GitHub release. A caller that grants less makes GitHub fail the run
 at startup with no jobs, which is a confusing failure to debug.
+
+## glyph-coverage.yml
+
+The glyph guard, for every app. A character no shipped font carries draws an
+empty box (`.notdef`): invisible in review, obvious to a user, and no other gate
+sees it. One app shipped a U+2190 arrow joining two cards, in both languages,
+and it survived until the store art was read at full size.
+
+The guard is `checks/glyph_coverage_test.dart`. It parses the `cmap` table of
+every font the theme draws with and fails on any character the app can show that
+no font carries, naming the file and the code point. It reads the families from
+the theme's own `fontFamily` and `fontFamilyFallback` rather than from the font
+list in `pubspec.yaml`, because a declared-but-unused family does not draw
+anything; and a character counts only when one whole family carries it in every
+weight, since Flutter picks the weight file before the fallback family.
+
+```yaml
+jobs:
+  glyphs:
+    uses: RoidNet-Ai/roidnet-workflows/.github/workflows/glyph-coverage.yml@main
+```
+
+The workflow copies the guard into the app's `test/` directory for the run, so a
+repo that has no copy still gets checked. The scaffold in `RoidNet-Ai/skills`
+(`flutter/reference/templates/glyph_coverage_test.dart`) ships the same file, so
+a new app also fails locally.

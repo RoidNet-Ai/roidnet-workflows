@@ -1,0 +1,323 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// Every character the app can draw has to exist in one of the fonts it ships.
+///
+/// A missing glyph is not a typo a reader can spot in review: it draws an empty
+/// box (`.notdef`) and, in a screenshot, looks like a design choice. This guard
+/// exists because one shipped: a U+2190 arrow used to join two cards in a saved
+/// first-then pair, which neither font family carried.
+///
+/// The check is mechanical. Parse the `cmap` table of every font the theme
+/// draws with, collect every string the app ships, and fail on any character no
+/// font can draw, naming the file and the code point.
+///
+/// Copy this file into an app's `test/` directory. It has no app-specific
+/// paths: it discovers the fonts from `pubspec.yaml`, the families from the
+/// theme in `lib/`, the strings from the ARB files, the bundled JSON, the store
+/// listing text and the code itself.
+void main() {
+  final fonts = _declaredFonts();
+  final families = _themeFamilies(fonts);
+  // A character is drawable only when one whole family carries it in every
+  // weight, because that is how Flutter resolves it: it picks the weight file
+  // first and only then falls back to the next family. A glyph that lives in
+  // one weight of one declared-but-unused family draws nothing.
+  final perFamily = <String, Map<String, Set<int>>>{
+    for (final family in families)
+      family: {
+        for (final file in fonts[family]!) file: _readCoverage(file),
+      },
+  };
+  final drawable = <int>{
+    for (final entry in perFamily.entries)
+      for (final rune in _wholeFamily(entry.value)) rune,
+  };
+
+  test('the cmap parser finds real glyphs', () {
+    // A parser that silently returned nothing would pass every check below, so
+    // it is held to characters the fonts certainly carry, and to one no text
+    // font carries.
+    expect(fonts, isNotEmpty, reason: 'no fonts declared in pubspec.yaml');
+    expect(families, isNotEmpty,
+        reason: 'no font family found in the theme: the guard reads '
+            'fontFamily and fontFamilyFallback from lib/');
+    for (final family in perFamily.keys) {
+      expect(_wholeFamily(perFamily[family]!), contains(0x41),
+          reason: '$family cannot draw "A" in every weight');
+    }
+    expect(drawable, contains(0x627), reason: 'no family covers Arabic alef');
+    expect(drawable, contains(0x20AC), reason: 'no family covers the euro sign');
+    expect(drawable, isNot(contains(0x10FFFD)),
+        reason: 'a private-use plane character was reported as covered, so the '
+            'parser is not reading real ranges');
+  });
+
+  test('every shipped string is drawable in the fonts the app ships', () {
+    final missing = <String, Set<int>>{};
+
+    void check(String source, String text, {bool storeText = false}) {
+      for (final rune in text.runes) {
+        if (rune < 0x20 || rune == 0x0A || rune == 0x09) continue;
+        // Store listing text is drawn by the store in the store's own fonts, so
+        // an emoji there is the store's business. Everywhere else the app draws
+        // the characters and they have to exist in the app's fonts.
+        if (storeText && _isPictograph(rune)) continue;
+        if (drawable.contains(rune)) continue;
+        missing.putIfAbsent(source, () => <int>{}).add(rune);
+      }
+    }
+
+    // Localizations: every ARB the app ships, every locale.
+    final l10n = Directory('lib/l10n');
+    if (l10n.existsSync()) {
+      for (final file in l10n
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.arb'))) {
+        final map = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+        map.forEach((key, value) {
+          if (key.startsWith('@') || value is! String) return;
+          check('${file.path}: $key', value);
+        });
+      }
+    }
+
+    // Bundled content: every string value in every JSON under assets/, whatever
+    // the app calls its cards, questions, routines or lessons.
+    final assets = Directory('assets');
+    if (assets.existsSync()) {
+      for (final file in assets
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.json'))) {
+        final data = jsonDecode(file.readAsStringSync());
+        _walkStrings(data, (path, text) => check('${file.path}$path', text));
+      }
+    }
+
+    // Store listing text, both stores, both languages.
+    for (final dir in ['fastlane/metadata/ios', 'fastlane/metadata/android']) {
+      final root = Directory(dir);
+      if (!root.existsSync()) continue;
+      for (final file in root.listSync(recursive: true).whereType<File>()) {
+        if (!file.path.endsWith('.txt')) continue;
+        check(file.path, file.readAsStringSync(), storeText: true);
+      }
+    }
+
+    // Store art copy, where the app draws its own screenshots and banners.
+    for (final path in ['store/sheet_config.py', 'store/listing.md']) {
+      final file = File(path);
+      if (!file.existsSync()) continue;
+      for (final line in file.readAsLinesSync()) {
+        if (line.trimLeft().startsWith('#')) continue;
+        check(path, line);
+      }
+    }
+
+    // Code: any non-ASCII character outside a comment is drawn somewhere, and a
+    // separator chosen in code is exactly how the arrow got in.
+    for (final file in Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))) {
+      check(file.path, _codeWithoutComments(file.readAsStringSync()));
+    }
+
+    expect(
+      missing,
+      isEmpty,
+      reason: 'these strings use characters no shipped font can draw:\n'
+          '${missing.entries.map((e) => '  ${e.key}: ${_codePoints(e.value)}').join('\n')}',
+    );
+  });
+}
+
+String _codePoints(Set<int> runes) {
+  final sorted = runes.toList()..sort();
+  return sorted
+      .map((c) => 'U+${c.toRadixString(16).toUpperCase().padLeft(4, '0')}')
+      .join(' ');
+}
+
+/// Every string value in a decoded JSON document, with a path for the report.
+void _walkStrings(Object? node, void Function(String path, String text) visit,
+    [String path = '']) {
+  if (node is String) {
+    visit(path, node);
+  } else if (node is List) {
+    for (var i = 0; i < node.length; i++) {
+      _walkStrings(node[i], visit, '$path[$i]');
+    }
+  } else if (node is Map) {
+    node.forEach((key, value) => _walkStrings(value, visit, '$path.$key'));
+  }
+}
+
+/// The text families in pubspec.yaml, with their files. Icons come from the
+/// Material font and are addressed by icon name, not by character, so they are
+/// not part of this check.
+Map<String, List<String>> _declaredFonts() {
+  final out = <String, List<String>>{};
+  String? family;
+  for (final line in File('pubspec.yaml').readAsLinesSync()) {
+    final trimmed = line.trim();
+    if (trimmed.startsWith('- family:')) {
+      family = trimmed.split(':').last.trim();
+      out[family] = <String>[];
+    } else if (family != null && trimmed.startsWith('- asset:')) {
+      out[family]!.add(trimmed.split(':').last.trim());
+    }
+  }
+  out.removeWhere((_, files) => files.isEmpty);
+  return out;
+}
+
+/// Blanks out comments so a character in a comment is not mistaken for one the
+/// app draws. A line holding a URL is left alone: `//` inside a string is not a
+/// comment, and cutting there could hide the rest of the line.
+String _codeWithoutComments(String source) {
+  final withoutBlocks = source.replaceAll(RegExp(r'/\*[\s\S]*?\*/'), ' ');
+  return withoutBlocks
+      .split('\n')
+      .map((line) => line.contains('://') || !line.contains('//')
+          ? line
+          : line.substring(0, line.indexOf('//')))
+      .join('\n');
+}
+
+/// The families the app's theme actually draws with: `fontFamily` plus
+/// `fontFamilyFallback`, wherever they are written under lib/. Families declared
+/// in pubspec but never named by the theme are not part of the fallback chain,
+/// so their glyphs do not save a character from .notdef.
+List<String> _themeFamilies(Map<String, List<String>> fonts) {
+  final names = <String>{};
+  for (final file in Directory('lib')
+      .listSync(recursive: true)
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.dart'))) {
+    final source = _codeWithoutComments(file.readAsStringSync());
+    for (final match
+        in RegExp(r"fontFamily(?:Fallback)?:\s*[^;\n]*").allMatches(source)) {
+      for (final quoted
+          in RegExp(r"'([A-Za-z0-9_]+)'").allMatches(match.group(0)!)) {
+        names.add(quoted.group(1)!);
+      }
+    }
+  }
+  return names.where(fonts.containsKey).toList()..sort();
+}
+
+/// The characters every weight of a family carries.
+Set<int> _wholeFamily(Map<String, Set<int>> files) {
+  Set<int>? common;
+  for (final set in files.values) {
+    common = common == null ? {...set} : common.intersection(set);
+  }
+  return common ?? <int>{};
+}
+
+/// Emoji and pictographs: drawn by the store's UI in store text, never by the
+/// app's own fonts.
+bool _isPictograph(int rune) =>
+    (rune >= 0x1F000 && rune <= 0x1FAFF) ||
+    (rune >= 0x2600 && rune <= 0x27BF) ||
+    (rune >= 0x2B00 && rune <= 0x2BFF) ||
+    rune == 0xFE0F ||
+    rune == 0x200D;
+
+/// The code points a font maps to a real glyph, from its `cmap` table.
+Set<int> _readCoverage(String path) {
+  final bytes = File(path).readAsBytesSync();
+  final data = ByteData.sublistView(bytes);
+  final tables = data.getUint16(4);
+  int? cmap;
+  for (var i = 0; i < tables; i++) {
+    final at = 12 + i * 16;
+    final tag = String.fromCharCodes(bytes.sublist(at, at + 4));
+    if (tag == 'cmap') {
+      cmap = data.getUint32(at + 8);
+      break;
+    }
+  }
+  if (cmap == null) throw StateError('$path has no cmap table');
+
+  final subtables = <int, int>{};
+  final count = data.getUint16(cmap + 2);
+  for (var i = 0; i < count; i++) {
+    final at = cmap + 4 + i * 8;
+    final key = (data.getUint16(at) << 16) | data.getUint16(at + 2);
+    subtables[key] = cmap + data.getUint32(at + 4);
+  }
+  // The full Unicode tables first, then the BMP ones, then anything.
+  const preferred = [0x0003000A, 0x00000004, 0x00000006, 0x00030001, 0x00000003];
+  final order = [
+    ...preferred.where(subtables.containsKey),
+    ...subtables.keys.where((k) => !preferred.contains(k)),
+  ];
+
+  final covered = <int>{};
+  for (final key in order) {
+    final at = subtables[key]!;
+    switch (data.getUint16(at)) {
+      case 0:
+        for (var c = 0; c < 256; c++) {
+          if (data.getUint8(at + 6 + c) != 0) covered.add(c);
+        }
+      case 4:
+        _format4(data, at, covered);
+      case 6:
+        final first = data.getUint16(at + 6);
+        final entries = data.getUint16(at + 8);
+        for (var i = 0; i < entries; i++) {
+          if (data.getUint16(at + 10 + i * 2) != 0) covered.add(first + i);
+        }
+      case 12:
+        final groups = data.getUint32(at + 12);
+        for (var i = 0; i < groups; i++) {
+          final g = at + 16 + i * 12;
+          final start = data.getUint32(g);
+          final end = data.getUint32(g + 4);
+          final glyph = data.getUint32(g + 8);
+          if (glyph == 0) continue;
+          for (var c = start; c <= end; c++) {
+            covered.add(c);
+          }
+        }
+      default:
+        break;
+    }
+  }
+  return covered;
+}
+
+void _format4(ByteData data, int at, Set<int> covered) {
+  final segments = data.getUint16(at + 6) ~/ 2;
+  final endsAt = at + 14;
+  final startsAt = endsAt + segments * 2 + 2;
+  final deltasAt = startsAt + segments * 2;
+  final rangesAt = deltasAt + segments * 2;
+  for (var i = 0; i < segments; i++) {
+    final end = data.getUint16(endsAt + i * 2);
+    final start = data.getUint16(startsAt + i * 2);
+    final delta = data.getUint16(deltasAt + i * 2);
+    final rangeOffset = data.getUint16(rangesAt + i * 2);
+    if (start == 0xFFFF && end == 0xFFFF) continue;
+    for (var c = start; c <= end && c != 0xFFFF; c++) {
+      int glyph;
+      if (rangeOffset == 0) {
+        glyph = (c + delta) & 0xFFFF;
+      } else {
+        final index = rangesAt + i * 2 + rangeOffset + (c - start) * 2;
+        if (index + 1 >= data.lengthInBytes) continue;
+        glyph = data.getUint16(index);
+        if (glyph != 0) glyph = (glyph + delta) & 0xFFFF;
+      }
+      if (glyph != 0) covered.add(c);
+    }
+  }
+}

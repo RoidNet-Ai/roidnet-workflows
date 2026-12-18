@@ -1,0 +1,51 @@
+# The glyph-coverage guard, for every Flutter app in the org.
+#
+# A character no shipped font carries draws an empty box (.notdef). It is
+# invisible in review and obvious to a user, and no other gate sees it: one app
+# shipped a U+2190 arrow joining two cards of a saved first-then pair, in both
+# languages, and nobody noticed until the store art was read at full size.
+#
+# The guard lives once, in checks/glyph_coverage_test.dart in this repository,
+# so a fix or an improvement lands for every app at once instead of being copied
+# into each repo and forgotten.
+#
+# Callers, from an app's own gates workflow:
+#
+#   jobs:
+#     glyphs:
+#       uses: RoidNet-Ai/roidnet-workflows/.github/workflows/glyph-coverage.yml@main
+#
+# It copies the guard into the app's test/ directory for the run only. An app
+# that also wants it to fail locally keeps its own copy in test/, which is the
+# same file; the scaffold ships it.
+
+name: Glyph coverage
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  glyphs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: RoidNet-Ai/roidnet-workflows
+          path: .fleet
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Copy the guard into the app's test directory
+        run: |
+          mkdir -p test
+          cp .fleet/checks/glyph_coverage_test.dart test/glyph_coverage_test.dart
+      - run: flutter pub get
+      - name: Every shipped character exists in the app's fonts
+        run: flutter test test/glyph_coverage_test.dart
