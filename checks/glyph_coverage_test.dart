@@ -62,6 +62,7 @@ void main() {
     void check(String source, String text, {bool storeText = false}) {
       for (final rune in text.runes) {
         if (rune < 0x20 || rune == 0x0A || rune == 0x09) continue;
+        if (_isFormat(rune)) continue;
         // Store listing text is drawn by the store in the store's own fonts, so
         // an emoji there is the store's business. Everywhere else the app draws
         // the characters and they have to exist in the app's fonts.
@@ -227,8 +228,25 @@ bool _isPictograph(int rune) =>
     (rune >= 0x1F000 && rune <= 0x1FAFF) ||
     (rune >= 0x2600 && rune <= 0x27BF) ||
     (rune >= 0x2B00 && rune <= 0x2BFF) ||
+    // The clock and information signs a store listing uses as bullets: below
+    // the emoji block, but drawn by the store, not by the app.
+    (rune >= 0x2300 && rune <= 0x23FF) ||
+    rune == 0x2139 ||
+    rune == 0x2049 ||
+    rune == 0x203C ||
     rune == 0xFE0F ||
     rune == 0x200D;
+
+/// Format characters: no width, nothing drawn, so a font without a glyph for
+/// one is not a defect. An Arabic right-to-left mark (U+200F) keeping a formula
+/// in reading order was reported as a missing glyph, which sends a reader
+/// looking for a broken character that was never drawn.
+bool _isFormat(int rune) =>
+    (rune >= 0x200B && rune <= 0x200F) ||
+    (rune >= 0x202A && rune <= 0x202E) ||
+    (rune >= 0x2060 && rune <= 0x2064) ||
+    (rune >= 0x2066 && rune <= 0x2069) ||
+    rune == 0xFEFF;
 
 /// The code points a font maps to a real glyph, from its `cmap` table.
 Set<int> _readCoverage(String path) {
