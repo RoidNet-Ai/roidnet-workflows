@@ -235,6 +235,17 @@ def compose(screen: Image.Image, W: int, H: int, palette, pill: str,
         # the adaptive sizing one app shipped with: the phone is sized from the
         # space left so it always reaches the bottom edge
         y += int(46 * u)
+        if H / W < 1.6:
+            # A tablet canvas is short and wide. Sizing the phone from the
+            # height left over gives a narrow screen floating in the middle of
+            # the canvas with empty ground either side, which is a phone frame
+            # on a tablet rather than a tablet frame. On these canvases the
+            # screen is sized from the width and runs off the bottom edge.
+            ph_phone = phone(screen, int(W * 0.80))
+            y = max(y + int(40 * u), int(H * 0.29))
+            paste_shadow(img, ph_phone, int((W - ph_phone.width) / 2), int(y),
+                         blur=int(40 * u), dy=int(26 * u))
+            return img.convert("RGB")
         needed_h = int(H * 1.03) - int(y)
         aspect = screen.height / screen.width
         pw_phone = int(needed_h / (aspect + 0.034))
