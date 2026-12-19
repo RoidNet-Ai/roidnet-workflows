@@ -55,6 +55,26 @@ On 2026-12-19 a release run was fired on citation after checking
 GitHub release it published was a surprise to the agent that fired it. The run
 was fine; the surprise was the problem, because the next one might not be.
 
+## Cloning: the token stays out of .git/config
+
+A clone whose URL carries the access token inline writes that token into
+`.git/config` of the clone, in plain text, for as long as the directory exists.
+Agents clone constantly to read another repo, and the clones land under `/tmp`
+where nobody looks again. On 2026-12-19 two throwaway clones were found holding
+the token this way, and the number nobody remembered is the real problem.
+
+Two rules, both mechanical:
+
+- A clone that used an inline token is deleted in the same run that made it.
+  Never left under `/tmp` "for later".
+- After any clone, check for it:
+
+      grep -rl 'x-access-token' --include=config /tmp /home/*/ 2>/dev/null
+
+An empty result is the pass. Prefer the token-free clone URL when the repo is
+public; when it is private, clone with the token and delete the clone before
+the run ends.
+
 ## glyph-coverage.yml
 
 The glyph guard, for every app. A character no shipped font carries draws an
