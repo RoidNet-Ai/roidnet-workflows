@@ -222,9 +222,9 @@ If it answers "not in the kit map", that is the signal to stop and look, not to 
 Sparse clones make this worse: the file you are looking at may not be the file the tool
 opens, and `git status` will not tell you, because skip-worktree hides the difference.
 
-## checks/one-load-per-test-file.md
+## checks/asset-50kb-widget-test-hang.md
 
-A test file that calls `AppController.load()` twice hangs on the second call,
-and the harness teardown noise makes it look like a runner flake. One load per
-file; every screen check in that file runs off that one controller. Read it
-before adding a second widget test to a file that already loads the app.
+A widget test that loads an asset over 50 KB never returns, because
+`rootBundle.loadString` hands anything larger to `compute`, whose isolate never
+answers under `flutter_test`. The teardown noise makes it look like a runner
+flake. Read it before you conclude a suite hang is the machine.
