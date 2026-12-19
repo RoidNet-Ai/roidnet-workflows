@@ -167,6 +167,11 @@ about to receive the commit. Three things:
    an ATT call and touches no test, it refuses: a test that still asserts a removed
    capability goes red loudly, but a test that quietly stops checking goes green on a
    build that puts the capability back, which is worse.
+4. **A commit that deletes far more than it adds is refused** (over 20 lines, and more
+   gone than gained), because that is the shape of a whole-file rewrite rather than an
+   edit. The cause it was written for: a sparse checkout keeps a tracked file out of
+   the working tree, so writing what looks like a new file silently deletes the real
+   one. Pass `--allow-removal` when the deletion is deliberate.
 
 Why it exists: a sweep edited 1,160 repos and compiled afterwards. Main ended up with
 an undefined `kReleaseMode`, an undefined `AdConfig`, files the format gate rejected,

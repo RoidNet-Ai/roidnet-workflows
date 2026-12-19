@@ -66,6 +66,27 @@ if [ -n "$removed" ]; then
   fi
 fi
 
+# 4. a commit that deletes far more than it adds is a rewrite, not an edit. A sparse
+#    checkout keeps a tracked file out of the working tree, so writing "a new" file is
+#    really a whole-file deletion: that is how a 167-line README became a 6-line one and
+#    was pushed, by someone who had just read the directory and seen no README in it.
+if [ "${1:-}" != "--allow-removal" ]; then
+  while read -r add del path; do
+    [ -z "${path:-}" ] && continue
+    [ "$add" = "-" ] && continue                 # binary file
+    if [ "$del" -gt 20 ] && [ "$del" -gt "$add" ]; then
+      say "REFUSED: $path loses $del lines and gains $add"
+      say "  that is the shape of a whole-file rewrite, not an edit. If this clone is a"
+      say "  sparse checkout, the file you thought was new may already exist at HEAD and"
+      say "  you are deleting it: check with 'git show HEAD:$path | head' before you push."
+      say "  If the deletion is deliberate, re-run with --allow-removal."
+      fail=1
+    fi
+  done <<< "$(git diff --cached --numstat)"
+else
+  say "removal allowed by --allow-removal"
+fi
+
 if [ "$fail" -ne 0 ]; then
   say ""
   say "not pushed: fix the above in $(pwd) first"
