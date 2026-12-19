@@ -1,0 +1,75 @@
+#!/bin/bash
+# Refuse to push a repo that does not come back clean.
+#
+# The lesson this exists for: a sweep edited 1,160 app repos and compiled afterwards.
+# Main ended up with an undefined kReleaseMode, an undefined AdConfig, four files the
+# format gate rejected, an unused import, a dead field, a capture flag a release build
+# could reach, Google test ad units in every non-release build, and a test still
+# asserting ATT after ATT had been removed fleet-wide. Every one of those was cheap to
+# catch in the repo about to be pushed to. None of them was caught by pushing first
+# and reading the red runs later.
+#
+# Usage, from the repo root, with the change staged:
+#   bash checks/prepush_gate.sh
+# Exit 0 = safe to commit and push. Exit 1 = fix the repo, do not push.
+#
+# It checks the repo it is standing in, not a sample and not the fleet average.
+set -uo pipefail
+
+FLUTTER=${FLUTTER:-flutter}
+DART=${DART:-dart}
+fail=0
+
+say() { printf '%s\n' "$*"; }
+
+# 1. analyze. Errors and warnings both fail, because the app gates run a plain
+#    `flutter analyze` and a warning is fatal there.
+if [ -d lib ] || [ -d test ]; then
+  out=$("$FLUTTER" analyze lib test 2>&1)
+  if printf '%s' "$out" | grep -qE '^\s*(error|warning) •'; then
+    say "REFUSED: flutter analyze is not clean in $(pwd)"
+    printf '%s\n' "$out" | grep -E '^\s*(error|warning) •' | head -10
+    say "  fix the ones above: a warning here is a failed gate in CI"
+    fail=1
+  else
+    say "analyze ok"
+  fi
+fi
+
+# 2. the same format gate the app gates run, on the staged dart files only, so this
+#    never reformats a repo wholesale.
+touched=$(git diff --cached --name-only --diff-filter=ACM | grep '\.dart$' || true)
+if [ -n "$touched" ]; then
+  if ! "$DART" format --output=none --set-exit-if-changed $touched >/tmp/_prepush_fmt.out 2>&1; then
+    say "REFUSED: dart format would change these staged files"
+    head -10 /tmp/_prepush_fmt.out
+    say "  run: $DART format $touched"
+    fail=1
+  else
+    say "format ok ($(echo "$touched" | wc -l) file(s))"
+  fi
+fi
+
+# 3. a removed capability needs its test moved in the same change. This is the one
+#    that a red run cannot catch: a test asserting a removed capability goes red
+#    loudly, but a test that quietly stops checking goes green on a build that puts
+#    the capability back.
+removed=$(git diff --cached -U0 -- '*.dart' | grep -E '^-\s*(await )?(AppTrackingTransparency|requestTrackingAuthorization)' | head -3 || true)
+if [ -n "$removed" ]; then
+  if ! git diff --cached --name-only | grep -q 'test/'; then
+    say "REFUSED: this change removes a capability and touches no test"
+    say "  invert the test in this same diff: assert the capability is ABSENT, in the"
+    say "  source and in the manifest, rather than present. A test that still demands a"
+    say "  removed capability stays red forever; a test that quietly stops checking goes"
+    say "  green on a build that puts it back. Both are worse than no test."
+    fail=1
+  fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+  say ""
+  say "not pushed: fix the above in $(pwd) first"
+  exit 1
+fi
+say "clean: $(pwd) is safe to push"
+exit 0
