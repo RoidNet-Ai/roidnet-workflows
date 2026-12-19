@@ -1,8 +1,153 @@
-# roidnet-workflows
+# Shared workflows
 
-The shared tooling every app repo in the fleet takes as a template or a copy: the
-Android release workflow, the glyph-coverage guard, the Play data-safety upload, and
-the source checks under `checks/`.
+One place for the workflows the app repos call instead of copying.
+
+## flutter-android-release.yml
+
+Android release for a Flutter app. Call it from a repo:
+
+```yaml
+name: Android release
+on:
+  workflow_dispatch:
+    inputs:
+      version_name: {required: true, default: '1.0.0'}
+      version_code: {required: true, default: '1'}
+permissions:
+  contents: write          # the called workflow asks for this; a caller
+                           # that grants less fails at startup with no jobs
+jobs:
+  release:
+    uses: RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-android-release.yml@main
+    with:
+      version_name: ${{ inputs.version_name }}
+      version_code: ${{ inputs.version_code }}
+      build_type: both
+      key_in_build: true
+    secrets: inherit
+```
+
+It refuses to build an app that would ship without a RevenueCat key: the
+preflight job fails when `RC_ANDROID_KEY` is empty and the caller did not set
+`key_in_build: true`. When the secret is set it is passed as a dart-define;
+when it is empty nothing is passed, so a key built into the app's source is
+never blanked by an empty define.
+
+`key_in_build: true` means the app carries its own public key in source, so no
+secret is needed. Set it false (the default) for an app that reads the key only
+from the build, and then the secret must exist.
+
+Callers must grant `permissions: contents: write`, because the called workflow
+publishes a GitHub release. A caller that grants less makes GitHub fail the run
+at startup with no jobs, which is a confusing failure to debug.
+
+## Before you dispatch a release
+
+Read the whole workflow, not only its inputs. A dispatch whose inputs you
+checked but whose steps you did not is a dispatch you do not fully know the
+shape of: `flutter-android-release.yml` publishes a public GitHub release with
+the APK on success, unconditionally, and sends the APK to Telegram only when
+`send_telegram` is true. Both are visible in the file and neither is visible in
+the inputs list.
+
+On 2026-12-19 a release run was fired on citation after checking
+`version_name`, `version_code`, `build_type` and `send_telegram`, and the
+GitHub release it published was a surprise to the agent that fired it. The run
+was fine; the surprise was the problem, because the next one might not be.
+
+## Cloning: the token stays out of .git/config
+
+A clone whose URL carries the access token inline writes that token into
+`.git/config` of the clone, in plain text, for as long as the directory exists.
+Agents clone constantly to read another repo, and the clones land under `/tmp`
+where nobody looks again. On 2026-12-19 two throwaway clones were found holding
+the token this way, and the number nobody remembered is the real problem.
+
+Two rules, both mechanical:
+
+- A clone that used an inline token is deleted in the same run that made it.
+  Never left under `/tmp` "for later".
+- After any clone, check for it:
+
+      grep -rl 'x-access-token' --include=config /tmp /home/*/ 2>/dev/null
+
+An empty result is the pass. Prefer the token-free clone URL when the repo is
+public; when it is private, clone with the token and delete the clone before
+the run ends.
+
+## glyph-coverage.yml
+
+The glyph guard, for every app. A character no shipped font carries draws an
+empty box (`.notdef`): invisible in review, obvious to a user, and no other gate
+sees it. One app shipped a U+2190 arrow joining two cards, in both languages,
+and it survived until the store art was read at full size.
+
+The guard is `checks/glyph_coverage_test.dart`. It parses the `cmap` table of
+every font the theme draws with and fails on any character the app can show that
+no font carries, naming the file and the code point. It reads the families from
+the theme's own `fontFamily` and `fontFamilyFallback` rather than from the font
+list in `pubspec.yaml`, because a declared-but-unused family does not draw
+anything; and a character counts only when one whole family carries it in every
+weight, since Flutter picks the weight file before the fallback family.
+
+```yaml
+jobs:
+  glyphs:
+    uses: RoidNet-Ai/roidnet-workflows/.github/workflows/glyph-coverage.yml@main
+```
+
+The workflow copies the guard into the app's `test/` directory for the run, so a
+repo that has no copy still gets checked. The scaffold in `RoidNet-Ai/skills`
+(`flutter/reference/templates/glyph_coverage_test.dart`) ships the same file, so
+a new app also fails locally.
+
+## checks/ads_non_personalized.py
+
+Run from an app repo root:
+
+    python3 checks/ads_non_personalized.py
+
+Every `AdRequest` must set `nonPersonalizedAds: true`. The stores declare no
+tracking and the app shows no ATT prompt, so a personalized request contradicts
+the listing; and because `lib/core/ads/` is regenerated from the engine on a
+rebuild, the flag has to be re-checked after one. On 2026-12-19 a rebuild
+reverted it in ten apps while the fix stayed in the commit history. Run this in
+the rebuild script, before the commit, and again in CI.
+
+## Reading a file to check it: clone, do not fetch raw
+
+`raw.githubusercontent.com` is served through a cache that goes stale in both
+directions after a push: it showed a fixed file as still broken and a broken
+one as still fixed, within minutes of the commits. A check that trusts it gives
+a confident wrong answer, which is worse than no check.
+
+Clone the repo (`--depth 1` is enough) and read the file from the working tree,
+or read it through the API with an explicit ref. Do not answer "is the fix in
+main?" from a raw URL. Two agents lost time to this on 2026-12-19, one of them
+concluding a revert had not been restored when it had.
+
+## Store copy rules a generator must apply
+
+These are the limits and the traps, so a generated listing starts correct
+rather than being repaired later. Each one was found by auditing a real set.
+
+- Play: title 30, short description 80, full description 4000.
+  Apple: name 30, subtitle 30, keyword field 100, promotional text 170,
+  description 4000. Measure the string, do not estimate it.
+- The Apple keyword field carries single indexable words only, separated by
+  commas with no spaces. Never a word that already appears in the name or the
+  subtitle: Apple indexes those, so a repeat spends the 100-character budget
+  twice. Never a phrase, a function word ("and", "one", "per"), or a tag with
+  spaces in it — that is what a field looks like when prose was poured into it.
+- The subtitle must not repeat a word from the name.
+- No price and no the word free anywhere in store copy: both go stale by
+  region and by offer. Describe the app, not the deal.
+- The promotional text is the one Apple field that changes without a build, so
+  it says what the app does that the alternative does not, not a second
+  subtitle.
+- A name collides only when the full string is taken. Check the exact string in
+  the target storefronts before proposing an alternative, and show the taken
+  name beside the proposal rather than substituting silently.
 
 ## checks/prepush_gate.sh
 
@@ -19,8 +164,8 @@ about to receive the commit. Three things:
 2. **The format gate the app gates run**, on the staged Dart files only, so it never
    reformats a repo wholesale.
 3. **A removed capability must move its test in the same diff.** If the change deletes
-   an ATT call and touches no test, it refuses. A test that still asserts a removed
-   capability goes red loudly; a test that quietly stops checking goes green on a
+   an ATT call and touches no test, it refuses: a test that still asserts a removed
+   capability goes red loudly, but a test that quietly stops checking goes green on a
    build that puts the capability back, which is worse.
 
 Why it exists: a sweep edited 1,160 repos and compiled afterwards. Main ended up with
