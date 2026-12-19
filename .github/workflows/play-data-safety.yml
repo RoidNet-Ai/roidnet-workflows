@@ -30,6 +30,13 @@ on:
       only_csv:
         required: true
         type: string
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON:
+        required: false
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:
+        required: false
+      FIREBASE_SA_JSON:
+        required: false
 
 jobs:
   upload:
@@ -42,15 +49,21 @@ jobs:
           ref: ${{ inputs.dashboard_ref || 'main' }}
           path: dashboard
 
-      - name: Check the secret exists before doing anything
+      - name: Find a service account secret
         env:
-          SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          A: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          B: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          C: ${{ secrets.FIREBASE_SA_JSON }}
         run: |
-          if [ -z "$SA" ]; then
-            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in this repository. Nothing can be uploaded."
+          found=""
+          [ -n "$A" ] && found=PLAY_SERVICE_ACCOUNT_JSON
+          [ -z "$found" ] && [ -n "$B" ] && found=GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+          [ -z "$found" ] && [ -n "$C" ] && found=FIREBASE_SA_JSON
+          if [ -z "$found" ]; then
+            echo "::error::no service account secret reached this job (checked PLAY_SERVICE_ACCOUNT_JSON, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, FIREBASE_SA_JSON). Nothing was uploaded."
             exit 1
           fi
-          echo "service account secret present"
+          echo "using secret $found"
 
       - uses: actions/setup-python@v5
         with:
@@ -84,7 +97,7 @@ jobs:
 
       - name: Upload
         env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON || secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || secrets.FIREBASE_SA_JSON }}
           PACKAGE: ${{ inputs.package }}
           CSV: ${{ inputs.only_csv }}
         run: |
