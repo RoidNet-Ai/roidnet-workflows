@@ -49,6 +49,14 @@ def package_for(csv_path):
     return "com.roidnet." + name
 
 
+# An app that is not in Play Console yet has no Data safety form to fill, so the
+# API answers 404 "Package not found". That is a state, not a failure: the app
+# can be built and its bundle uploaded later. Treating it as an error made the
+# release workflow of every new app fail before it could compile anything, and
+# the build job depends on this one. Every other answer stays fatal.
+SKIPPED = "skipped"
+
+
 def upload(token, package, csv_text):
     import requests
     body = {"safetyLabels": csv_text}
@@ -59,6 +67,11 @@ def upload(token, package, csv_text):
     if r.status_code == 204:
         print("OK    %s  204 accepted" % package)
         return True
+    if r.status_code == 404 and "Package not found" in (r.text or ""):
+        print("SKIP  %s  not in Play Console yet: no Data safety form to fill. "
+              "The CSV stays in the dashboard and is posted once the app exists."
+              % package)
+        return SKIPPED
     print("FAIL  %s  HTTP %s" % (package, r.status_code))
     print("      body: %s" % (r.text[:2000] or "(empty)"))
     if r.status_code in (401, 403):
@@ -92,6 +105,7 @@ def main():
     if not targets:
         sys.exit("no CSVs found under %s/apps/data-safety" % args.dashboard)
 
+    skipped = []
     for package, path in targets:
         with open(path, "rb") as f:
             text = f.read().decode("utf-8")
@@ -101,8 +115,14 @@ def main():
             print("DRY   %s  %d bytes  (%s)" % (package, len(text), path))
             continue
         token = credentials()
-        if not upload(token, package, text):
+        result = upload(token, package, text)
+        if result == SKIPPED:
+            skipped.append(package)
+        elif not result:
             sys.exit(1)
+    if skipped:
+        print("%d app(s) skipped, not in Play Console yet: %s"
+              % (len(skipped), ", ".join(skipped)))
 
 
 if __name__ == "__main__":
