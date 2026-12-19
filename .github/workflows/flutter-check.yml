@@ -1,0 +1,59 @@
+name: Flutter check
+
+# The cheap check an app should run on every push: analyze, the compliance test, and
+# nothing else. It exists because nine in ten repos in the fleet had no workflow that
+# ran on push at all, so a broken main was not a failure, it was the normal state.
+#
+# Call it from an app:
+#
+#   name: Check
+#   on:
+#     push: {paths: ['lib/**', 'test/**', 'pubspec.yaml', 'analysis_options.yaml']}
+#     pull_request: {paths: ['lib/**', 'test/**', 'pubspec.yaml', 'analysis_options.yaml']}
+#   concurrency: {group: check-${{ github.ref }}, cancel-in-progress: true}
+#   jobs:
+#     check:
+#       uses: RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-check.yml@main
+#
+# The paths filter lives in the caller, because only the caller knows its own layout.
+# A README edit must not spend a minute.
+
+on:
+  workflow_call:
+    inputs:
+      flutter_version:
+        description: Flutter SDK version to use
+        required: false
+        default: '3.50.3'
+      run_compliance:
+        description: Run test/compliance_test.dart when the repo has it
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ inputs.flutter_version }}
+          cache: true
+      - name: Dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze lib test
+      - name: Compliance
+        if: ${{ inputs.run_compliance }}
+        run: |
+          if [ -f test/compliance_test.dart ]; then
+            flutter test test/compliance_test.dart
+          else
+            echo "no compliance test in this repo; the check is analyze only"
+          fi
