@@ -42,6 +42,13 @@ jobs:
   upload:
     runs-on: ubuntu-latest
     steps:
+      - name: Check out the engine (this workflow's own repo)
+        uses: actions/checkout@v4
+        with:
+          repository: RoidNet-Ai/roidnet-workflows
+          ref: main
+          path: engine
+
       - name: Check out the labels
         uses: actions/checkout@v4
         with:
@@ -102,7 +109,7 @@ jobs:
           CSV: ${{ inputs.only_csv }}
         run: |
           if [ -n "$PACKAGE" ] && [ -n "$CSV" ]; then
-            python .github/scripts/play_data_safety.py --package "$PACKAGE" --csv "dashboard/apps/data-safety/$CSV"
+            python engine/.github/scripts/play_data_safety.py --package "$PACKAGE" --csv "dashboard/apps/data-safety/$CSV"
           else
-            python .github/scripts/play_data_safety.py --all --dashboard dashboard
+            python engine/.github/scripts/play_data_safety.py --all --dashboard dashboard
           fi
