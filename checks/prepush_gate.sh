@@ -16,8 +16,16 @@
 # It checks the repo it is standing in, not a sample and not the fleet average.
 set -uo pipefail
 
-FLUTTER=${FLUTTER:-flutter}
-DART=${DART:-dart}
+# The analyze half runs here, on the machine doing the push, not on a runner: the
+# Flutter SDK bundle carries a Dart SDK that type-checks without an Android SDK, so a
+# bad push costs no CI minutes at all. Info-level messages are noise, warnings are
+# worth a look, errors are a refusal.
+if [ -z "${FLUTTER:-}" ]; then
+  if [ -x /tmp/flutter/bin/flutter ]; then FLUTTER=/tmp/flutter/bin/flutter; else FLUTTER=flutter; fi
+fi
+if [ -z "${DART:-}" ]; then
+  if [ -x /tmp/flutter/bin/dart ]; then DART=/tmp/flutter/bin/dart; else DART=dart; fi
+fi
 fail=0
 
 say() { printf '%s\n' "$*"; }
@@ -25,6 +33,10 @@ say() { printf '%s\n' "$*"; }
 # 1. analyze. Errors and warnings both fail, because the app gates run a plain
 #    `flutter analyze` and a warning is fatal there.
 if [ -d lib ] || [ -d test ]; then
+  # pub get rewrites pubspec.lock in the sandbox, so this analyzes against a resolved
+  # set rather than the store's exact lock. That is right for a type-check and wrong
+  # for anything that depends on an exact dependency version.
+  "$FLUTTER" pub get >/dev/null 2>&1 || true
   out=$("$FLUTTER" analyze lib test 2>&1)
   if printf '%s' "$out" | grep -qE '^\s*(error|warning) •'; then
     say "REFUSED: flutter analyze is not clean in $(pwd)"
