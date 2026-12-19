@@ -205,3 +205,19 @@ the step that runs first. And an ad unit that falls back to Google's test publis
 no real id is configured is a silent revenue hole in a live app, which is how one was
 found: not by an ad audit, but by a compliance rule that only asked where the test unit
 was allowed to appear.
+
+### Resolve the path before you write it
+
+The kit is distributed from `exam-gates`, and a name can exist twice in an app repo:
+`tool/release_gate.py` is a thirteen-line shim that hands over to `tools/release_gate.py`,
+which is the copy the gate reads. Writing to the one that looked right replaced the shim
+with the gate and left the real copy stale. Before writing any kit file in an app clone:
+
+```
+python3 .exam-gates/tools/sync_gates.py resolve --path release_gate.py --repo .
+```
+
+It prints the path the gate reads and warns when a same-named file sits somewhere else.
+If it answers "not in the kit map", that is the signal to stop and look, not to write.
+Sparse clones make this worse: the file you are looking at may not be the file the tool
+opens, and `git status` will not tell you, because skip-worktree hides the difference.
