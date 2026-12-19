@@ -101,6 +101,25 @@ Four gates, each one paid for by a defect that shipped or nearly did:
    `store/seeded.json`, with what has to be re-verified before submission. A
    store screenshot showing a price the app does not charge is a false listing.
 
+## Right-to-left screens
+
+A `Row` inside an RTL page is already mirrored: its first child sits at the right
+edge. So a chart of months built as a row of bars from oldest to newest already
+runs right to left in Arabic and reads correctly, with the newest month on the
+left. Reversing the list for Arabic reverses it twice and hands the reader
+English order.
+
+This was proposed, coded and reverted on anxietytoolkit in December 2026: the
+Arabic record screen was reported as running against the reading direction when
+the frame already had it right. The reversal made it wrong, and the fix was
+`git checkout` on the page.
+
+What to do instead: mirror what the platform does not, which is artwork,
+illustrations, chevrons drawn into an image, and arrows baked into a graphic. A
+layout engine's own row, column, list or progress track is already handled. Read
+the rendered frame before changing either: in `ar-SA` the newest month sits on
+the left and in `en-US` on the right, from the same list order in both.
+
 ## Frame limits
 
 Play takes eight phone screenshots, Apple ten per size. The renderer enforces
