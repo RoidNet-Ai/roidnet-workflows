@@ -221,3 +221,10 @@ It prints the path the gate reads and warns when a same-named file sits somewher
 If it answers "not in the kit map", that is the signal to stop and look, not to write.
 Sparse clones make this worse: the file you are looking at may not be the file the tool
 opens, and `git status` will not tell you, because skip-worktree hides the difference.
+
+## checks/one-load-per-test-file.md
+
+A test file that calls `AppController.load()` twice hangs on the second call,
+and the harness teardown noise makes it look like a runner flake. One load per
+file; every screen check in that file runs off that one controller. Read it
+before adding a second widget test to a file that already loads the app.
