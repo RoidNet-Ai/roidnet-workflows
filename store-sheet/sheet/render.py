@@ -82,6 +82,7 @@ def run(app_root, config, dry_run=False):
     for lang in SHOT:
         frames = _frames_for(config, lang)
         G.store_limits(frames)
+        G.no_price_claims(frames, lang)
         G.captures_are_showable(app_root, [f['capture'] for f in frames])
         G.prices_are_traceable(app_root, frames)
         for frame in frames:
@@ -90,6 +91,8 @@ def run(app_root, config, dry_run=False):
             if not os.path.exists(path):
                 raise SystemExit(f'missing capture {path}')
             shots[(lang, frame['capture'])] = Image.open(path).convert('RGB')
+
+    G.no_price_claims_in_brand(config)
 
     if dry_run:
         print('palette from the app, all four gates passed, '

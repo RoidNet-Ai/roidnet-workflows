@@ -750,6 +750,11 @@ def verify(app_root, config, app_counts=None):
 
 def run(app_root, config):
     """Render this app's whole sheet with the measured template."""
+    from . import gates as G
+    frames = config['frames']
+    for lang in ('en', 'ar'):
+        G.no_price_claims(frames[lang] if isinstance(frames, dict) else frames, lang)
+    G.no_price_claims_in_brand(config)
     configure(app_root, config)
     print('icons:')
     make_icons()
