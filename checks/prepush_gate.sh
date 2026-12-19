@@ -37,6 +37,12 @@ if [ -d lib ] || [ -d test ]; then
   # set rather than the store's exact lock. That is right for a type-check and wrong
   # for anything that depends on an exact dependency version.
   "$FLUTTER" pub get >/dev/null 2>&1 || true
+  # Generated localizations are not in the tree until they are generated, so an app
+  # that uses AppLocalizations fails analyze with undefined names that the build would
+  # have created. Generate them first, or this gate refuses a perfectly good repo.
+  if [ -f l10n.yaml ] || ls lib/l10n/*.arb >/dev/null 2>&1; then
+    "$FLUTTER" gen-l10n >/dev/null 2>&1 || true
+  fi
   out=$("$FLUTTER" analyze lib test 2>&1)
   if printf '%s' "$out" | grep -qE '^\s*(error|warning) •'; then
     say "REFUSED: flutter analyze is not clean in $(pwd)"
