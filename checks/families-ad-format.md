@@ -69,3 +69,20 @@ Do not re-derive these the hard way:
 - **The compliance test names these defines on purpose.** `checks/prepush_gate.sh` now
   scans `lib/` only for unguarded capture flags, because it was refusing commits that
   merely added the test naming them.
+
+## Access limits worth knowing before you plan
+
+- **Cross-repo reusable workflows do not start in this organisation.** A caller in
+  another repo produces a run whose job completes with no steps; the same workflow
+  called locally from roidnet-workflows runs checkout, flutter-action and pub get in
+  order. `roidnet-workflows-selftest` has failed every call since 17 December for the
+  same reason. 61 workflow files in 31 repos contain such a call, 56 of them to
+  `play-data-safety.yml`. Inline the job, or fix the organisation setting; do not build
+  on the shared call.
+- **The org billing endpoint is not readable with the repo token.** `GET
+  /orgs/RoidNet-Ai/settings/billing/actions` returns 403 "Resource not accessible by
+  personal access token". Minutes against the included allowance cannot be verified
+  with the access this fleet's agents hold; do not assume otherwise.
+- **Public repos are not billed and cannot be blocked by private minutes.** Standard
+  runners on public repositories are free and are not drawn from the private allowance,
+  so a zero-step failure on a public repo is never a minutes problem.
