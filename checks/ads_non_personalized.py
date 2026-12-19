@@ -24,6 +24,48 @@ AD_REQUEST = re.compile(r"AdRequest\s*\(")
 NPA = "nonPersonalizedAds"
 
 
+def strip_comments(source: str) -> str:
+    """Code only: comments removed, string literals kept, line count preserved.
+
+    ad_config documents the rule in a comment - "AdRequest() is a personalised
+    request" - and a scan over raw text reads that sentence as an offence. A
+    trailing comment on a code line does the same, which is why skipping only
+    whole comment lines is not enough.
+    """
+    out = []
+    i, n = 0, len(source)
+    while i < n:
+        ch = source[i]
+        if ch in "\"'":
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                c = source[i]
+                out.append(c)
+                if c == "\\" and i + 1 < n:
+                    out.append(source[i + 1])
+                    i += 2
+                    continue
+                i += 1
+                if c == quote:
+                    break
+            continue
+        if source.startswith("//", i):
+            j = source.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if source.startswith("/*", i):
+            j = source.find("*/", i + 2)
+            stop = n if j < 0 else j + 2
+            out.append("\n" * source.count("\n", i, stop))
+            i = stop
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def dart_files():
     for d in ("lib", "test"):
         p = ROOT / d
@@ -43,13 +85,11 @@ def main() -> int:
     definitions = []
     offenders = []
     for f in dart_files():
-        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+        for n, line in enumerate(strip_comments(f.read_text(encoding="utf-8")).splitlines(), 1):
             if not AD_REQUEST.search(line):
                 continue
             if NPA in line:
                 definitions.append((f, n))
-            elif line.strip().startswith("//") or line.strip().startswith("///"):
-                continue
             else:
                 offenders.append((f, n, line.strip()))
 
