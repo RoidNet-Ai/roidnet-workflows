@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Reusable Android capture walk: take real device screenshots for a store set and
+# fail loudly when a step lands on the wrong screen.
+#
+# Copy this file into an app repo (tool/emulator_capture.sh is a good home), then:
+#   1. set PKG and OUT below;
+#   2. write walk() as one `capture NAME 'pattern'` per screenshot you want, with
+#      the taps that get there between them;
+#   3. run it on a runner that has an emulator, an installed build, and adb.
+#
+# Why the assertions: a blind walk that taps into a modal photographs the modal
+# and still goes green. Twelve screenshots of the same purchase sheet look like a
+# capture set from the outside, so the run has to know what screen it is on
+# before it saves anything, and it has to end non-zero when it does not.
+#
+# The pattern is a regex matched against the text and content-desc of the nodes
+# uiautomator reports. Match something that exists ONLY on the screen you want:
+# a bottom navigation bar is on every screen, so 'Daily|Settings' matches the
+# home screen too and your capture set fills up with copies of the home screen.
+set -uo pipefail
+
+PKG=${PKG:-com.example.app}
+OUT=${OUT:-build/emulator-shots}
+# Text that means "a purchase or upsell sheet is in front". Override per app.
+PAYWALL=${PAYWALL:-'Restore purchases|A special offer|Full version|Purchases are not available|Upgrade|Go Pro|الإصدار الكامل|شراء'}
+
+W=1080; H=2400; fail=0
+mkdir -p "$OUT"
+
+devsize() {
+  local sz; sz=$(adb shell wm size | sed 's/.*: //' | tr 'x' ' ')
+  [ -n "${sz:-}" ] && read -r W H <<EOF3
+$sz
+EOF3
+  echo "device ${W}x${H}"
+}
+
+shot() { adb exec-out screencap -p > "$OUT/$1.png" || true; echo "captured $1"; }
+
+dump_ui() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml "/tmp/ui-$1.xml" >/dev/null 2>&1 || true
+  cp "/tmp/ui-$1.xml" "$OUT/ui-$1.xml" 2>/dev/null || true
+}
+
+find_node() {  # prints "x y" of the first node whose text matches $1
+  local pattern="$1"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+  python3 - "$pattern" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse('/tmp/ui.xml').getroot()
+except Exception:
+    sys.exit(0)
+pat = re.compile(sys.argv[1])
+for node in root.iter('node'):
+    text = (node.get('text') or '') + ' ' + (node.get('content-desc') or '')
+    m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds') or '')
+    if not (text.strip() and pat.search(text) and m):
+        continue
+    print((int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2)
+    break
+PY
+}
+
+wait_node() {  # pattern [seconds]
+  local pattern="$1" limit="${2:-150}" t=0
+  while [ "$t" -lt "$limit" ]; do
+    [ -n "$(find_node "$pattern")" ] && { echo "'$pattern' on screen after ${t}s"; return 0; }
+    sleep 3; t=$((t + 3))
+  done
+  echo "'$pattern' never appeared"; return 1
+}
+
+paywall_up() { [ -n "$(find_node "$PAYWALL")" ]; }
+
+clear_paywall() {
+  local i=0 c
+  while [ "$i" -lt 2 ] && paywall_up; do
+    c=$(find_node 'Close|إغلاق|Dismiss|^×$')
+    if [ -n "$c" ]; then echo "sheet in front; tapping close at $c"; adb shell input tap $c || true
+    else echo "sheet in front; tapping close at $((W*95/100)),$((H*6/100))"; adb shell input tap $((W*95/100)) $((H*6/100)) || true; fi
+    sleep 4; i=$((i+1))
+  done
+  if paywall_up; then echo "FAIL: purchase sheet still in front after $i close taps"; fail=1; return 1; fi
+  return 0
+}
+
+expect() {  # pattern label
+  if [ -n "$(find_node "$1")" ]; then echo "ok: $2"; return 0; fi
+  clear_paywall || true
+  if [ -n "$(find_node "$1")" ]; then echo "ok after dismiss: $2"; return 0; fi
+  echo "FAIL: $2 -- expected '$1', screen is something else"; fail=1; return 1
+}
+
+capture() {  # name pattern -- saves only if the screen is the expected one
+  if expect "$2" "$1"; then shot "$1"; dump_ui "$1"; else echo "not saving $1"; fi
+}
+
+tapw() {  # pattern fx% fy% [wait]
+  local pat="$1" fx="$2" fy="$3" wait="${4:-3}" i=0 coords
+  while [ "$i" -lt 3 ]; do
+    coords=$(find_node "$pat"); [ -n "$coords" ] && break
+    sleep 3; i=$((i+1))
+  done
+  if [ -n "$coords" ]; then echo "tapw '$pat' at $coords"; adb shell input tap $coords || true
+  else echo "tapw '$pat' missed; tapping $((W*fx/100)),$((H*fy/100))"; adb shell input tap $((W*fx/100)) $((H*fy/100)) || true; fi
+  sleep "$wait"
+  if paywall_up; then
+    clear_paywall || true
+    echo "re-tapping '$pat' after dismissing the sheet"
+    if [ -n "$coords" ]; then adb shell input tap $coords || true; else adb shell input tap $((W*fx/100)) $((H*fy/100)) || true; fi
+    sleep "$wait"
+  fi
+}
+
+walk() {
+  # Replace with the app's own walk. One line per screenshot:
+  #   capture 01-home 'Welcome|Start a round'
+  #   tapw 'Start a round' 50 55 8
+  #   capture 02-round 'Question 1 of'
+  echo "no walk defined: copy this file into the app and write walk()"
+  fail=1
+}
+
+adb wait-for-device
+devsize
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$s" 0 || true
+done
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 || true
+sleep 12
+walk
+ls -la "$OUT"
+if [ "$fail" -ne 0 ]; then echo "capture run failed: a step landed on the wrong screen"; exit 1; fi
+echo "capture run ok"

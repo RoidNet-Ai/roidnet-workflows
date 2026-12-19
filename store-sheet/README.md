@@ -174,6 +174,34 @@ whole frame. A zero on a frame with a mock-up means the caption is clean and
 says nothing about the screen. Those frames get read by eye, and the scan result
 is reported as what it is: the caption band, not the frame.
 
+## Capturing from the device instead of drawing
+
+`store-sheet/capture/emulator_capture.sh` is a reusable capture walk. It takes
+real screenshots from an installed build on an emulator and refuses to save a
+frame whose screen is not the one the step expects. Adopting it in an app:
+
+1. Copy it to `tool/emulator_capture.sh` in the app repo.
+2. Set `PKG` and `OUT`, and override `PAYWALL` with the app's own purchase-sheet
+   text if it differs.
+3. Write `walk()`: one `capture NAME 'pattern'` per screenshot, with the taps
+   that reach it in between. The pattern must match text that exists only on
+   that screen. A bottom navigation bar is on every screen, so a pattern like
+   `Daily|Settings` matches the home screen too and the set fills with copies of
+   the home screen even though every assertion "passed".
+4. Run it from a workflow that installs the build and starts an emulator, and
+   let the job fail when the walk fails.
+
+What it costs per app: one file, one `walk()` of roughly one line per
+screenshot, and the purchase-sheet text if the app's own differs. It is a small
+piece of work per app and it removes the class of defect where the app's copy
+changes and the store frames keep saying the old thing.
+
+Two limits to know. A capture set is only as clean as the app's own screens: if
+a screen states the free share or a price, the frame carries that claim no
+matter how it was captured, so the copy has to change first and the capture
+follows. And a capture run needs a device, so it belongs in CI next to the build,
+not on a laptop.
+
 ## Frame limits
 
 Play takes eight phone screenshots, Apple ten per size. The renderer enforces
