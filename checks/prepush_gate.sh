@@ -30,6 +30,28 @@ fail=0
 
 say() { printf '%s\n' "$*"; }
 
+# --install writes this gate as the repo's pre-commit hook, so it runs on the change
+# being committed instead of on a memory of remembering to run it. Tonight's sweep ran
+# analyze and tests before every push and never ran the format step that CI runs first,
+# so six repos went red on formatting alone; a gate nobody invokes is a suggestion.
+if [ "${1:-}" = "--install" ]; then
+  repo=$(git rev-parse --show-toplevel 2>/dev/null) || { say "not in a git repo"; exit 1; }
+  # A copy, not a link: the hook must keep working when the clone this script came
+  # from is gone, which is the normal state of a fleet sweep clone.
+  cp "$0" "$repo/.git/hooks/prepush_gate.sh"
+  cat > "$repo/.git/hooks/pre-commit" <<'HOOK'
+#!/bin/bash
+# Installed by checks/prepush_gate.sh --install: the same gate CI runs, before the
+# commit exists, so a red repo costs no CI minutes. git commit --no-verify skips it.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+exec bash .git/hooks/prepush_gate.sh
+HOOK
+  chmod +x "$repo/.git/hooks/pre-commit" "$repo/.git/hooks/prepush_gate.sh"
+  say "installed: $repo/.git/hooks/pre-commit runs the gate on every commit"
+  say "  skip it deliberately with: git commit --no-verify"
+  exit 0
+fi
+
 # 1. analyze. Errors and warnings both fail, because the app gates run a plain
 #    `flutter analyze` and a warning is fatal there.
 if [ -d lib ] || [ -d test ]; then

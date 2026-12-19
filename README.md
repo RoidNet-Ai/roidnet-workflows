@@ -184,3 +184,24 @@ an unused import, a dead field, a capture flag a release build could reach, Goog
 ad units in every non-release build, and a test still asserting ATT after ATT was
 removed fleet-wide. Every one of those was cheap to catch in the repo about to be
 pushed to, and none of them was caught by pushing first.
+
+### Running it, and why that is the whole problem
+
+The gate above checks the right things and caught none of them on 19 December, because
+nothing ran it: a sweep staged, committed and pushed in one line, and the installed
+pre-commit hook was inert (`core.hooksPath=/dev/null` in the sandbox). Two additions:
+
+- `bash checks/prepush_gate.sh --install` writes the gate into the current repo's
+  `pre-commit` hook, as a copy rather than a link so it survives the clone it came from.
+  Worth doing on a machine you commit from by hand; not worth trusting on a machine that
+  disables hooks.
+- `bash checks/safe_push.sh "message"` stages everything, runs the gate, and only then
+  commits and pushes. This is the command a fleet sweep uses, because it is the one that
+  cannot be skipped by forgetting or by configuration.
+
+Two lessons it now encodes. The format step runs before the tests in CI, so a sweep that
+verifies analyze and tests and skips formatting pushes six repos red on whitespace: check
+the step that runs first. And an ad unit that falls back to Google's test publisher when
+no real id is configured is a silent revenue hole in a live app, which is how one was
+found: not by an ad audit, but by a compliance rule that only asked where the test unit
+was allowed to appear.
