@@ -120,6 +120,31 @@ layout engine's own row, column, list or progress track is already handled. Read
 the rendered frame before changing either: in `ar-SA` the newest month sits on
 the left and in `en-US` on the right, from the same list order in both.
 
+## Captures and scans that cannot fail
+
+Two checks in this pipeline reported success while the thing they checked was
+wrong, both in December 2026. Neither was a bug in the kit. Both were a check
+that could not tell a pass from a wall.
+
+**A capture walk that photographs a modal is green and wrong.** islamicquiz's
+emulator walk tapped blind and screenshotted whatever was in front of it. A
+purchase sheet opened on the second tap and stayed open, so ten of the twelve
+captures in the artifact were the same paywall, and the run still went green.
+The artifact looked exactly like a capture set. The walk now asserts the screen
+each step expects before it saves anything, clears a modal and re-taps once if
+one is in front, refuses to save a frame whose screen is not the expected one,
+names the step that failed, and exits non-zero. Any capture script written for
+an app has to do the same: one assertion per step, and a red run when the screen
+is not there.
+
+**An OCR scan cannot read inside a device mock-up.** The claim scanner reads a
+frame's caption band. Text inside the phone of a composed frame is too small for
+it: realestateprep frame 06 carried "Pick a room. Start with the open doors,
+they are free." inside the phone and the scan returned zero claim words for the
+whole frame. A zero on a frame with a mock-up means the caption is clean and
+says nothing about the screen. Those frames get read by eye, and the scan result
+is reported as what it is: the caption band, not the frame.
+
 ## Frame limits
 
 Play takes eight phone screenshots, Apple ten per size. The renderer enforces
