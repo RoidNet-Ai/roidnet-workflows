@@ -113,3 +113,15 @@ the listing; and because `lib/core/ads/` is regenerated from the engine on a
 rebuild, the flag has to be re-checked after one. On 2026-12-19 a rebuild
 reverted it in ten apps while the fix stayed in the commit history. Run this in
 the rebuild script, before the commit, and again in CI.
+
+## Reading a file to check it: clone, do not fetch raw
+
+`raw.githubusercontent.com` is served through a cache that goes stale in both
+directions after a push: it showed a fixed file as still broken and a broken
+one as still fixed, within minutes of the commits. A check that trusts it gives
+a confident wrong answer, which is worse than no check.
+
+Clone the repo (`--depth 1` is enough) and read the file from the working tree,
+or read it through the API with an explicit ref. Do not answer "is the fix in
+main?" from a raw URL. Two agents lost time to this on 2026-12-19, one of them
+concluding a revert had not been restored when it had.
