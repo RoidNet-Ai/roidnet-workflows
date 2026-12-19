@@ -100,3 +100,16 @@ The workflow copies the guard into the app's `test/` directory for the run, so a
 repo that has no copy still gets checked. The scaffold in `RoidNet-Ai/skills`
 (`flutter/reference/templates/glyph_coverage_test.dart`) ships the same file, so
 a new app also fails locally.
+
+## checks/ads_non_personalized.py
+
+Run from an app repo root:
+
+    python3 checks/ads_non_personalized.py
+
+Every `AdRequest` must set `nonPersonalizedAds: true`. The stores declare no
+tracking and the app shows no ATT prompt, so a personalized request contradicts
+the listing; and because `lib/core/ads/` is regenerated from the engine on a
+rebuild, the flag has to be re-checked after one. On 2026-12-19 a rebuild
+reverted it in ten apps while the fix stayed in the commit history. Run this in
+the rebuild script, before the commit, and again in CI.
