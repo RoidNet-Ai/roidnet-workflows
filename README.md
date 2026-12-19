@@ -125,3 +125,26 @@ Clone the repo (`--depth 1` is enough) and read the file from the working tree,
 or read it through the API with an explicit ref. Do not answer "is the fix in
 main?" from a raw URL. Two agents lost time to this on 2026-12-19, one of them
 concluding a revert had not been restored when it had.
+
+## Store copy rules a generator must apply
+
+These are the limits and the traps, so a generated listing starts correct
+rather than being repaired later. Each one was found by auditing a real set.
+
+- Play: title 30, short description 80, full description 4000.
+  Apple: name 30, subtitle 30, keyword field 100, promotional text 170,
+  description 4000. Measure the string, do not estimate it.
+- The Apple keyword field carries single indexable words only, separated by
+  commas with no spaces. Never a word that already appears in the name or the
+  subtitle: Apple indexes those, so a repeat spends the 100-character budget
+  twice. Never a phrase, a function word ("and", "one", "per"), or a tag with
+  spaces in it — that is what a field looks like when prose was poured into it.
+- The subtitle must not repeat a word from the name.
+- No price and no the word free anywhere in store copy: both go stale by
+  region and by offer. Describe the app, not the deal.
+- The promotional text is the one Apple field that changes without a build, so
+  it says what the app does that the alternative does not, not a second
+  subtitle.
+- A name collides only when the full string is taken. Check the exact string in
+  the target storefronts before proposing an alternative, and show the taken
+  name beside the proposal rather than substituting silently.
