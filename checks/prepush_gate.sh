@@ -78,6 +78,23 @@ if [ -n "$removed" ]; then
   fi
 fi
 
+# 3b. a capture or proof flag read without a release guard. With the define set, a
+#     release binary ships in its capture state: ads off, the rewarded gate open,
+#     premium content unlocked. The guard is `&& !kReleaseMode`, the same shape the ad
+#     proof switch uses, and it keeps debug and profile capture builds working.
+if [ -n "$touched" ]; then
+  unguarded=$(grep -HnE "bool\.fromEnvironment\('(CAPTURE_MODE|PROOF_ONLY|ADMOB_PROOF|SHOTS_UNLOCKED)'\)" $touched 2>/dev/null | grep -v 'kReleaseMode' || true)
+  if [ -n "$unguarded" ]; then
+    say "REFUSED: a capture or proof flag is read without a release guard"
+    printf '%s\n' "$unguarded" | head -5
+    say "  write it as: bool.fromEnvironment('CAPTURE_MODE') && !kReleaseMode"
+    say "  without the kReleaseMode term a release build that is handed the define ships"
+    say "  with ads off and the rewarded gate open. Debug and profile capture builds still"
+    say "  work with the term in place."
+    fail=1
+  fi
+fi
+
 # 4. a commit that deletes far more than it adds is a rewrite, not an edit. A sparse
 #    checkout keeps a tracked file out of the working tree, so writing "a new" file is
 #    really a whole-file deletion: that is how a 167-line README became a 6-line one and
