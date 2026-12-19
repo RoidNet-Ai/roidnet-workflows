@@ -84,6 +84,33 @@ every run. That directory was committed twice by accident on this fleet because
 nothing ignored it, and a compiled file in a store repo is noise that never
 needs to be there.
 
+## Engine rules a new app inherits
+
+The shared Flutter UI lives in `engine/` and the generator copies its files into
+every app, so a defect in one of those files is a defect in every app built from
+it. Three rules, each paid for by a defect that shipped or nearly did:
+
+1. **An inherited scope read belongs in `didChangeDependencies`, never
+   `initState`.** `lib/ui/record_editor.dart` read `AppScope.of(context).spec`
+   inside `initState`, which throws, so opening the editor crashed. Seed the
+   fields from the record in `didChangeDependencies` behind a `_seeded` flag.
+   Fixed in the engine and in five apps on 2026-12-19. Sixteen other repos still
+   carried the old file that day, which is the reason this rule exists: the
+   defect is the file, not the app it was found in.
+2. **A guard that returns without a word is a dead button.** A handler that
+   bails on an empty box, a null id or a failed call must change the screen or
+   say something: a snackbar, a dialog, or a validator message on the field
+   itself. `seat_class.dart` ("Seat them" with an empty name) and
+   `settings_page.dart` (restore with empty text) both returned silently and
+   fixed themselves in the same commit that found them.
+3. **Copy in a shared file must be app-neutral.** The step-1 button in
+   `record_editor.dart` read "Next: where it appeared", which is citation's
+   wording, and it shipped to four apps that have no such field. No test caught
+   it, because nothing asserts button words, and the golden captures recorded
+   the wrong label as the expected image. A shared label names only the action
+   ("Next", "Back", "Save"); app-specific wording belongs in the spec or the
+   app's own content file.
+
 ## What the kit refuses to do
 
 Four gates, each one paid for by a defect that shipped or nearly did:
