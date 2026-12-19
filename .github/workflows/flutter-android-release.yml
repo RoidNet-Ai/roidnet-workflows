@@ -40,6 +40,15 @@ on:
         required: false
         type: boolean
         default: false
+      notify_on_failure:
+        description: >-
+          Message the operator's Telegram when this run fails. On by default,
+          because a real release that breaks should say so. A dispatch made to
+          prove a workflow - a signing guard, a first build - is not a release
+          and must not page anyone, so it sets this false.
+        required: false
+        type: boolean
+        default: true
       key_in_build:
         description: >-
           True when the app carries its own RevenueCat public key in its source.
@@ -228,3 +237,25 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # A failure that nobody hears about is worse than one that pages, so this
+      # is on by default. The exception is a proof dispatch: 148 repos carry an
+      # ungated copy of this step, and a test run that pages the operator as
+      # though a release broke is a false alarm he has to spend attention on.
+      - name: Notify Telegram on failure
+        if: ${{ failure() && inputs.notify_on_failure }}
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          APP_NAME: ${{ github.event.repository.name }}
+          VERSION: v${{ inputs.version_name }}+${{ inputs.version_code }}
+          BUILD_TYPE: ${{ inputs.build_type }}
+        run: |
+          set -eu
+          if [ ! -f .github/scripts/notify_telegram.py ]; then
+            echo "This repo has no .github/scripts/notify_telegram.py; nothing to notify."
+            exit 0
+          fi
+          pip install --quiet telethon
+          # $'...' so bash expands the escapes into the emoji the message wants.
+          python .github/scripts/notify_telegram.py \
+            $'\u274c Build FAILED\n\U0001f4e6 '"${APP_NAME}"$'\n\U0001f3f7\ufe0f '"${VERSION}"$'\n\u2699\ufe0f '"${BUILD_TYPE}"$'\n\U0001f517 '"${RUN_URL}"
