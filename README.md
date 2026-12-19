@@ -41,6 +41,20 @@ Callers must grant `permissions: contents: write`, because the called workflow
 publishes a GitHub release. A caller that grants less makes GitHub fail the run
 at startup with no jobs, which is a confusing failure to debug.
 
+## Before you dispatch a release
+
+Read the whole workflow, not only its inputs. A dispatch whose inputs you
+checked but whose steps you did not is a dispatch you do not fully know the
+shape of: `flutter-android-release.yml` publishes a public GitHub release with
+the APK on success, unconditionally, and sends the APK to Telegram only when
+`send_telegram` is true. Both are visible in the file and neither is visible in
+the inputs list.
+
+On 2026-12-19 a release run was fired on citation after checking
+`version_name`, `version_code`, `build_type` and `send_telegram`, and the
+GitHub release it published was a surprise to the agent that fired it. The run
+was fine; the surprise was the problem, because the next one might not be.
+
 ## glyph-coverage.yml
 
 The glyph guard, for every app. A character no shipped font carries draws an
