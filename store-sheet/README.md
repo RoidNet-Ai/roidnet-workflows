@@ -107,9 +107,11 @@ it. Three rules, each paid for by a defect that shipped or nearly did:
    `record_editor.dart` read "Next: where it appeared", which is citation's
    wording, and it shipped to four apps that have no such field. No test caught
    it, because nothing asserts button words, and the golden captures recorded
-   the wrong label as the expected image. A shared label names only the action
-   ("Next", "Back", "Save"); app-specific wording belongs in the spec or the
-   app's own content file.
+   the wrong label as the expected image. That is the part to remember about
+   goldens: one that captures a wrong word protects the defect instead of
+   catching it, so a golden is evidence only for what someone has read and
+   agreed to. A shared label names only the action ("Next", "Back", "Save");
+   app-specific wording belongs in the spec or the app's own content file.
 
 ## What the kit refuses to do
 
