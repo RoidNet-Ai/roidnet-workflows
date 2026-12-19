@@ -24,6 +24,7 @@ on:
       flutter_version:
         description: Flutter SDK version to use
         required: false
+        type: string
         default: '3.50.3'
       run_compliance:
         description: Run test/compliance_test.dart when the repo has it
