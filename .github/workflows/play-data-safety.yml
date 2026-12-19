@@ -1,0 +1,95 @@
+# Uploads Play Data safety labels through the Android Publisher API.
+#
+# Why: Data safety is never a manual step. The CSV in roidnet-dashboard's
+# apps/data-safety is the source, this workflow is the only thing that posts it,
+# and 204 is the only success. There is no GET on the endpoint, so the run log is
+# the evidence an upload happened.
+name: Play Data safety upload
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: 'Package name, e.g. com.roidnet.asvabprep (leave empty to run --all)'
+        required: false
+        type: string
+      only_csv:
+        description: 'CSV file name under apps/data-safety, e.g. asvabprep.csv'
+        required: false
+        type: string
+      dashboard_ref:
+        description: 'roidnet-dashboard branch to read the CSVs from'
+        required: false
+        default: 'main'
+        type: string
+  workflow_call:
+    inputs:
+      package:
+        required: true
+        type: string
+      only_csv:
+        required: true
+        type: string
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the labels
+        uses: actions/checkout@v4
+        with:
+          repository: RoidNet-Ai/roidnet-dashboard
+          ref: ${{ inputs.dashboard_ref || 'main' }}
+          path: dashboard
+
+      - name: Check the secret exists before doing anything
+        env:
+          SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in this repository. Nothing can be uploaded."
+            exit 1
+          fi
+          echo "service account secret present"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install client libraries
+        run: pip install --quiet google-auth requests
+
+      - name: Structural check before any POST
+        run: |
+          python - <<'PY'
+          import csv, glob, os, sys
+          bad = []
+          for f in sorted(glob.glob("dashboard/apps/data-safety/*.csv")):
+              rows = list(csv.DictReader(open(f, encoding="utf-8")))
+              declared = {r["Response ID (machine readable)"] for r in rows
+                          if r["Question ID (machine readable)"].startswith("PSL_DATA_TYPES_")
+                          and r["Response value"] == "true"}
+              blanks = [r["Question ID (machine readable)"] for r in rows
+                        if r["Question ID (machine readable)"].startswith("PSL_DATA_USAGE_RESPONSES:")
+                        and r["Question ID (machine readable)"].endswith("PSL_DATA_USAGE_EPHEMERAL")
+                        and r["Question ID (machine readable)"].split(":")[1] in declared
+                        and not (r["Response value"] or "").strip()]
+              if blanks:
+                  bad.append((os.path.basename(f), blanks))
+          if bad:
+              print("blank PSL_DATA_USAGE_EPHEMERAL on declared types:", bad)
+              sys.exit(1)
+          print("structural check passed: no blank ephemeral answers")
+          PY
+
+      - name: Upload
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PACKAGE: ${{ inputs.package }}
+          CSV: ${{ inputs.only_csv }}
+        run: |
+          if [ -n "$PACKAGE" ] && [ -n "$CSV" ]; then
+            python .github/scripts/play_data_safety.py --package "$PACKAGE" --csv "dashboard/apps/data-safety/$CSV"
+          else
+            python .github/scripts/play_data_safety.py --all --dashboard dashboard
+          fi
