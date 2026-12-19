@@ -110,8 +110,11 @@ fi
 #     release binary ships in its capture state: ads off, the rewarded gate open,
 #     premium content unlocked. The guard is `&& !kReleaseMode`, the same shape the ad
 #     proof switch uses, and it keeps debug and profile capture builds working.
-if [ -n "$touched" ]; then
-  unguarded=$(grep -HnE "bool\.fromEnvironment\('(CAPTURE_MODE|PROOF_ONLY|ADMOB_PROOF|SHOTS_UNLOCKED)'\)" $touched 2>/dev/null | grep -v 'kReleaseMode' || true)
+# Only lib/ is scanned: the compliance test names these defines on purpose, and a rule
+# that fires on the rule text is a rule people learn to skip.
+touched_lib=$(printf '%s\n' "$touched" | grep -E '(^|/)lib/' || true)
+if [ -n "$touched_lib" ]; then
+  unguarded=$(grep -HnE "bool\.fromEnvironment\('(CAPTURE_MODE|PROOF_ONLY|ADMOB_PROOF|SHOTS_UNLOCKED)'\)" $touched_lib 2>/dev/null | grep -v 'kReleaseMode' || true)
   if [ -n "$unguarded" ]; then
     say "REFUSED: a capture or proof flag is read without a release guard"
     printf '%s\n' "$unguarded" | head -5
