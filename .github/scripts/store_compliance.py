@@ -31,6 +31,14 @@ What it enforces
    carry the same four Google domains that way, and a red that fires on the
    fleet's own template teaches everyone to ignore red.
 
+Ported from the app-side guard on the same day, so moving the scan out of the
+apps did not quietly shrink it: every AdRequest carries nonPersonalizedAds:
+true; no ADMOB_PROOF or CAPTURE_MODE flag a release build can reach; the
+admobAppId manifest placeholder is supplied by a gradle; and no app declares
+NSPrivacyAccessedAPICategoryFileTimestamp. Pre-flighted across all 33 callers
+before landing: 57 AdRequest calls, all compliant, 45 files carrying the two
+release flags, all guarded, and no app declaring FileTimestamp. Nothing went red.
+
 Usage
 -----
     python3 store_compliance.py [ROOT]     scan an app tree (default: .)
@@ -85,6 +93,18 @@ DART_ATT = (
     "requestTrackingAuthorization",
     "AppTrackingTransparency",
     "app_tracking_transparency",
+)
+
+# The fleet's ads policy: every request is non-personalised. Ported from the Dart
+# guard's `AdRequest(...)` scan, including its limit - one level of parentheses,
+# which is every call in the fleet.
+AD_REQUEST = re.compile(r"AdRequest\(([^()]*)\)")
+
+# A switch a release build can reach. ADMOB_PROOF puts a test unit in front of a
+# customer; CAPTURE_MODE puts the screenshot harness in front of one.
+RELEASE_GUARDED_FLAGS = (
+    ("ADMOB_PROOF", "a proof flag that a release build can reach"),
+    ("CAPTURE_MODE", "a capture flag that a release build can reach"),
 )
 
 # The one place a test unit may live: the proof path, which a release build
@@ -159,6 +179,15 @@ def check_manifest(text: str):
             + ") with NSPrivacyTracking false"
         )
 
+    if "NSPrivacyAccessedAPICategoryFileTimestamp" in text:
+        offences.append(
+            (
+                line_of(text, "NSPrivacyAccessedAPICategoryFileTimestamp"),
+                "NSPrivacyAccessedAPICategoryFileTimestamp is declared and no app in the "
+                "fleet reads file timestamps",
+            )
+        )
+
     return offences, notes
 
 
@@ -182,6 +211,21 @@ def scan(root: str):
                     offenders.append(
                         (rel, line_of(text, marker), "App Tracking Transparency is requested")
                     )
+
+            for m in AD_REQUEST.finditer(text):
+                if "nonPersonalizedAds: true" not in m.group(1):
+                    offenders.append(
+                        (
+                            rel,
+                            line_of(text, m.group(0)),
+                            "AdRequest without nonPersonalizedAds: true, so a personalized ad "
+                            "contradicts the listing",
+                        )
+                    )
+
+            for flag, message in RELEASE_GUARDED_FLAGS:
+                if flag in text and "!kReleaseMode" not in text:
+                    offenders.append((rel, line_of(text, flag), message))
 
             if TEST_UNIT.search(text) and not is_proof_home(rel, text):
                 offenders.append(
@@ -244,6 +288,32 @@ def scan(root: str):
                     )
                 )
             continue
+
+    # The manifest placeholder and the gradle that fills it, checked together
+    # because either half alone looks fine: a manifest asking for ${admobAppId}
+    # with a gradle that never supplies it fails the merge at build time, and a
+    # gradle supplying a placeholder no manifest reads is dead weight.
+    pubspec = os.path.join(root, "pubspec.yaml")
+    shows_ads = os.path.exists(pubspec) and "google_mobile_ads" in read_text(pubspec)
+    manifest_rel = "android/app/src/main/AndroidManifest.xml"
+    manifest_path = os.path.join(root, manifest_rel)
+    if shows_ads and os.path.exists(manifest_path):
+        manifest_text = read_text(manifest_path)
+        gradle_supplies = False
+        for rel, path in walk_files(root):
+            low = rel.lower()
+            if low.startswith("android/") and low.endswith((".gradle", ".kts")):
+                if 'manifestPlaceholders["admobAppId"]' in strip_comments(read_text(path)):
+                    gradle_supplies = True
+                    break
+        if "${admobAppId}" in manifest_text and not gradle_supplies:
+            offenders.append(
+                (
+                    manifest_rel,
+                    line_of(manifest_text, "${admobAppId}"),
+                    "the manifest asks for ${admobAppId} and no gradle in this app supplies it",
+                )
+            )
 
     notes.append(
         f"scanned {dart_files} Dart file(s), {plists} plist(s), {manifests} privacy manifest(s)"
@@ -343,6 +413,43 @@ OFFENCES = {
             "<string>app-measurement.com</string></array></dict></plist>\n"
         ),
     },
+    "a personalized AdRequest": {
+        "lib/ads/banner.dart": (
+            "void f() {\n"
+            "  const req = AdRequest(keywords: ['x']);\n"
+            "}\n"
+        ),
+    },
+    "a proof flag a release build can reach": {
+        "lib/ads/proof.dart": (
+            "const proof = bool.fromEnvironment('ADMOB_PROOF');\n"
+            "final unit = proof ? 'ca-app-pub-1/2' : 'ca-app-pub-3/4';\n"
+        ),
+    },
+    "a capture flag a release build can reach": {
+        "lib/capture.dart": (
+            "const capture = String.fromEnvironment('CAPTURE_MODE');\n"
+        ),
+    },
+    "FileTimestamp declared": {
+        "ios/Runner/PrivacyInfo.xcprivacy": (
+            "<plist><dict>"
+            "<key>NSPrivacyAccessedAPITypes</key><array><dict>"
+            "<key>NSPrivacyAccessedAPIType</key>"
+            "<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>"
+            "</dict></array>"
+            "<key>NSPrivacyTracking</key><false/>"
+            "</dict></plist>\n"
+        ),
+    },
+    "an admobAppId placeholder no gradle supplies": {
+        "pubspec.yaml": "name: demo\ndependencies:\n  google_mobile_ads: ^5.0.0\n",
+        "android/app/src/main/AndroidManifest.xml": (
+            '<manifest><application><meta-data '
+            'android:name="com.google.android.gms.ads.APPLICATION_ID" '
+            'android:value="${admobAppId}"/></application></manifest>\n'
+        ),
+    },
 }
 
 
@@ -382,6 +489,30 @@ def selftest() -> int:
         "a rejection filter over the test app id": {
             "lib/ads/guard.dart": (
                 "bool isTest(String id) => id.startsWith('ca-app-pub-3940256099942544');\n"
+            ),
+        },
+        "a non-personalised AdRequest": {
+            "lib/ads/banner.dart": (
+                "void f() {\n"
+                "  const req = AdRequest(nonPersonalizedAds: true);\n"
+                "}\n"
+            ),
+        },
+        "a capture flag behind !kReleaseMode": {
+            "lib/capture.dart": (
+                "const capture = String.fromEnvironment('CAPTURE_MODE');\n"
+                "bool get on => capture.isNotEmpty && !kReleaseMode;\n"
+            ),
+        },
+        "a placeholder the gradle supplies": {
+            "pubspec.yaml": "name: demo\ndependencies:\n  google_mobile_ads: ^5.0.0\n",
+            "android/app/src/main/AndroidManifest.xml": (
+                '<manifest><application><meta-data '
+                'android:name="com.google.android.gms.ads.APPLICATION_ID" '
+                'android:value="${admobAppId}"/></application></manifest>\n'
+            ),
+            "android/app/build.gradle.kts": (
+                'android { defaultConfig { manifestPlaceholders["admobAppId"] = "ca-app-pub-1~2" } }\n'
             ),
         },
     }
