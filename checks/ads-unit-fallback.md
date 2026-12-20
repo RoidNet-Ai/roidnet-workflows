@@ -60,3 +60,40 @@ The real fix is the guard living in the kit as one file, with the banned phrases
 to string literals rather than to comments. Until then, rewording a comment is 395 edits
 and narrowing the guard is 884 edits in nine shapes, so rewording is the smaller change
 and neither should be done as a sweep without the gate in the command.
+
+## Why eight of the nine live ad apps cannot prove their ads serve
+
+One app in the fleet, securityplusprep, can answer "does a creative actually draw?"
+with a device run: `.github/workflows/ads.yml` plus `tool/ads_proof.sh`. The other eight
+live ad apps cannot, and the reason is that the lane is not a file you copy. It is three
+things inside the app:
+
+1. **A debug-only trigger.** `lib/main.dart` reads the shared_preferences key
+   `flutter.debug_ad_test` under `kDebugMode` and, when it holds `interstitial`,
+   `appopen` or `rewarded`, shows that format once the SDK is ready. A release build
+   never reads the key. Without it the device run has no way to reach a full-screen ad.
+2. **A log contract.** The device script waits on specific lines from the ad service:
+   `AdsInit: ready`, `AdsInit: banner loaded`, `AdsInit: <format> loaded`,
+   `AdsInit: <format> shown`, `AdsInit: <format> dismissed`, `AdsInit: rewarded earned`.
+   An app whose ad service logs differently makes the script wait, time out, and report
+   a failure that says nothing about the app.
+3. **Prefs seeding.** The script writes the app's own onboarding and paywall flags into
+   `shared_prefs/FlutterSharedPreferences.xml` before launch so the app opens on its
+   home screen. Those keys are app-specific; with the wrong keys the run screenshots a
+   welcome page.
+
+Estimate to port it: 1-2 hours per app for the hook and the log lines (small, debug-only,
+but in `main.dart` and the ad service, so it wants review), plus 15-40 minutes of emulator
+time per run. Do ehliyetsinav end to end first and prove the lane reports a real result
+before touching the rest.
+
+The capability gap is the finding, not the ids: a business whose model is ads has one app
+that can check whether ads serve, and the check is per-app code rather than a shared lane.
+
+## What a define check can and cannot say
+
+`ad_defines_check.yml` (dispatch-only, no device, no ad request, no impression) prints
+whether each `ADMOB_*` secret is empty. On 20 December all ten defines were set at 38
+characters in ehliyetsinav, ekpssprep, turkishforarabic and dgsprep. That says the secret
+holds something shaped like a unit id. It does not say the id belongs to that app, and it
+does not say a creative draws. Do not let "the define is non-empty" become "the ads work".
