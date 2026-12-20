@@ -35,7 +35,24 @@ EOF3
   echo "device ${W}x${H}"
 }
 
-shot() { adb exec-out screencap -p > "$OUT/$1.png" || true; echo "captured $1"; }
+# A capture that writes an empty file and says "captured" is how seven zero-byte
+# PNGs satisfied a count of seven and shipped: `|| true` swallows the failure and
+# the echo counts the attempt, not the picture. So the file is checked here, at the
+# write, and the run fails on an empty or non-PNG frame naming the frame.
+shot() {
+  adb exec-out screencap -p > "$OUT/$1.png" || true
+  if [ ! -s "$OUT/$1.png" ]; then
+    echo "capture FAILED $1: the file is empty"
+    fail=1
+    return 1
+  fi
+  if [ "$(head -c 8 "$OUT/$1.png" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
+    echo "capture FAILED $1: not a PNG"
+    fail=1
+    return 1
+  fi
+  echo "captured $1"
+}
 
 dump_ui() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -133,5 +150,14 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 || true
 sleep 12
 walk
 ls -la "$OUT"
-if [ "$fail" -ne 0 ]; then echo "capture run failed: a step landed on the wrong screen"; exit 1; fi
+if [ "$fail" -ne 0 ]; then echo "capture run failed: a step landed on the wrong screen, or a frame is empty"; exit 1; fi
+# The set is checked against both stores before anyone uploads it: a frame that is
+# the wrong canvas is refused by Play or Apple, and a frame that is not a PNG is
+# refused here. This is the step that had no caller - the check existed and nothing
+# ran it.
+if [ -f "${ENGINE:-}/tools/shot_check.py" ]; then
+  python3 "$ENGINE/tools/shot_check.py" "$OUT" || { echo "capture run failed: the set does not pass shot_check"; exit 1; }
+else
+  echo "capture run: ENGINE is not set, so shot_check did not run on this set"
+fi
 echo "capture run ok"
