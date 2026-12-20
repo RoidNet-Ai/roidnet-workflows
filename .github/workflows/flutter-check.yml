@@ -1,6 +1,6 @@
 name: Flutter check
 
-# The cheap check an app should run on every push: analyze, the compliance test, and
+# The check an app should run on every push: analyze, then the whole test suite, and
 # nothing else. It exists because nine in ten repos in the fleet had no workflow that
 # ran on push at all, so a broken main was not a failure, it was the normal state.
 #
@@ -17,6 +17,15 @@ name: Flutter check
 #
 # The paths filter lives in the caller, because only the caller knows its own layout.
 # A README edit must not spend a minute.
+#
+# Two decisions live here rather than in a thousand callers:
+#
+# 1. The suite is `flutter test`, all of it. Running only test/compliance_test.dart
+#    let a push go green with ui_keys_test red on the same commit.
+# 2. Analyze is fatal on errors and warnings and not on infos. `flutter analyze`
+#    defaults --fatal-infos to on, so an unused import or a library annotation read
+#    as a broken build; a red that means nothing teaches everyone to ignore red.
+#    Infos are still printed, they just do not fail the job.
 
 on:
   workflow_call:
@@ -26,11 +35,6 @@ on:
         required: false
         type: string
         default: '3.50.3'
-      run_compliance:
-        description: Run test/compliance_test.dart when the repo has it
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -49,12 +53,8 @@ jobs:
       - name: Dependencies
         run: flutter pub get
       - name: Analyze
-        run: flutter analyze lib test
-      - name: Compliance
-        if: ${{ inputs.run_compliance }}
-        run: |
-          if [ -f test/compliance_test.dart ]; then
-            flutter test test/compliance_test.dart
-          else
-            echo "no compliance test in this repo; the check is analyze only"
-          fi
+        # Errors and warnings fail the job; infos are reported and are not fatal.
+        run: flutter analyze --no-fatal-infos lib test
+      - name: Test
+        # The whole suite, so a guard that fails on a developer machine fails here too.
+        run: flutter test
