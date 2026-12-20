@@ -274,6 +274,14 @@ jobs:
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
           flutter build apk --release --no-pub "${ARGS[@]}"
 
+      # The files are named where this Flutter version actually writes them.
+      # The copies this workflow replaces named build/app/outputs/apk/release/,
+      # which is a path Flutter stopped writing, and they passed
+      # fail_on_unmatched_files: false - so a copy run would have published a
+      # release with no APK in it and reported success. Nobody saw it because no
+      # copy run ever existed: the first end-to-end run of this path was
+      # postpartumrecovery 50648596074 on 20 Dec, and it published the APK from
+      # flutter-apk plus the store set of its own commit.
       - name: Publish GitHub Release
         if: ${{ success() }}
         uses: softprops/action-gh-release@v2
