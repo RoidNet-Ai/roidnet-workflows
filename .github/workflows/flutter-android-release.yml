@@ -85,6 +85,9 @@ on:
 
 permissions:
   contents: write
+  # The release reads the artifact the screenshot job of this same commit made,
+  # so it needs to list and download artifacts from its own run history.
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -138,6 +141,43 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      # A release carries the store set its own build made, not a folder
+      # somebody filled by hand. Five sets went out this week that were true
+      # when they were taken; the cure is that the release cannot happen
+      # without the frames from its own commit.
+      #
+      # An app with no screenshot job is untouched: the step says so and moves
+      # on. An app that has one and no artifact for this commit fails here,
+      # before a 60-minute build, rather than publishing pictures of an app
+      # that has moved.
+      - name: Fetch the store set this commit made
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if [ ! -f .github/workflows/screenshots.yml ]; then
+            echo "This app has no screenshot job; the release carries no store set."
+            exit 0
+          fi
+          info=$(gh run list --workflow "store screenshots" --commit "$GITHUB_SHA" \
+                   --limit 1 --json databaseId,status,conclusion)
+          id=$(printf '%s' "$info" | python3 -c \
+                 "import json,sys; d=json.load(sys.stdin); print(d[0]['databaseId'] if d else '')")
+          if [ -z "$id" ]; then
+            echo "::error::No store-screenshots run exists for $GITHUB_SHA. A release may not ship a set this commit did not make."
+            exit 1
+          fi
+          # A push and a release dispatched together race; wait for the run the
+          # commit started rather than declaring it missing.
+          gh run watch "$id" --exit-status >/dev/null 2>&1 || true
+          conclusion=$(gh run view "$id" --json conclusion --jq '.conclusion')
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::The store-screenshots run for $GITHUB_SHA ended '$conclusion'. Fix the set, then release."
+            exit 1
+          fi
+          gh run download "$id" --name store-screenshots --dir store-shots
+          python3 store/screenshots/tools/capture_check.py store-shots
 
       - name: Cache Build Artifacts (Gradle & Pub)
         uses: actions/cache@v4
@@ -231,6 +271,7 @@ jobs:
           files: |
             build/app/outputs/bundle/release/*.aab
             build/app/outputs/flutter-apk/*.apk
+            store-shots/**
           fail_on_unmatched_files: false
           generate_release_notes: true
           draft: false

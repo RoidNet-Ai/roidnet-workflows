@@ -2,6 +2,41 @@
 
 One place for the workflows the app repos call instead of copying.
 
+## A release carries the store set its own build made
+
+`flutter-android-release.yml` refuses to release an app whose store frames were
+not produced by the commit being released.
+
+The rule it enforces, and why: five store sets went out this week that were
+true when they were taken - a 360-question bank against 720, a header at 264 px
+against 1104, an exam result with no answers behind it. None of those sets was
+wrong when it was shot. Each was a set nobody had rebuilt. A release is the one
+moment where that becomes a lie on a store page, so it is the moment to refuse.
+
+How it decides, in order, before the build starts:
+
+1. If the repo has no `.github/workflows/screenshots.yml`, the app has no
+   screenshot job and the release carries no set. The step says so and the
+   release proceeds. Nothing breaks for an app that never had one.
+2. If it has one, the release looks for the `store screenshots` run on the
+   commit being released. A run still going is waited for, because a push and a
+   release dispatched together race.
+3. No run, or a run that did not succeed, fails the release with the commit sha
+   in the message, before a 60-minute build rather than after it.
+4. The artifact is downloaded to `store-shots/` and passed through
+   `capture_check.py`, so a set that is not one run of the right size cannot be
+   attached to a release either.
+5. The frames are published with the AAB and the APK.
+
+The check needs `actions: read`, which this workflow now declares beside
+`contents: write`.
+
+Repos that call this workflow get the rule when they call it. Repos that carry
+an inline copy of the old release workflow - the exam-prep fleet among them -
+keep their copy and are not affected by this change; moving them onto the
+shared workflow is a separate job, and it should not be done in the same window
+as a template change.
+
 ## flutter-android-release.yml
 
 Android release for a Flutter app. Call it from a repo:
