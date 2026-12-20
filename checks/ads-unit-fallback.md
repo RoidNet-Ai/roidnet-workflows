@@ -41,3 +41,22 @@ A missing secret now means no ad rather than a test ad, which is silent in the a
 The build pays for that silence: `android_release.yml` and `ios-build.yml` in both
 apps name every empty `ADMOB_*` define as a warning before the build runs. If that
 step is ever removed, the absence becomes invisible again.
+
+## The ad-free-claims guard is 884 copies, and that is why it fails
+
+`test/no_adfree_claims_test.dart` exists in 884 repos and is not in the exam-gates kit,
+so nothing distributes it. Hash distribution on 20 December: 366 repos share one file,
+then 111, 75, 74, 52, 38, 23 and 20 in progressively smaller groups, and 62 repos have
+a file of their own. Nine shapes, not one.
+
+The consequence: a doc comment that says the app "shows no ads at all" - true of the
+code when no unit id is configured - matches the guard's banned-phrase regex, because
+the guard scans all text in lib rather than string literals. 481 repos carry that
+sentence and 395 of them also carry the guard, so 395 repos fail a test about a
+sentence that is not a claim a user reads. One was fixed by rewording (cdlprep
+1ba04a7); the other 394 are untouched.
+
+The real fix is the guard living in the kit as one file, with the banned phrases applied
+to string literals rather than to comments. Until then, rewording a comment is 395 edits
+and narrowing the guard is 884 edits in nine shapes, so rewording is the smaller change
+and neither should be done as a sweep without the gate in the command.
