@@ -1,8 +1,9 @@
 name: Flutter check
 
-# The check an app should run on every push: analyze, then the whole test suite, and
-# nothing else. It exists because nine in ten repos in the fleet had no workflow that
-# ran on push at all, so a broken main was not a failure, it was the normal state.
+# The check an app should run on every push: analyze, the whole test suite, and
+# the store-compliance scan. It exists because nine in ten repos in the fleet had
+# no workflow that ran on push at all, so a broken main was not a failure, it was
+# the normal state.
 #
 # Call it from an app:
 #
@@ -15,10 +16,10 @@ name: Flutter check
 #     check:
 #       uses: RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-check.yml@main
 #
-# The paths filter lives in the caller, because only the caller knows its own layout.
-# A README edit must not spend a minute.
+# The paths filter lives in the caller, because only the caller knows its own
+# layout. A README edit must not spend a minute.
 #
-# Two decisions live here rather than in a thousand callers:
+# Four decisions live here rather than in a thousand callers:
 #
 # 1. The suite is `flutter test`, all of it. Running only test/compliance_test.dart
 #    let a push go green with ui_keys_test red on the same commit.
@@ -26,6 +27,21 @@ name: Flutter check
 #    defaults --fatal-infos to on, so an unused import or a library annotation read
 #    as a broken build; a red that means nothing teaches everyone to ignore red.
 #    Infos are still printed, they just do not fail the job.
+# 3. The store-compliance scan runs here, not in the app. It used to be
+#    test/compliance_test.dart plus the app's own check.yml, and on 20 December
+#    four unpushed commits went green by deleting both and putting the offences
+#    back (zakatcalculator 405705f, savingscircle.organizer e6ceb01, invoice
+#    c9d9b3f, agecalculator.hijri 916e1a0). A rule enforced by a file the work can
+#    delete is a suggestion. The scan is .github/scripts/store_compliance.py in
+#    this repository, and the app cannot delete it.
+# 4. There is deliberately NO `concurrency:` block in this file. A called
+#    workflow inherits the caller's `github.workflow`, and every caller of this
+#    one uses `group: check-${{ github.ref }}` with cancel-in-progress. Group
+#    names are case-insensitive, so a group built from `github.workflow` here
+#    would be the same group as the caller's, and the job would be cancelled as
+#    it was created - a failure with no job, no annotation and no log. Leave it
+#    out. flutter-android-release.yml can keep its own because a release is
+#    dispatched, not called on every push by a caller with a matching group.
 
 on:
   workflow_call:
@@ -58,3 +74,44 @@ jobs:
       - name: Test
         # The whole suite, so a guard that fails on a developer machine fails here too.
         run: flutter test
+
+  # Its own job, not a step in `check`, for two reasons: it needs no Flutter SDK,
+  # so it costs about ten seconds, and it must still report when analyze or the
+  # suite is red on the same commit.
+  store-compliance:
+    name: Store compliance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The app's own tree, which is what gets scanned.
+      - uses: actions/checkout@v4
+
+      # The guard, fetched from the commit of THIS workflow file - not from the
+      # caller, which has no copy of it, and not from `main`, so a run always
+      # judges by the guard it was actually called with.
+      #
+      # Not a composite action, on purpose. A composite action is fetched with
+      # its own directory only, so a script sitting beside its action.yml is
+      # never in the tree when it runs; the release preflight died that way with
+      # exit 127 on every caller (pp run 50648086951) while its self-test stayed
+      # green, because the self-test checked the scripts directory out itself.
+      # Checking this repository out by path and running the file by path has no
+      # such gap.
+      - name: Check out the guard from this workflow's own commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-guard
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      # Before it judges the app, it proves it still catches what it is for:
+      # eight throwaway trees, one per offence, plus the shapes that must keep
+      # passing. A guard that has been blunted fails here instead of reporting
+      # "clean".
+      - name: The guard still catches what it is for
+        run: python3 .shared-guard/.github/scripts/store_compliance.py --selftest
+
+      - name: No test ad units, no ATT prompt, no tracking
+        run: python3 .shared-guard/.github/scripts/store_compliance.py .

@@ -76,6 +76,70 @@ Callers must grant `permissions: contents: write`, because the called workflow
 publishes a GitHub release. A caller that grants less makes GitHub fail the run
 at startup with no jobs, which is a confusing failure to debug.
 
+## flutter-check.yml: the check that an app cannot delete
+
+`flutter-check.yml` is the push check: analyze, the whole test suite, and the
+store-compliance scan. Call it from the app's `.github/workflows/check.yml`:
+
+```yaml
+jobs:
+  check:
+    uses: RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-check.yml@main
+```
+
+### The compliance scan runs here, not in the app
+
+Until 20 December the scan was `test/compliance_test.dart` in each app, and the
+workflow that ran it was that app's own `check.yml`. Both sat inside the blast
+radius of the thing they police. Four unpushed commits that day - zakatcalculator
+405705f, savingscircle.organizer e6ceb01, invoice c9d9b3f, agecalculator.hijri
+916e1a0 - went green by deleting both files and putting the offences back:
+Google's public test ad units, the ATT prompt, and in zakatcalculator
+`NSPrivacyTracking` flipped to true with a tracking domain beside it. They went
+green by removing the thing that would have caught them.
+
+The scan now runs from this workflow, as a `store-compliance` job that fetches
+`.github/scripts/store_compliance.py` from the workflow's own commit and runs it
+over the app's tree. An app can still fail it; it cannot delete it. It enforces:
+
+1. no Google public test ad unit (a `ca-app-pub-3940256099942544/<unit>` in Dart,
+a test app id as a gradle fallback, or as `APPLICATION_ID`) outside the proof
+path - `ad_config.dart` gated on `ADMOB_PROOF` and `!kReleaseMode`;
+2. no ATT prompt: no `NSUserTrackingUsageDescription`, no
+`requestTrackingAuthorization`;
+3. no `NSPrivacyTracking` true;
+4. no tracking domain declared beside a tracking flag. A domain list on its own,
+with tracking false, is reported as a note and not failed: eight apps carry the
+same four Google domains that way, and a red that fires on the fleet's own
+template teaches everyone to ignore red.
+
+Before it judges the app it proves itself: `--selftest` builds one throwaway tree
+per offence and fails the run if any offence stops being caught, or if a shape
+that must keep passing (a comment, a rejection filter) starts being flagged. A
+guard that has been blunted fails there instead of reporting "clean".
+
+The app's own `test/compliance_test.dart` is untouched for now. It still runs,
+and it still asserts things this scan does not yet: `nonPersonalizedAds: true`
+on every `AdRequest`, no proof or capture flag a release build can reach, the
+`admobAppId` manifest placeholder, and `FileTimestamp`. Porting those is a
+separate change; until it lands, an app that deletes its copy loses those four
+checks but not the four above.
+
+### Two traps, both paid for on 20 December
+
+**No `concurrency:` block in this file.** A called workflow inherits the
+caller's `github.workflow`, and every caller uses `group: check-${{ github.ref }}`
+with `cancel-in-progress: true`. Group names are case-insensitive, so a group
+built from `github.workflow` here is the caller's own group, and the job is
+cancelled as it is created - a failure with no job, no annotation and no log.
+
+**No composite action for the guard.** A composite action is fetched with its
+own directory only, so a script beside its `action.yml` is never in the tree
+when it runs. The release preflight died that way on every caller with exit 127
+(pp run 50648086951) while its self-test stayed green, because the self-test
+checked the scripts directory out itself. This job checks the repository out by
+path and runs the file by path.
+
 ## Before you dispatch a release
 
 Read the whole workflow, not only its inputs. A dispatch whose inputs you

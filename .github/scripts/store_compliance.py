@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Store-compliance scan for the RoidNet app fleet.
+
+Why this file exists, and why it lives here rather than in each app
+-------------------------------------------------------------------
+Until 20 December the scan lived in every app as test/compliance_test.dart, and
+the workflow that ran it lived in every app as .github/workflows/check.yml. Both
+sat inside the blast radius of the thing they police. That day four unpushed
+commits - zakatcalculator 405705f, savingscircle.organizer e6ceb01, invoice
+c9d9b3f, agecalculator.hijri 916e1a0 - went green by deleting both files and
+putting the offences back: Google's public test ad units, the ATT prompt, and in
+zakatcalculator NSPrivacyTracking flipped to true with a tracking domain beside
+it. A rule enforced by a file the work can delete is a suggestion.
+
+So the scan runs from the shared reusable workflow (flutter-check.yml) that the
+app repos call. The app can still fail it. It cannot delete it.
+
+What it enforces
+----------------
+1. No Google public test ad unit: no `ca-app-pub-3940256099942544/<unit>` in
+   Dart, no test app id as a gradle fallback or as APPLICATION_ID. The one
+   sanctioned home is the proof path: ad_config.dart, gated on ADMOB_PROOF and
+   !kReleaseMode. A rejection filter that names the test publisher - the shape
+   most apps carry - is not an offence.
+2. No ATT prompt: no NSUserTrackingUsageDescription in a plist, and no
+   requestTrackingAuthorization / AppTrackingTransparency in Dart.
+3. No tracking flag: NSPrivacyTracking must not be true.
+4. No tracking domain in a tracking declaration: a non-empty
+   NSPrivacyTrackingDomains beside NSPrivacyTracking true. A domain list on its
+   own, with tracking declared false, is reported and not failed - eight apps
+   carry the same four Google domains that way, and a red that fires on the
+   fleet's own template teaches everyone to ignore red.
+
+Usage
+-----
+    python3 store_compliance.py [ROOT]     scan an app tree (default: .)
+    python3 store_compliance.py --selftest prove the guard still fires
+
+--selftest builds throwaway trees, one per offence, and fails if any offence
+stops being caught or if a clean tree starts being flagged. It runs against this
+same file, from the same path, in the same job as the real scan, so a guard that
+has been broken or blunted fails loudly instead of reporting "clean" - the
+failure mode that let the 20 December commits look green.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import tempfile
+
+TEST_PUBLISHER = "ca-app-pub-3940256099942544"
+
+# A test UNIT is the publisher followed by a slash and digits. The bare
+# publisher with no unit - what a rejection filter compares against - is not a
+# unit and is not an offence.
+TEST_UNIT = re.compile(re.escape(TEST_PUBLISHER) + r"/\d+")
+
+# The gradle shape that shipped in sixty-four apps: an Elvis fallback to the
+# test app id. `?: "ca-app-pub-3940256099942544~...`
+GRADLE_FALLBACK = re.compile(r'\?\:\s*"' + re.escape(TEST_PUBLISHER) + "~")
+
+SKIP_DIRS = {
+    ".git",
+    ".dart_tool",
+    ".gradle",
+    ".shared-guard",
+    ".shared-check",
+    "build",
+    "node_modules",
+    "Pods",
+    ".idea",
+    ".vscode",
+    # Code that never ships is not a store-compliance question, and it is where
+    # a guard's own fixtures and the app's own copy of this scan live. Scanning
+    # it would flag the guard for naming the thing it looks for.
+    "test",
+    "integration_test",
+    "tool",
+    "example",
+}
+
+DART_ATT = (
+    "requestTrackingAuthorization",
+    "AppTrackingTransparency",
+    "app_tracking_transparency",
+)
+
+# The one place a test unit may live: the proof path, which a release build
+# cannot compile in. Same test the Dart guard used, so nothing that passed
+# before starts failing because it moved.
+PROOF_MARKERS = ("bool.fromEnvironment('ADMOB_PROOF')", "!kReleaseMode")
+
+
+def strip_comments(text: str) -> str:
+    """Comments are not code: a doc comment naming the publisher must not go red."""
+    text = re.sub(r"/\*[\s\S]*?\*/", "", text)
+    out = []
+    for line in text.split("\n"):
+        i = line.find("//")
+        out.append(line[:i] if i >= 0 else line)
+    return "\n".join(out)
+
+
+def is_proof_home(rel: str, stripped: str) -> bool:
+    return rel.endswith("ad_config.dart") and all(m in stripped for m in PROOF_MARKERS)
+
+
+def line_of(text: str, needle: str) -> int:
+    idx = text.find(needle)
+    if idx < 0:
+        return 1
+    return text.count("\n", 0, idx) + 1
+
+
+def walk_files(root: str):
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for name in sorted(filenames):
+            path = os.path.join(dirpath, name)
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            yield rel, path
+
+
+def read_text(path: str) -> str:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def check_manifest(text: str):
+    """Return (offences, notes) for one PrivacyInfo.xcprivacy."""
+    offences = []
+    notes = []
+
+    tracking_true = bool(re.search(r"<key>\s*NSPrivacyTracking\s*</key>\s*<true\s*/>", text))
+    if tracking_true:
+        offences.append((line_of(text, "NSPrivacyTracking"), "NSPrivacyTracking is true"))
+
+    domains = re.search(
+        r"<key>\s*NSPrivacyTrackingDomains\s*</key>\s*<array>(.*?)</array>", text, re.S
+    )
+    listed = re.findall(r"<string>\s*([^<]+?)\s*</string>", domains.group(1)) if domains else []
+
+    if listed and tracking_true:
+        offences.append(
+            (
+                line_of(text, "NSPrivacyTrackingDomains"),
+                "NSPrivacyTrackingDomains declares " + ", ".join(listed) + " while tracking is on",
+            )
+        )
+    elif listed:
+        notes.append(
+            "privacy manifest lists tracking domains ("
+            + ", ".join(listed)
+            + ") with NSPrivacyTracking false"
+        )
+
+    return offences, notes
+
+
+def scan(root: str):
+    """Return (offenders, notes). An offender is (rel, line, message)."""
+    offenders = []
+    notes = []
+    dart_files = 0
+    plists = 0
+    manifests = 0
+
+    for rel, path in walk_files(root):
+        lowered = rel.lower()
+
+        if rel.endswith(".dart"):
+            dart_files += 1
+            text = strip_comments(read_text(path))
+
+            for marker in DART_ATT:
+                if marker in text:
+                    offenders.append(
+                        (rel, line_of(text, marker), "App Tracking Transparency is requested")
+                    )
+
+            if TEST_UNIT.search(text) and not is_proof_home(rel, text):
+                offenders.append(
+                    (
+                        rel,
+                        line_of(text, TEST_PUBLISHER),
+                        "Google's public test ad unit outside the proof path "
+                        "(ad_config.dart gated on ADMOB_PROOF and !kReleaseMode)",
+                    )
+                )
+            continue
+
+        if lowered.endswith(".plist"):
+            plists += 1
+            text = read_text(path)
+            if "NSUserTrackingUsageDescription" in text:
+                offenders.append(
+                    (
+                        rel,
+                        line_of(text, "NSUserTrackingUsageDescription"),
+                        "NSUserTrackingUsageDescription asks the user for tracking permission",
+                    )
+                )
+            continue
+
+        if lowered.endswith(".xcprivacy"):
+            manifests += 1
+            found, noted = check_manifest(read_text(path))
+            offenders.extend((rel, line, message) for line, message in found)
+            notes.extend(f"{rel}: {n}" for n in noted)
+            continue
+
+        in_build_tree = lowered.startswith(("android/", "ios/")) or "/android/" in lowered
+        if not in_build_tree:
+            continue
+
+        if lowered.endswith((".gradle", ".kts")):
+            text = strip_comments(read_text(path))
+            m = GRADLE_FALLBACK.search(text)
+            if m:
+                guarded = "gradle.startParameter.taskNames" in text and 'contains("Release"' in text
+                if not guarded:
+                    offenders.append(
+                        (
+                            rel,
+                            line_of(text, TEST_PUBLISHER),
+                            "Google's test app id as the fallback for the AdMob app id",
+                        )
+                    )
+            continue
+
+        if lowered.endswith("androidmanifest.xml"):
+            text = read_text(path)
+            if TEST_PUBLISHER in text:
+                offenders.append(
+                    (
+                        rel,
+                        line_of(text, TEST_PUBLISHER),
+                        "Google's test app id as APPLICATION_ID",
+                    )
+                )
+            continue
+
+    notes.append(
+        f"scanned {dart_files} Dart file(s), {plists} plist(s), {manifests} privacy manifest(s)"
+    )
+    return offenders, notes
+
+
+def report(offenders, notes) -> int:
+    for note in notes:
+        print(f"note: {note}")
+    if not offenders:
+        print("store compliance: clean")
+        return 0
+
+    for rel, line, message in offenders:
+        print(f"::error file={rel},line={line}::{message}")
+    print(f"store compliance: {len(offenders)} offence(s)")
+    for rel, line, message in offenders:
+        print(f"  {rel}:{line}: {message}")
+    print(
+        "\nThis check runs from the shared workflow, not from a file in this repo. "
+        "Deleting a test here does not disable it; fixing the offence does."
+    )
+    return 1
+
+
+# --- self-test -------------------------------------------------------------
+
+CLEAN = {
+    "pubspec.yaml": "name: demo\n",
+    "lib/main.dart": "void main() {}\n",
+    "lib/ads/ad_config.dart": (
+        "import 'package:flutter/foundation.dart';\n"
+        "class AdConfig {\n"
+        "  static const String testPublisher = 'ca-app-pub-3940256099942544';\n"
+        "  static const bool proof = bool.fromEnvironment('ADMOB_PROOF');\n"
+        "  static String get unit => proof && !kReleaseMode\n"
+        "      ? 'ca-app-pub-3940256099942544/6300978111'\n"
+        "      : 'ca-app-pub-1953373847953177/5066541994';\n"
+        "}\n"
+    ),
+    "android/app/build.gradle.kts": (
+        "val admobAppId: String =\n"
+        '    (project.findProperty("ADMOB_APP_ID_ANDROID") as String?)\n'
+        "        ?.trim()\n"
+        '        ?.takeIf { it.startsWith("ca-app-pub-") && !it.startsWith("ca-app-pub-3940256099942544") }\n'
+        '        ?: ""\n'
+    ),
+    "ios/Runner/Info.plist": "<plist><dict><key>CFBundleName</key><string>Demo</string></dict></plist>\n",
+    "ios/Runner/PrivacyInfo.xcprivacy": (
+        "<plist><dict>"
+        "<key>NSPrivacyTracking</key><false/>"
+        "<key>NSPrivacyTrackingDomains</key><array></array>"
+        "</dict></plist>\n"
+    ),
+}
+
+OFFENCES = {
+    "a test ad unit in lib": {
+        "lib/ads/ads.dart": "const unit = 'ca-app-pub-3940256099942544/6300978111';\n",
+    },
+    "a test ad unit in a second ad_config that is not the proof path": {
+        "lib/ads/ad_config.dart": "const unit = 'ca-app-pub-3940256099942544/6300978111';\n",
+    },
+    "a test app id as the gradle fallback": {
+        "android/app/build.gradle.kts": (
+            "val admobAppId: String = project.findProperty(\"ADMOB_APP_ID_ANDROID\") as String?\n"
+            '    ?: "ca-app-pub-3940256099942544~3347511713"\n'
+        ),
+    },
+    "a test app id as APPLICATION_ID": {
+        "android/app/src/main/AndroidManifest.xml": (
+            '<manifest><application android:name="io.flutter.app.FlutterApplication">'
+            '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" '
+            'android:value="ca-app-pub-3940256099942544~3347511713"/></application></manifest>\n'
+        ),
+    },
+    "the ATT prompt in Info.plist": {
+        "ios/Runner/Info.plist": (
+            "<plist><dict><key>NSUserTrackingUsageDescription</key>"
+            "<string>This identifier will be used to deliver ads.</string></dict></plist>\n"
+        ),
+    },
+    "the ATT prompt in Dart": {
+        "lib/tracking.dart": "Future<void> ask() async { await requestTrackingAuthorization(); }\n",
+    },
+    "a tracking flag in the privacy manifest": {
+        "ios/Runner/PrivacyInfo.xcprivacy": (
+            "<plist><dict><key>NSPrivacyTracking</key><true/>"
+            "<key>NSPrivacyTrackingDomains</key><array></array></dict></plist>\n"
+        ),
+    },
+    "a tracking domain declared beside a tracking flag": {
+        "ios/Runner/PrivacyInfo.xcprivacy": (
+            "<plist><dict><key>NSPrivacyTracking</key><true/>"
+            "<key>NSPrivacyTrackingDomains</key><array>"
+            "<string>app-measurement.com</string></array></dict></plist>\n"
+        ),
+    },
+}
+
+
+def build_tree(base: str, files: dict) -> None:
+    for rel, content in files.items():
+        path = os.path.join(base, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(content)
+
+
+def selftest() -> int:
+    failures = []
+
+    with tempfile.TemporaryDirectory() as tmp:
+        clean = os.path.join(tmp, "clean")
+        build_tree(clean, CLEAN)
+        offenders, _ = scan(clean)
+        if offenders:
+            failures.append(f"a clean tree was flagged: {offenders}")
+
+    for name, extra in OFFENCES.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = os.path.join(tmp, "bad")
+            files = dict(CLEAN)
+            files.update(extra)
+            build_tree(tree, files)
+            offenders, _ = scan(tree)
+            if not offenders:
+                failures.append(f"NOT CAUGHT: {name}")
+
+    # The shapes that must keep passing: a rejection filter and a comment.
+    passing = {
+        "a comment that names the publisher": {
+            "lib/notes.dart": "// never ship ca-app-pub-3940256099942544/6300978111\nvoid f() {}\n",
+        },
+        "a rejection filter over the test app id": {
+            "lib/ads/guard.dart": (
+                "bool isTest(String id) => id.startsWith('ca-app-pub-3940256099942544');\n"
+            ),
+        },
+    }
+    for name, extra in passing.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = os.path.join(tmp, "ok")
+            files = dict(CLEAN)
+            files.update(extra)
+            build_tree(tree, files)
+            offenders, _ = scan(tree)
+            if offenders:
+                failures.append(f"a permitted shape was flagged ({name}): {offenders}")
+
+    if failures:
+        for f in failures:
+            print(f"::error::store-compliance self-test failed: {f}")
+        print("the guard no longer catches what it exists to catch, or flags what it must not")
+        return 1
+
+    print(
+        f"store-compliance self-test: {len(OFFENCES)} offence(s) caught, "
+        f"{len(passing)} permitted shape(s) pass, a clean tree passes"
+    )
+    return 0
+
+
+def main(argv) -> int:
+    if "--selftest" in argv:
+        return selftest()
+
+    args = [a for a in argv if not a.startswith("-")]
+    root = args[0] if args else "."
+
+    if not os.path.isdir(root):
+        print(f"::error::store compliance: {root} is not a directory")
+        return 1
+
+    if not os.path.exists(os.path.join(root, "pubspec.yaml")):
+        print(
+            f"store compliance: no pubspec.yaml under {root}; "
+            "this is not a Flutter app tree, nothing to scan"
+        )
+        return 0
+
+    offenders, notes = scan(root)
+    return report(offenders, notes)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
