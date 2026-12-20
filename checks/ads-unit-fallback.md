@@ -97,3 +97,24 @@ whether each `ADMOB_*` secret is empty. On 20 December all ten defines were set 
 characters in ehliyetsinav, ekpssprep, turkishforarabic and dgsprep. That says the secret
 holds something shaped like a unit id. It does not say the id belongs to that app, and it
 does not say a creative draws. Do not let "the define is non-empty" become "the ads work".
+
+## Adopt the log contract, do not port the lane
+
+The lane's real value is not the workflow, it is the lines the ad service prints. If an
+app's ad service says, in its own words but on the same fixed vocabulary,
+
+    AdsInit: ready
+    AdsInit: banner loaded
+    AdsInit: <format> loaded
+    AdsInit: <format> shown
+    AdsInit: <format> dismissed
+    AdsInit: rewarded earned
+
+then "did a creative draw" is answerable from any CI run that keeps the logcat, and the
+per-app cost of the proof drops from a lane plus a debug trigger plus a prefs seed to one
+`debugPrint` per transition. The debug trigger is still needed to reach a full-screen
+format on demand, but the banner half needs nothing at all: launch the app, read the log.
+
+So the sequence to consider is: prove the vocabulary on ehliyetsinav (the app that already
+has the closest thing to it), then adopt the vocabulary app by app as each is touched for
+other reasons, rather than porting four lanes in one go.
