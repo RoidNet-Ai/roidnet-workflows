@@ -1,0 +1,37 @@
+name: RevenueCat key guard
+description: >-
+  Refuse a release that would ship a paywall with no RevenueCat key. The logic
+  is one script beside this file, so the selftest in
+  RoidNet-Ai/roidnet-workflows-selftest runs the same file the release runs.
+
+# A composite action rather than a checkout plus a script in the preflight: a
+# called workflow's actions/checkout checks out the CALLER, and the caller is an
+# app repo that has no copy of this guard. A local action referenced by its full
+# path is fetched from this repository instead, at the ref the caller already
+# pins, so nothing about the caller's tree is involved.
+
+inputs:
+  key:
+    description: 'The RC_ANDROID_KEY secret, or empty.'
+    required: false
+    default: ''
+  key_in_build:
+    description: 'true when the app carries its own RevenueCat public key.'
+    required: false
+    default: 'false'
+
+outputs:
+  use_define:
+    description: 'true when the key must be passed as --dart-define=RC_ANDROID_KEY.'
+    value: ${{ steps.check.outputs.use_define }}
+
+runs:
+  using: composite
+  steps:
+    - name: A release must carry a key
+      id: check
+      shell: bash
+      env:
+        RC_ANDROID_KEY: ${{ inputs.key }}
+        KEY_IN_BUILD: ${{ inputs.key_in_build }}
+      run: bash "${{ github.action_path }}/check_revenuecat_key.sh" "$KEY_IN_BUILD"

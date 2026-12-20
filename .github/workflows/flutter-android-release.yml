@@ -101,26 +101,18 @@ jobs:
     outputs:
       use_define: ${{ steps.check.outputs.use_define }}
     steps:
+      # The guard is .github/scripts/check_revenuecat_key.sh, called through the
+      # local action beside it, not a block copied into this step. It was a block,
+      # and the selftest that was supposed to prove it could only call the whole
+      # release workflow, where the guard's correct refusal of an empty key came
+      # back as a failed test: the proof of the guard was itself broken. One file
+      # is now both what runs and what is tested.
       - name: A release must carry a key
         id: check
-        env:
-          RC_ANDROID_KEY: ${{ secrets.RC_ANDROID_KEY }}
-        run: |
-          set -eu
-          if [ -n "${RC_ANDROID_KEY:-}" ]; then
-            case "$RC_ANDROID_KEY" in
-              goog_*) ;;
-              *) echo "::error title=Wrong RevenueCat key::RC_ANDROID_KEY is set but is not a Play public key (expected goog_...)."; exit 1 ;;
-            esac
-            echo "RevenueCat key: from the repo secret, passed as a dart-define."
-            echo "use_define=true" >> "$GITHUB_OUTPUT"
-          elif [ "${{ inputs.key_in_build }}" = "true" ]; then
-            echo "RevenueCat key: built into the app's source; no define is passed."
-            echo "use_define=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error title=No RevenueCat key::RC_ANDROID_KEY is empty for ${{ github.repository }} and key_in_build is false. A release built now would ship a paywall that cannot price anything. Set the secret, or build the app's public key into its source and call this workflow with key_in_build: true."
-            exit 1
-          fi
+        uses: RoidNet-Ai/roidnet-workflows/.github/actions/revenuecat-key@main
+        with:
+          key: ${{ secrets.RC_ANDROID_KEY }}
+          key_in_build: ${{ inputs.key_in_build }}
 
   build-android:
     name: Build Android (${{ inputs.build_type }})
