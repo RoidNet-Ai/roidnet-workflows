@@ -101,18 +101,38 @@ jobs:
     outputs:
       use_define: ${{ steps.check.outputs.use_define }}
     steps:
-      # The guard is .github/scripts/check_revenuecat_key.sh, called through the
-      # local action beside it, not a block copied into this step. It was a block,
-      # and the selftest that was supposed to prove it could only call the whole
-      # release workflow, where the guard's correct refusal of an empty key came
-      # back as a failed test: the proof of the guard was itself broken. One file
-      # is now both what runs and what is tested.
+      # The guard is .github/scripts/check_revenuecat_key.sh, checked out from
+      # this repository - not from the caller, which has no copy of it - and run
+      # here. It was a block inside this step, and the selftest that was supposed
+      # to prove it could only call the whole release workflow, where the guard's
+      # correct refusal of an empty key came back as a failed test: the proof of
+      # the guard was itself broken. One file is now both what runs and what is
+      # tested.
+      #
+      # It is run here rather than through .github/actions/revenuecat-key, and
+      # that is the fix for the reason no release ever started: a composite
+      # action is fetched with its own directory only, so the step's
+      # `${{ github.action_path }}/check_revenuecat_key.sh` named a file that was
+      # never in the fetched tree. Every caller's preflight died on exit 127
+      # ("No such file or directory") before it read a key - pp run 50648086951 -
+      # and the selftest could not see it, because the selftest checks the script
+      # out itself and never goes through the action. The action is left in the
+      # tree, unused, so nothing that references it starts working by accident.
+      - name: Check out this repository's guard
+        uses: actions/checkout@v4
+        with:
+          repository: RoidNet-Ai/roidnet-workflows
+          ref: main
+          path: .release-workflow
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
       - name: A release must carry a key
         id: check
-        uses: RoidNet-Ai/roidnet-workflows/.github/actions/revenuecat-key@main
-        with:
-          key: ${{ secrets.RC_ANDROID_KEY }}
-          key_in_build: ${{ inputs.key_in_build }}
+        env:
+          RC_ANDROID_KEY: ${{ secrets.RC_ANDROID_KEY }}
+          KEY_IN_BUILD: ${{ inputs.key_in_build }}
+        run: bash .release-workflow/.github/scripts/check_revenuecat_key.sh "$KEY_IN_BUILD"
 
   build-android:
     name: Build Android (${{ inputs.build_type }})
