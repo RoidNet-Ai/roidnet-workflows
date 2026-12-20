@@ -238,15 +238,46 @@ jobs:
           flutter clean
           flutter pub get
 
+      # The app's own package, and no default for it.
+      #
+      # The script in each app reads PKG="${ANDROID_PACKAGE:-com.roidnet.invoice}",
+      # and this step used to call it with nothing set. A release of any app that
+      # carries the script and has FIREBASE_SA_JSON then fetched invoice's
+      # google-services.json, verified the file against that same wrong package,
+      # and passed - so one app shipped another app's Firebase configuration, with
+      # its analytics property and project. Twenty of the thirty-three apps that
+      # run the check still carry that default.
+      #
+      # The app's own inline workflows set ANDROID_PACKAGE themselves (e.g.
+      # series7series63 sets com.roidnet.series7series63), so this shared step was
+      # the one place the default could fire. It now reads the package from the
+      # app's gradle and refuses to fetch anything when it cannot, rather than
+      # guessing at one app's name.
       - name: Fetch google-services.json (only where the app uses Firebase)
         env:
           FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SA_JSON }}
         run: |
-          if [ -f .github/scripts/fetch_google_services.sh ] && [ -n "$FIREBASE_SA_JSON" ]; then
-            bash .github/scripts/fetch_google_services.sh
-          else
-            echo "No Firebase integration in this app, skipping."
+          set -eu
+          if [ ! -f .github/scripts/fetch_google_services.sh ]; then
+            echo "This app has no .github/scripts/fetch_google_services.sh; nothing to fetch."
+            exit 0
           fi
+          if [ -z "${FIREBASE_SA_JSON:-}" ]; then
+            echo "No FIREBASE_SA_JSON secret reached this job; nothing to fetch."
+            exit 0
+          fi
+          PKG="$(grep -rhoE 'applicationId[[:space:]]*=?[[:space:]]*"[^"]+"' \
+                   android/app/build.gradle android/app/build.gradle.kts 2>/dev/null \
+                 | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          if [ -z "$PKG" ]; then
+            echo "::error::ANDROID_PACKAGE could not be resolved: no applicationId in android/app/build.gradle(.kts). Refusing to fetch a google-services.json without knowing which app it is for."
+            exit 1
+          fi
+          echo "Fetching google-services.json for $PKG"
+          ANDROID_PACKAGE="$PKG" bash .github/scripts/fetch_google_services.sh
+          jq -e --arg p "$PKG" '.client[0].client_info.android_client_info.package_name == $p' \
+            android/app/google-services.json >/dev/null
+          echo "google-services.json on disk is for $PKG"
 
       - name: Build Release AAB
         if: ${{ inputs.build_type == 'aab' || inputs.build_type == 'both' }}
