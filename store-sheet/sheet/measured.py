@@ -114,8 +114,11 @@ def fill_counts(text: str) -> str:
     return text.replace('{n}', str(n)).replace('{m}', str(m))
 
 
+RTL_LANGS = ('ar', 'ur', 'fa', 'he')
+
+
 def kw(lang: str) -> dict:
-    return {'direction': 'rtl', 'language': 'ar'} if lang == 'ar' else {}
+    return {'direction': 'rtl', 'language': lang} if lang in RTL_LANGS else {}
 
 
 # ---------------------------------------------------------------- helpers
@@ -597,7 +600,9 @@ def make_feature():
 
 def make_header():
     W, H = 3840, 1646
-    for lang, loc in (('en', 'en-US'), ('ar', 'ar-SA')):
+    # same rule as the search placement: two languages by default, more when
+    # the app names them in CONFIG['header_locales']
+    for lang, loc in CONFIG.get('header_locales') or (('en', 'en-US'), ('ar', 'ar-SA')):
         name, tagline, chips = CONFIG['brand'][lang]
         chips = [fill_counts(c) for c in chips]
         img = canvas((W, H))
@@ -645,7 +650,10 @@ def make_header():
 
 def make_search():
     W, H = 3840, 2560
-    for lang, loc in (('en', 'en-US'), ('ar', 'ar-SA')):
+    # The two languages every sheet ships by default. An app whose listing
+    # carries more names them in CONFIG['search_locales'] as (lang, apple
+    # locale) pairs, and each needs its own captures under that lang code.
+    for lang, loc in CONFIG.get('search_locales') or (('en', 'en-US'), ('ar', 'ar-SA')):
         name, tagline, _chips = CONFIG['brand'][lang]
         sub = fill_counts(CONFIG['search'][lang])
         img = canvas((W, H))
