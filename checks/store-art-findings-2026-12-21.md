@@ -167,3 +167,41 @@ invariant outlives the person who could have caught it: the next agent reads the
 comment, not the schema, and the schema check fails a file that the comment says
 belongs. When a folder's contents are wrong, the line that writes it and the sentence
 that defends it have to go in the same commit.
+
+## 10. A crop can be cut and still pass every check we had
+
+A store frame is a capture placed inside a card and clipped by the card's edge. The
+crop is chosen by an offset (or, in three repos, a declared bottom row). Nothing
+checked where that edge landed, so a frame could slice a line of text in half, or cut
+a button through its middle, and still be the right size, cut from the right commit,
+rendered by the right tool, and byte-identical to the previous one.
+
+At the time of writing, 44 frames across the eight store-ready repos were doing this.
+attendance was the worst: its "Save a backup" button, a "Sessions missed" heading and
+several Arabic lines were cut horizontally. medicationreminder had already hit it and
+fixed one frame by hand, with a comment explaining that at the English number "the cut
+landed inside the closing paragraph and sliced a line of text in half". One person
+solved the class once, correctly, and it was never generalised.
+
+The fix is a per-language offset derived from the capture's own ink profile: the row
+the card's top and bottom edges land on must be blank in that language's capture. A
+single offset per frame shared by both languages cannot be right when the rows are a
+different height, and `PLAY = APPLE[:n]` cannot be right when the Play card is shorter.
+Where no blank row exists, the derivation refuses the frame rather than picking the
+least-bad row.
+
+Two checks were tried and rejected, and the reasons matter more than the rule:
+
+- `os.path.exists(frame)` after rendering. It asks whether a file is there, not
+  whether this run produced it, so a renderer whose chrome call silently wrote nothing
+  reported success eight times and left last run's frames in place. The repair is to
+  delete the target first; the lesson is that an existence check is not a freshness
+  check.
+- A minimum blank margin of 17 rows at every edge. It flagged 91 of 152 frames, and
+  it measures margin when the requirement is integrity. A rule that fails three
+  quarters of a good set does not raise the bar; it teaches everyone to click past it.
+
+The standard is that nothing is cut: no glyph, no control, no row of text. Whether a
+frame is also *tight* - content ending a few pixels above the edge - is a judgement
+made by reading the frame at full size, and it is reported as a candidate, never
+failed automatically.
