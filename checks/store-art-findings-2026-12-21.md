@@ -205,3 +205,57 @@ The standard is that nothing is cut: no glyph, no control, no row of text. Wheth
 frame is also *tight* - content ending a few pixels above the edge - is a judgement
 made by reading the frame at full size, and it is reported as a candidate, never
 failed automatically.
+
+## 11. A store set is only as current as the last commit, and a frame that reads the clock is only correct on the day it was shot
+
+Two defects with one cause: the frames asserted the moment they were made.
+
+**The clock.** Five of the eight apps printed a date or a countdown that came from
+`DateTime.now()` at build time, so the frame was true for one day:
+
+| app | what the frame prints | where the read was |
+| --- | --- | --- |
+| petrecords | "10 Jan 2027 · in 20 days" | `lib/ui/record_view.dart` `dueLabel`, and `lib/ui/signature_page.dart` passing `DateTime.now()` into `dueStateLabel` |
+| weddingledger | "1 May 2027 · in 131 days" | same two call sites |
+| kneerehab | "Prepared 21 Dec 2026", dated history rows | `report_page.dart`, `clinic_sheet_page.dart`, plus the harness seeding back from `DateTime.now()` |
+| menopausetracker | the thirty-day grid, "Prepared <date>", the trends window | `signature_section.dart`, `report_page.dart`, `clinic_sheet_page.dart`, `trends_page.dart` |
+| attendance | "Today: 2 lessons", "Today's register" | relative words only, no printed date: left alone |
+
+The next morning every one of those frames would differ from its golden with no
+commit to blame, and the red would arrive every day until someone re-shot the set
+- which would bake the new day in and guarantee the red the morning after.
+
+**The fix is postpartumrecovery's shape, finished.** That app already reads the
+clock through `package:clock` and has `test/clock_seam_test.dart` failing the build
+on a direct `DateTime.now()` in `lib/`. kneerehab and menopausetracker had the
+dependency and one file using it, and nothing else; petrecords and weddingledger
+did not have the dependency. All four now read `clock.now()`, their capture harness
+draws inside `withClock(Clock.fixed(kShotAt))` with `kShotAt` = the day the set was
+shot, and each has the guard test.
+
+**Proof, both ways.** Pinned to 2026-12-21T09:30Z, all 84 captures came back
+byte-identical (14 + 12 + 28 + 30) and all 68 rendered frames came back
+byte-identical, so the fix changed nothing visible and the sets stand. Then the pin
+was shifted one day on a scratch branch: petrecords 4 of 14 captures changed,
+weddingledger 4 of 12, kneerehab 10 of 28 (the log and every report), menopausetracker
+12 of 30 (home, log, trends). The pin reaches the frames; the fix is not inert.
+
+**The branch.** `captures_commit` proved which head the captures came from but
+nothing compared it against HEAD, so a lib commit after the captures were shot could
+move a pixel and the frames would still certify the old tree - the captures do match
+the commit they came from, because that commit is in the past. `render.py` now has
+`check_freshness`: commits since `captures_commit` over `lib`, `pubspec`, `assets`
+and the captures directory must be zero, and it refuses to build with the commits
+listed and the way out named. Proved by committing a one-line change to `lib` and
+watching the render refuse.
+
+**Still open, named rather than fixed:** kneerehab and menopausetracker `render.py`
+never verified provenance at all - `check_captures` exists only in petrecords and
+weddingledger, and the other two printed `captures_commit` and built from whatever
+was on disk. They now have `check_freshness`, which is the half that catches a set
+falling behind the branch; the provenance comparison is still missing there.
+
+**The rule for the next person:** before an upload, `git rev-list --count
+<captures_commit>..HEAD -- lib pubspec.yaml pubspec.lock assets store/captures`
+must print 0. "Reproduced once" is a proof at a moment; that number is the proof at
+upload.
