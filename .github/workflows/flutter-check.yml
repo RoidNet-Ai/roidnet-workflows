@@ -57,6 +57,15 @@ name: Flutter check
 #    a pull request still runs, because that is where a branch is judged before
 #    it lands. The default branch is read from the caller, not hardcoded: a
 #    caller whose default is `master` is covered without another edit.
+# 6. The first step parses every AndroidManifest.xml and every .plist as XML,
+#    because nothing else in this file reads them. `flutter analyze` and
+#    `flutter test` never open a manifest, so an unescaped `&` in an app label
+#    passes the whole gate green and fails at build time instead. tinnitus has
+#    carried `android:label="Tinnitus Relief & Sound Plan"` and has not been
+#    buildable at all, release or debug, since that label was set - and no run
+#    ever said so. Parsing is seconds, needs no SDK and no Gradle, and catches
+#    the one class of defect that stops an app from existing. A repo with no
+#    manifest is not an offence, and a binary plist is skipped: it is not XML.
 
 on:
   workflow_call:
@@ -78,6 +87,40 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      # First, before the SDK: a manifest that does not parse makes everything
+      # after it pointless, and this costs about a second. The message names the
+      # file, line and column, because the message is the whole value here.
+      # Generated trees (build/, .dart_tool/, Pods/) are skipped - they are not
+      # authored manifests - and a repo with none is clean, not red.
+      - name: Manifests are well-formed XML
+        run: |
+          python3 - <<'PY'
+          import sys, glob, os, xml.etree.ElementTree as ET
+
+          SKIP = ("/build/", "/.dart_tool/", "/Pods/", "/.gradle/", "/node_modules/", "/.symlinks/")
+          found = set()
+          for pattern in ("**/AndroidManifest.xml", "**/*.plist"):
+              found.update(glob.glob(pattern, recursive=True))
+          paths = sorted(p for p in found if not any(s in "/" + p.replace(os.sep, "/") + "/" for s in SKIP))
+
+          bad = 0
+          for path in paths:
+              with open(path, "rb") as fh:
+                  head = fh.read(8)
+              if head.startswith(b"bplist00"):
+                  continue  # a binary plist is not XML, and not an offence
+              try:
+                  ET.parse(path)
+              except ET.ParseError as e:
+                  line, col = e.position
+                  print(f"::error file={path},line={line},col={col}::{path} is not well-formed XML: {e}")
+                  bad += 1
+
+          print(f"manifest parse: {len(paths)} file(s) checked, {bad} not well-formed")
+          sys.exit(1 if bad else 0)
+          PY
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
