@@ -327,3 +327,11 @@ A widget test that loads an asset over 50 KB never returns, because
 `rootBundle.loadString` hands anything larger to `compute`, whose isolate never
 answers under `flutter_test`. The teardown noise makes it look like a runner
 flake. Read it before you conclude a suite hang is the machine.
+
+## checks/agp9-built-in-kotlin.md
+
+A plugin class that "cannot be found" on Android, when the plugin is in
+`pubspec.yaml` and the pub cache has the file, is usually a plugin whose Kotlin
+was never compiled: AGP 9 plus the Flutter template's `android.builtInKotlin=false`
+leaves a plugin that skips `org.jetbrains.kotlin.android` on AGP 9 with no
+compiler at all. Read it before pinning, upgrading or touching the flag.
