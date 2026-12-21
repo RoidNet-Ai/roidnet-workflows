@@ -9,7 +9,9 @@ name: Flutter check
 #
 #   name: Check
 #   on:
-#     push: {paths: ['lib/**', 'test/**', 'pubspec.yaml', 'analysis_options.yaml']}
+#     push:
+#       branches: [main]
+#       paths: ['lib/**', 'test/**', 'pubspec.yaml', 'analysis_options.yaml']
 #     pull_request: {paths: ['lib/**', 'test/**', 'pubspec.yaml', 'analysis_options.yaml']}
 #   concurrency: {group: check-${{ github.ref }}, cancel-in-progress: true}
 #   jobs:
@@ -42,6 +44,19 @@ name: Flutter check
 #    it was created - a failure with no job, no annotation and no log. Leave it
 #    out. flutter-android-release.yml can keep its own because a release is
 #    dispatched, not called on every push by a caller with a matching group.
+# 5. Both jobs run on a push to the default branch and on a pull request, and on
+#    nothing else. The condition sits here, not in the caller, for the same
+#    reason the scan does: the example above is what a new caller is copied
+#    from, and a caller that forgets `branches: [main]` starts a full Flutter
+#    job on every branch push - checkout, SDK, pub get, analyze and the whole
+#    suite - billed to a private repo's account for a commit that was already
+#    tested on the machine that wrote it. Every caller carries that filter
+#    today, so this changes nothing for them; it exists so the guarantee does
+#    not rest on a thousand files each keeping it. A push to the default branch
+#    still runs, because that is the one ref that must never go green unrun, and
+#    a pull request still runs, because that is where a branch is judged before
+#    it lands. The default branch is read from the caller, not hardcoded: a
+#    caller whose default is `master` is covered without another edit.
 
 on:
   workflow_call:
@@ -57,6 +72,8 @@ permissions:
 
 jobs:
   check:
+    # Default branch or a pull request only - see decision 5 above.
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -80,6 +97,9 @@ jobs:
   # suite is red on the same commit.
   store-compliance:
     name: Store compliance
+    # The same gate as `check`, so a branch push cannot bill a runner for the
+    # scan either, and the two jobs never disagree about which refs run.
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
