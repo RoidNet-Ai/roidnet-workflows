@@ -30,6 +30,23 @@ What it enforces
    own, with tracking declared false, is reported and not failed - eight apps
    carry the same four Google domains that way, and a red that fires on the
    fleet's own template teaches everyone to ignore red.
+5. No banner drawn with no capture test in the same file. A file that
+   constructs BannerAd or AdWidget must also test captureMode or CAPTURE_MODE.
+   A capture build that asks the SDK for an ad draws a creative that is not the
+   app, and in a debug or proof build that creative is Google's test ad: a
+   store frame showing another app's ad, and a compliance problem at the same
+   time. The engine's kit guard (`health/kit/lib/core/monetize/ad_banner.dart`,
+   commit e766be7) is the shape this rule enforces. It is deliberately stricter
+   than "the config turns ads off": on 21 December three apps were checked and
+   two were clean only because a config flag happened to be off or a capture
+   path happened never to initialise the SDK, which is one refactor away from a
+   frame carrying an ad.
+
+   This rule lands in AUDIT by default (see --banner-guard): it reports and does
+   not fail, because about half the fleet draws a banner and none of those
+   apps carries the guard yet. Flip it to blocking with the BANNER_GUARD
+   repository variable once the apps are fixed; the kit keeps new apps born
+   with the guard, so the list only shrinks.
 
 Ported from the app-side guard on the same day, so moving the scan out of the
 apps did not quietly shrink it: every AdRequest carries nonPersonalizedAds:
@@ -116,6 +133,12 @@ RELEASE_GUARD = re.compile(
     r"!\s*(?:kReleaseMode|(?:const\s+)?bool\.fromEnvironment\(\s*['\"]dart\.vm\.product['\"]\s*\))"
 )
 
+# A widget that asks the SDK for a banner, and the test that must sit beside it.
+# Both spellings of the flag are accepted: the kit reads AppState.captureMode,
+# and an app that has not adopted the seam reads the define directly.
+BANNER_CTOR = re.compile(r"\bBannerAd\(|\bAdWidget\(")
+CAPTURE_TEST = re.compile(r"captureMode|CAPTURE_MODE")
+
 # The one place a test unit may live: the proof path, which a release build
 # cannot compile in. Same test the Dart guard used, so nothing that passed
 # before starts failing because it moved.
@@ -200,10 +223,15 @@ def check_manifest(text: str):
     return offences, notes
 
 
-def scan(root: str):
-    """Return (offenders, notes). An offender is (rel, line, message)."""
+def scan(root: str, banner_guard: str = "block"):
+    """Return (offenders, notes, banner_audit). An offender is (rel, line, message).
+
+    banner_guard="block" puts a banner with no capture test among the offenders;
+    "audit" reports it in banner_audit and leaves the exit code alone.
+    """
     offenders = []
     notes = []
+    banner_audit = []
     dart_files = 0
     plists = 0
     manifests = 0
@@ -235,6 +263,19 @@ def scan(root: str):
             for flag, message in RELEASE_GUARDED_FLAGS:
                 if flag in text and not RELEASE_GUARD.search(text):
                     offenders.append((rel, line_of(text, flag), message))
+
+            ctor = BANNER_CTOR.search(text)
+            if ctor and not CAPTURE_TEST.search(text):
+                found = (
+                    rel,
+                    line_of(text, ctor.group(0)),
+                    "a banner is constructed here and this file tests no capture flag, "
+                    "so a capture build can draw an ad into a store frame",
+                )
+                if banner_guard == "block":
+                    offenders.append(found)
+                else:
+                    banner_audit.append(found)
 
             if TEST_UNIT.search(text) and not is_proof_home(rel, text):
                 offenders.append(
@@ -327,12 +368,23 @@ def scan(root: str):
     notes.append(
         f"scanned {dart_files} Dart file(s), {plists} plist(s), {manifests} privacy manifest(s)"
     )
-    return offenders, notes
+    return offenders, notes, banner_audit
 
 
-def report(offenders, notes) -> int:
+def report(offenders, notes, banner_audit=(), banner_guard="block") -> int:
     for note in notes:
         print(f"note: {note}")
+
+    if banner_audit:
+        for rel, line, message in banner_audit:
+            print(f"::warning file={rel},line={line}::{message}")
+        print(
+            f"banner guard (audit): {len(banner_audit)} file(s) draw a banner with no "
+            "capture test in the same file, and would fail if BANNER_GUARD were block"
+        )
+        for rel, line, message in banner_audit:
+            print(f"  {rel}:{line}: {message}")
+
     if not offenders:
         print("store compliance: clean")
         return 0
@@ -458,6 +510,25 @@ OFFENCES = {
             'android:name="com.google.android.gms.ads.APPLICATION_ID" '
             'android:value="${admobAppId}"/></application></manifest>\n'
         ),
+    },    "a banner with no capture test in the file": {
+        "lib/ads/banner_ad_bar.dart": (
+            "class BannerAdBar extends StatefulWidget {\n"
+            "  BannerAd? _ad;\n"
+            "  void load() {\n"
+            "    _ad = BannerAd(adUnitId: unit, size: AdSize.banner,\n"
+            "        request: AdRequest(nonPersonalizedAds: true),\n"
+            "        listener: BannerAdListener());\n"
+            "  }\n"
+            "}\n"
+        ),
+    },
+    "an AdWidget with no capture test in the file": {
+        "lib/widgets/ad_box.dart": (
+            "class AdBox extends StatelessWidget {\n"
+            "  final BannerAd ad;\n"
+            "  Widget build(BuildContext c) => AdWidget(ad: ad);\n"
+            "}\n"
+        ),
     },
 }
 
@@ -476,7 +547,7 @@ def selftest() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         clean = os.path.join(tmp, "clean")
         build_tree(clean, CLEAN)
-        offenders, _ = scan(clean)
+        offenders, _, _ = scan(clean)
         if offenders:
             failures.append(f"a clean tree was flagged: {offenders}")
 
@@ -486,7 +557,7 @@ def selftest() -> int:
             files = dict(CLEAN)
             files.update(extra)
             build_tree(tree, files)
-            offenders, _ = scan(tree)
+            offenders, _, _ = scan(tree)
             if not offenders:
                 failures.append(f"NOT CAUGHT: {name}")
 
@@ -538,6 +609,30 @@ def selftest() -> int:
                 'android { defaultConfig { manifestPlaceholders["admobAppId"] = "ca-app-pub-1~2" } }\n'
             ),
         },
+           # The kit's own banner: the guard is in the same file as the request.
+        "a banner whose file refuses under capture": {
+            "lib/ads/banner_ad_bar.dart": (
+                "class BannerAdBar extends StatefulWidget {\n"
+                "  BannerAd? _ad;\n"
+                "  void initState() {\n"
+                "    if (AppState.captureMode) return;\n"
+                "    _ad = BannerAd(adUnitId: unit, size: AdSize.banner,\n"
+                "        request: AdRequest(nonPersonalizedAds: true),\n"
+                "        listener: BannerAdListener());\n"
+                "  }\n"
+                "  Widget build(BuildContext c) {\n"
+                "    if (AppState.captureMode) return const SizedBox.shrink();\n"
+                "    return AdWidget(ad: _ad!);\n"
+                "  }\n"
+                "}\n"
+            ),
+        },
+        # A comment naming the constructor is not a banner: comments are stripped.
+        "a comment that mentions BannerAd": {
+            "lib/ads/notes.dart": (
+                "// BannerAd( and AdWidget( are not used in this app\nvoid f() {}\n"
+            ),
+        },
     }
     for name, extra in passing.items():
         with tempfile.TemporaryDirectory() as tmp:
@@ -545,9 +640,25 @@ def selftest() -> int:
             files = dict(CLEAN)
             files.update(extra)
             build_tree(tree, files)
-            offenders, _ = scan(tree)
+            offenders, _, _ = scan(tree)
             if offenders:
                 failures.append(f"a permitted shape was flagged ({name}): {offenders}")
+
+    # Audit mode reports the banner rule without failing: that is the mode this
+    # lands in, and a mode that failed anyway would make the first day
+    # unreadable across half the fleet.
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = os.path.join(tmp, "audit")
+        files = dict(CLEAN)
+        files.update(OFFENCES["a banner with no capture test in the file"])
+        build_tree(tree, files)
+        offenders, _, banner_audit = scan(tree, banner_guard="audit")
+        if offenders:
+            failures.append(
+                f"audit mode failed a banner offence instead of reporting it: {offenders}"
+            )
+        if not banner_audit:
+            failures.append("audit mode did not report a banner offence at all")
 
     if failures:
         for f in failures:
@@ -580,8 +691,17 @@ def main(argv) -> int:
         )
         return 0
 
-    offenders, notes = scan(root)
-    return report(offenders, notes)
+    mode = "audit"
+    for arg in argv:
+        if arg.startswith("--banner-guard="):
+            mode = arg.split("=", 1)[1].strip().lower()
+    mode = os.environ.get("BANNER_GUARD", mode).strip().lower() or "audit"
+    if mode not in ("audit", "block"):
+        print(f"::error::store compliance: BANNER_GUARD must be audit or block, not {mode!r}")
+        return 1
+
+    offenders, notes, banner_audit = scan(root, banner_guard=mode)
+    return report(offenders, notes, banner_audit, mode)
 
 
 if __name__ == "__main__":

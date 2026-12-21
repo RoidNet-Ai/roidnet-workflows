@@ -170,11 +170,17 @@ jobs:
           persist-credentials: false
 
       # Before it judges the app, it proves it still catches what it is for:
-      # eight throwaway trees, one per offence, plus the shapes that must keep
-      # passing. A guard that has been blunted fails here instead of reporting
+      # one throwaway tree per offence, plus the shapes that must keep passing. A guard that has been blunted fails here instead of reporting
       # "clean".
       - name: The guard still catches what it is for
         run: python3 .shared-guard/.github/scripts/store_compliance.py --selftest
 
+      # The banner rule lands in audit: it reports and does not fail, because
+      # about half the fleet draws a banner and none of those apps carries the
+      # capture guard yet. Flip the whole fleet to blocking with one repository
+      # variable, BANNER_GUARD=block, when the apps are fixed - no per-repo edit
+      # and no change to this file. A variable that is unset means audit.
       - name: No test ad units, no ATT prompt, no tracking
+        env:
+          BANNER_GUARD: ${{ vars.BANNER_GUARD || 'audit' }}
         run: python3 .shared-guard/.github/scripts/store_compliance.py .
