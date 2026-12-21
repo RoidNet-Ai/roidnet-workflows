@@ -144,3 +144,26 @@ fonts from the system and is fine however its theme is written - citizenshiptest
 gramstocups ship 1170x2532 and 1080x2160 canvases with alpha, which the Flutter capture
 pipeline does not produce, and their Arabic is correct. ibsdiary was the only repo of the
 fleet with both conditions.
+
+## 9. A comment made the bug permanent
+
+attendance's renderer called `graphics()` with `args.out + "app-store"`, so every
+render wrote `feature.png` - 1024x500 - into `app-store/<locale>/`, the folder that
+takes 1290x2796 screenshots. Above that call sat a comment:
+
+    # search and feature belong beside the frames they ship with:
+    # app-store/<lang>/search.png and feature.png is where the committed
+    # set keeps them, and a second copy under graphics/ is two sources of truth.
+
+The comment is why the file was there. Someone noticed the asset in the wrong place,
+decided it was deliberate, and wrote the decision down as a rule - and after that,
+moving the file looked like creating a second source of truth. The same call was in
+medicationreminder, menopausetracker and kneerehab; all four now write to
+`graphics/<locale>/`, and attendance's and menopausetracker's committed trees had the
+graphic moved out of `app-store/` as well.
+
+The lesson is not "check the folder". It is that a comment asserting a wrong
+invariant outlives the person who could have caught it: the next agent reads the
+comment, not the schema, and the schema check fails a file that the comment says
+belongs. When a folder's contents are wrong, the line that writes it and the sentence
+that defends it have to go in the same commit.
