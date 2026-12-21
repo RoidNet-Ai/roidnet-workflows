@@ -465,6 +465,13 @@ def render_tablet_set(lang, frames, W, H, base, path_of):
     avail = H - tablet_top - margin
     tablet_w = place_device(capture(frames[0]['capture'], 'tablet'),
                             kind='tablet', avail_h=avail).width
+    # An app may ask for the tablet to carry the frame: the width then comes
+    # from the canvas, not from the height left under the copy, and the tablet
+    # bleeds off the bottom edge the way the phone frames do. Unset, the width
+    # is the height-derived one and the tablet is shown whole, as before.
+    fill = CONFIG.get('tablet_fill')
+    if fill:
+        tablet_w = max(tablet_w, int(W * fill))
     assert tablet_w > W * 0.5, f'{lang}: tablet only {tablet_w:.0f}px wide'
     for frame, b in zip(frames, blocks):
         img = canvas((W, H))
@@ -566,12 +573,20 @@ def make_feature():
         name = CONFIG['brand'][lang][0]
         img = canvas((W, H))
         rtl = lang == 'ar'
-        pw = 262
+        # the phone's share of the banner is the app's own choice: the default
+        # is the size every sheet already ships, and an app that wants the
+        # device to carry the banner asks for a wider one
+        lay = CONFIG.get('feature_layout') or {}
+        pw = int(lay.get('phone_w', 262))
+        pm = int(lay.get('phone_margin', 26))
+        tm = int(lay.get('text_margin', 54))
+        gap = int(lay.get('gap', 46))
+        py = int(lay.get('phone_y', 54))
         ph = place_device(capture('today_' + lang), pw)
-        dx = 26 if rtl else W - pw - 26
-        paste_shadow(img, ph, dx, 54, blur=20, dy=12)
-        col_x = W - 54 if rtl else 54
-        col_w = W - 54 - 54 - pw - 46
+        dx = pm if rtl else W - pw - pm
+        paste_shadow(img, ph, dx, py, blur=20, dy=12)
+        col_x = W - tm if rtl else tm
+        col_w = W - tm - tm - pw - gap
         size = fit_size(name, lang, 'title', col_w, 78, 28)
         d = ImageDraw.Draw(img)
         d.text((col_x, H / 2), name, font=font(lang, 'title', size),
