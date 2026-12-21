@@ -41,6 +41,7 @@ failure. Read-only: it opens files, reads 24 bytes of each image and nothing
 else.
 """
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -53,6 +54,11 @@ PLAY = (1080, 1920)
 PLAY_MIN, PLAY_MAX = 2, 8
 APPLE_MIN, APPLE_MAX = 3, 10
 IMAGE = ('.png', '.jpg', '.jpeg')
+# A store folder holds numbered frames and nothing else. Size alone cannot tell a
+# search-ads asset from a screenshot - both are 1290x2796 - so the name is the
+# only thing that separates them, and three apps hid a search.png in app-store/
+# behind exactly that gap.
+FRAME_NAME = re.compile(r'^\d{2,3}\.(png|jpe?g)$', re.I)
 SKIP = ('/icon', 'mipmap', 'assets.xcassets', '/appicon')
 PRUNE = {'.git', 'build', '.dart_tool', 'node_modules', '.gradle', 'Pods', '.symlinks'}
 
@@ -106,6 +112,8 @@ def kind_of(folder):
         return 'archive'
     if '/graphics/' in low:
         return 'graphics'
+    if '/search-ads/' in low:
+        return 'search'
     if '/google-play/' in low or ('/metadata/android/' in low and '/phonescreenshots' in low):
         return 'play'
     if '/app-store/' in low or '/frames/apple/' in low or ('/fastlane/screenshots/' in low and '/designed' not in low):
@@ -149,12 +157,17 @@ def check(root):
             has_play = True
             play_roots.add(play_root(folder))
             for rel, wh in items:
+                why = []
+                if not FRAME_NAME.match(rel.rsplit('/', 1)[-1]):
+                    why.append('not a numbered frame; a Play folder holds 01.png, 02.png and nothing else')
                 if wh is None:
-                    problems.append(f'{rel}: not a readable PNG')
+                    why.append('not a readable PNG')
                 elif wh in APPLE_67 or wh in APPLE_61:
-                    problems.append(f'{rel}: {wh[0]}x{wh[1]} is an Apple canvas in a Play folder')
+                    why.append(f'{wh[0]}x{wh[1]} is an Apple canvas in a Play folder')
                 elif wh != PLAY:
-                    problems.append(f'{rel}: {wh[0]}x{wh[1]} is not {PLAY[0]}x{PLAY[1]}')
+                    why.append(f'{wh[0]}x{wh[1]} is not {PLAY[0]}x{PLAY[1]}')
+                if why:
+                    problems.append(f'{rel}: ' + '; '.join(why))
             if len(items) < PLAY_MIN:
                 problems.append(f'{folder}: {len(items)} frame(s); Play needs at least {PLAY_MIN}')
             if len(items) > PLAY_MAX:
@@ -164,19 +177,39 @@ def check(root):
             ipad = 'ipad' in folder.lower()
             allowed = APPLE_IPAD if ipad else APPLE_67
             for rel, wh in items:
+                why = []
+                if not FRAME_NAME.match(rel.rsplit('/', 1)[-1]):
+                    why.append('not a numbered frame; an App Store folder holds 01.png, 02.png and nothing else')
                 if wh not in allowed:
                     shown = f'{wh[0]}x{wh[1]}' if wh else 'unreadable'
                     want = 'an iPad canvas' if ipad else 'a 6.7" canvas'
-                    problems.append(f'{rel}: {shown} is not {want} {sorted(allowed)}')
+                    why.append(f'{shown} is not {want} {sorted(allowed)}')
+                if why:
+                    problems.append(f'{rel}: ' + '; '.join(why))
             if len(items) < APPLE_MIN:
                 problems.append(f'{folder}: {len(items)} frame(s); the App Store set needs at least {APPLE_MIN}')
             if len(items) > APPLE_MAX:
                 problems.append(f'{folder}: {len(items)} frames; the App Store takes at most {APPLE_MAX}')
         elif kind == 'graphics':
             for rel, wh in items:
+                why = []
+                if rel.rsplit('/', 1)[-1] != 'feature.png':
+                    why.append('a graphics folder holds feature.png and nothing else')
                 if wh != FEATURE:
                     shown = f'{wh[0]}x{wh[1]}' if wh else 'unreadable'
-                    problems.append(f'{rel}: {shown} in a graphics folder; expected {FEATURE[0]}x{FEATURE[1]}')
+                    why.append(f'{shown} in a graphics folder; expected {FEATURE[0]}x{FEATURE[1]}')
+                if why:
+                    problems.append(f'{rel}: ' + '; '.join(why))
+        elif kind == 'search':
+            for rel, wh in items:
+                why = []
+                if rel.rsplit('/', 1)[-1] != 'search.png':
+                    why.append('a search-ads folder holds search.png and nothing else')
+                if wh not in APPLE_67 and wh not in APPLE_61:
+                    shown = f'{wh[0]}x{wh[1]}' if wh else 'unreadable'
+                    why.append(f'{shown} is not a phone canvas for a search ad')
+                if why:
+                    problems.append(f'{rel}: ' + '; '.join(why))
         if folder.startswith('store/fastlane') or '/store/fastlane' in folder:
             problems.append(f'{folder}: a second copy of the fastlane tree inside store/')
 
@@ -210,6 +243,21 @@ def _fixture(base):
             _png(f'{base}/clean/store/screenshots/google-play/{loc}/0{i}.png', 1080, 1920)
             _png(f'{base}/clean/store/screenshots/app-store/{loc}/0{i}.png', 1290, 2796)
         _png(f'{base}/clean/store/screenshots/graphics/{loc}/feature.png', 1024, 500)
+        _png(f'{base}/clean/store/screenshots/search-ads/{loc}/search.png', 1290, 2796)
+
+    # a 1290x2796 search asset sitting in the App Store folder: every dimension
+    # check passes and it would upload as one more screenshot
+    for i in range(1, 4):
+        _png(f'{base}/search_in_apple/store/screenshots/app-store/en/0{i}.png', 1290, 2796)
+        _png(f'{base}/search_in_apple/store/screenshots/google-play/en/0{i}.png', 1080, 1920)
+    _png(f'{base}/search_in_apple/store/screenshots/app-store/en/search.png', 1290, 2796)
+    _png(f'{base}/search_in_apple/store/screenshots/graphics/en/feature.png', 1024, 500)
+
+    # a 1024x500 file named search.png in graphics: right size, wrong name
+    for i in range(1, 4):
+        _png(f'{base}/wrong_name_in_graphics/store/screenshots/google-play/en/0{i}.png', 1080, 1920)
+        _png(f'{base}/wrong_name_in_graphics/store/screenshots/app-store/en/0{i}.png', 1290, 2796)
+    _png(f'{base}/wrong_name_in_graphics/store/screenshots/graphics/en/search.png', 1024, 500)
 
     # an Apple canvas in a Play folder
     _png(f'{base}/apple_in_play/store/screenshots/google-play/en/01.png', 1170, 2532)
@@ -265,6 +313,8 @@ def _fixture(base):
 
 CASES = [
     ('clean', 0, []),
+    ('search_in_apple', 1, ['not a numbered frame']),
+    ('wrong_name_in_graphics', 1, ['holds feature.png and nothing else']),
     ('apple_in_play', 1, ['Apple canvas in a Play folder']),
     ('frame_in_graphics', 1, ['in a graphics folder']),
     ('feature_in_apple', 1, ['is not a 6.7" canvas']),
