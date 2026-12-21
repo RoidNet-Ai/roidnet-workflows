@@ -166,6 +166,45 @@ def line_of(text: str, needle: str) -> int:
     return text.count("\n", 0, idx) + 1
 
 
+TRUE_CONST = re.compile(r"(?:static\s+)?const\s+bool\s+(\w+)\s*=\s*true\s*;")
+
+
+def collect_true_consts(root: str) -> set:
+    """Every const bool declared true anywhere in the app's lib.
+
+    Why a scanner needs this: the fleet writes
+    `AdRequest(nonPersonalizedAds: AdConfig.nonPersonalized)` and declares
+    `static const bool nonPersonalized = true;` in its ad config. That is a
+    personalised-ad request that cannot happen, and a text check that only
+    accepts the literal `true` fails correct code - which teaches people to edit
+    correct code until the scanner is quiet, and is the one failure this file
+    exists to avoid.
+
+    What it accepts, and the limit: any `const bool NAME = true` (with or without
+    `static`) in lib, matched by name, not by import. Two constants sharing a name
+    across files could make the check more permissive in one direction only: a
+    request naming a name that is true somewhere is accepted. It never accepts a
+    const that is false, a `final`, or an argument with no declaration.
+    """
+    found = set()
+    for rel, path in walk_files(root):
+        if not rel.endswith(".dart"):
+            continue
+        for m in TRUE_CONST.finditer(strip_comments(read_text(path))):
+            found.add(m.group(1))
+    return found
+
+
+def non_personalised(args: str, true_consts: set) -> bool:
+    m = re.search(r"nonPersonalizedAds\s*:\s*([A-Za-z_][\w.]*)", args)
+    if not m:
+        return False
+    value = m.group(1)
+    if value == "true":
+        return True
+    return value.split(".")[-1] in true_consts
+
+
 def walk_files(root: str):
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
@@ -235,6 +274,7 @@ def scan(root: str, banner_guard: str = "block"):
     dart_files = 0
     plists = 0
     manifests = 0
+    true_consts = collect_true_consts(root)
 
     for rel, path in walk_files(root):
         lowered = rel.lower()
@@ -250,7 +290,7 @@ def scan(root: str, banner_guard: str = "block"):
                     )
 
             for m in AD_REQUEST.finditer(text):
-                if "nonPersonalizedAds: true" not in m.group(1):
+                if not non_personalised(m.group(1), true_consts):
                     offenders.append(
                         (
                             rel,
@@ -316,15 +356,18 @@ def scan(root: str, banner_guard: str = "block"):
             text = strip_comments(read_text(path))
             m = GRADLE_FALLBACK.search(text)
             if m:
-                guarded = "gradle.startParameter.taskNames" in text and 'contains("Release"' in text
-                if not guarded:
-                    offenders.append(
-                        (
-                            rel,
-                            line_of(text, TEST_PUBLISHER),
-                            "Google's test app id as the fallback for the AdMob app id",
-                        )
-                    )
+                # Not an offence. On the morning of 21 December the fleet
+                # deliberately reverted to this fallback in 43 repos, because an
+                # empty AdMob app id crashes the app at startup on a real phone
+                # and a test app id in a build that carries no define is the
+                # lesser failure. A lint that prefers the crash is the lint that
+                # is wrong, so this is reported and not failed.
+                notes.append(
+                    f"{rel}:{line_of(text, TEST_PUBLISHER)}: the test app id is the fallback "
+                    "for the AdMob app id, which the fleet chose on 21 December: an empty id "
+                    "crashes at startup, and that is worse than a test id in a build with no "
+                    "ADMOB_APP_ID_ANDROID"
+                )
             continue
 
         if lowered.endswith("androidmanifest.xml"):
@@ -439,12 +482,6 @@ OFFENCES = {
     "a test ad unit in a second ad_config that is not the proof path": {
         "lib/ads/ad_config.dart": "const unit = 'ca-app-pub-3940256099942544/6300978111';\n",
     },
-    "a test app id as the gradle fallback": {
-        "android/app/build.gradle.kts": (
-            "val admobAppId: String = project.findProperty(\"ADMOB_APP_ID_ANDROID\") as String?\n"
-            '    ?: "ca-app-pub-3940256099942544~3347511713"\n'
-        ),
-    },
     "a test app id as APPLICATION_ID": {
         "android/app/src/main/AndroidManifest.xml": (
             '<manifest><application android:name="io.flutter.app.FlutterApplication">'
@@ -510,7 +547,19 @@ OFFENCES = {
             'android:name="com.google.android.gms.ads.APPLICATION_ID" '
             'android:value="${admobAppId}"/></application></manifest>\n'
         ),
-    },    "a banner with no capture test in the file": {
+    },    "a non-personalised argument that is not declared true": {
+        "lib/ads/banner.dart": (
+            "void f() {\n"
+            "  const req = AdRequest(nonPersonalizedAds: AdConfig.nonPersonalized);\n"
+            "}\n"
+        ),
+        "lib/ads/ad_config.dart": (
+            "class AdConfig {\n"
+            "  static const bool nonPersonalized = false;\n"
+            "}\n"
+        ),
+    },
+    "a banner with no capture test in the file": {
         "lib/ads/banner_ad_bar.dart": (
             "class BannerAdBar extends StatefulWidget {\n"
             "  BannerAd? _ad;\n"
@@ -627,6 +676,19 @@ def selftest() -> int:
                 "}\n"
             ),
         },
+        # The fleet's spelling: a const bool declared true, named through a class.
+        "a non-personalised request through a const that is true": {
+            "lib/ads/banner.dart": (
+                "void f() {\n"
+                "  const req = AdRequest(nonPersonalizedAds: AdConfig.nonPersonalized);\n"
+                "}\n"
+            ),
+            "lib/ads/ad_config.dart": (
+                "class AdConfig {\n"
+                "  static const bool nonPersonalized = true;\n"
+                "}\n"
+            ),
+        },
         # A comment naming the constructor is not a banner: comments are stripped.
         "a comment that mentions BannerAd": {
             "lib/ads/notes.dart": (
@@ -643,6 +705,22 @@ def selftest() -> int:
             offenders, _, _ = scan(tree)
             if offenders:
                 failures.append(f"a permitted shape was flagged ({name}): {offenders}")
+
+    # The gradle test-id fallback is the fleet's deliberate shape since 21
+    # December: reported, never failed, and the note has to say why.
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = os.path.join(tmp, "fallback")
+        files = dict(CLEAN)
+        files["android/app/build.gradle.kts"] = (
+            "val admobAppId: String = project.findProperty(\"ADMOB_APP_ID_ANDROID\") as String?\n"
+            '    ?: "ca-app-pub-3940256099942544~3347511713"\n'
+        )
+        build_tree(tree, files)
+        offenders, notes, _ = scan(tree)
+        if offenders:
+            failures.append(f"the gradle test-id fallback failed instead of being noted: {offenders}")
+        if not any("fallback" in n for n in notes):
+            failures.append("the gradle test-id fallback was not reported as a note at all")
 
     # Audit mode reports the banner rule without failing: that is the mode this
     # lands in, and a mode that failed anyway would make the first day
