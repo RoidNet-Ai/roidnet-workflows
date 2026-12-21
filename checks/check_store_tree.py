@@ -102,6 +102,8 @@ def kind_of(folder):
     low = '/' + folder.lower() + '/'
     if '/raw/' in low or '/captures/' in low:
         return 'raw'
+    if '/old/' in low or '_old/' in low or '/archive/' in low:
+        return 'archive'
     if '/graphics/' in low:
         return 'graphics'
     if '/google-play/' in low or ('/metadata/android/' in low and '/phonescreenshots' in low):
@@ -139,6 +141,9 @@ def check(root):
         kind = kind_of(folder)
         if kind == 'raw':
             notes.append(f'{folder}: {len(items)} raw capture(s), never uploaded')
+            continue
+        if kind == 'archive':
+            notes.append(f'{folder}: archived copy of a store tree, never uploaded')
             continue
         if kind == 'play':
             has_play = True
