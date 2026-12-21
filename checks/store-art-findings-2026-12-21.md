@@ -255,6 +255,12 @@ weddingledger, and the other two printed `captures_commit` and built from whatev
 was on disk. They now have `check_freshness`, which is the half that catches a set
 falling behind the branch; the provenance comparison is still missing there.
 
+**Left as content, not a defect:** ibsdiary and medicationreminder seed literal
+fixture dates ('2026-12-19', '2026-12-10') rather than reading the clock, so nothing
+goes red - but those dates will read as old to a buyer within weeks. That is a
+decision for a future re-shoot, and it is written down here so it is found rather
+than discovered.
+
 **The rule for the next person:** before an upload, `git rev-list --count
 <captures_commit>..HEAD -- lib pubspec.yaml pubspec.lock assets store/captures`
 must print 0. "Reproduced once" is a proof at a moment; that number is the proof at
