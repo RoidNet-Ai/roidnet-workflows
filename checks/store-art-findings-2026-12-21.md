@@ -1,0 +1,105 @@
+# Store art, 21 December 2026: what was wrong, what was measured, what was withdrawn
+
+Written after a day of chasing a screenshot rejection. The individual fixes matter less
+than the six findings below; each one is a rule that was missing, and each one cost
+someone time today.
+
+## 1. A store frame with no generator behind it is a picture nobody owns
+
+ehliyetsinav shipped ten Play frames per locale, but its generator only ever drew eight.
+Frames 09 and 10 were committed as finished PNGs by hand, so nothing could reword them,
+nothing could re-render them, and nothing noticed when both carried a claim the app does
+not make ("60% free & open", "Start free right away"). The English listing also ended up
+with two Turkish screens under English captions, one of them a duplicate of the other.
+
+The same shape in asvabprep: eight Play frames and no image code anywhere in the repo.
+
+Rule: a frame that ships is drawn by code in the repo that drew it. If a frame cannot be
+regenerated from the repo, it is not a store asset, it is a screenshot of a screenshot.
+
+## 2. The store capture canvas has no single home
+
+318 of the 356 harnesses that set a physical size used `Size(1170, 2532)` - the iPhone
+12/13/14 canvas, 390x844 at 3x - with a comment explaining it was chosen so store-frame
+text reads like a real phone rather than a tablet. Sound reasoning, wrong canvas: 174 of
+301 sampled Play sets carry an iPhone canvas, status bar and proportions included.
+
+There is no template repo carrying that constant. `basics-template` has no screenshot
+harness at all, and the nearest thing in `skills` is a logical size with no physical
+canvas. So the fleet's Play frames are the output of a number that exists only as
+hundreds of copies and that no repository owns.
+
+The corrected constant now lives in `skills/flutter/reference/store-capture-canvas.md`:
+1080x1920 at 3x, 360x640 dp.
+
+## 3. The two stores do not share a limit, and a fixed count cannot satisfy both
+
+Play takes eight phone screenshots, the App Store takes ten. ehliyetsinav's generator
+drew one fixed count for both and wrote ten files into the Play folder, two of which
+could never upload. A fixed count per store is the same mistake as a fixed canvas.
+
+Fix applied: the Play set picks its eight by caption index rather than truncating, so the
+better copy survives; the App Store set keeps all ten.
+
+## 4. Two Play trees is worse than a wrong frame
+
+yds, zakatcalculator and ehliyetsinav each carry two Play screenshot trees: one live, one
+stale, with nothing in the repo saying which is which. yds's live tree is 1080x1920 and
+its stale copy 1170x2532; zakatcalculator's `fastlane` tree is 1170x2532 while the `store`
+tree beside it is 1080x1920; ehliyetsinav keeps a copy under `tool/store_old/v2/`.
+
+Someone will edit the wrong one, and the edit will look like it did nothing. The fix for
+an existing one is to delete the stale tree, not to leave it with a note.
+
+## 5. The store tree has no schema, so every mistake uploads
+
+A 1290x2796 phone frame named `search.png` inside the feature-graphic folder becomes the
+feature graphic. A 1024x500 feature graphic inside an App Store folder becomes a
+screenshot. A Play folder with one frame cannot be saved at all. A set that lives only in
+`test/screenshots` is an app with no Play set.
+
+`checks/check_store_tree.py` enforces the rule from the pixels rather than the folder
+names, because the folder name is what is wrong. It carries its own self-test: one
+fixture tree per rule, each violation asserted, a clean tree asserted silent, and a repo
+with no images asserted to be a note rather than a pass. The self-test caught a real
+overlap before the first commit (a second fastlane tree is also a second Play tree), and
+the fix was to the fixture, not to the assertion.
+
+## 6. A paywall photographed without a seeded price is a photograph of a failure
+
+Four confirmed broken paywall frames across the fleet: bruttonetto (`10_10_paywall`,
+"The store is not available right now"), securityplusprep (`03_paywall`, "Plans could not
+be loaded"), walkingplan (designed 06, "Prices are not ready yet"), asvabprep (07, "Plans
+are not available right now"). One worse than those: awscloudpractitioner renders the
+full price ladder and then, underneath it, "Plans could not be loaded. Check your
+connection and try again." - a working price list and a broken promise in one picture.
+
+67 of 411 harnesses avoid this by switching purchases off entirely, which is a legitimate
+choice - screenshots sell the value, not the price - but it means only 21 of 411 harnesses
+photograph a paywall at all, and every one that does without seeding a price photographs
+a failure.
+
+## Two numbers withdrawn, and why
+
+- **"214 Play sets would be rejected for their aspect ratio."** Withdrawn. It rested on
+  Play's requirement being 2:1; the live Play Console Help page says "For standard phone
+  and tablet screenshots, the maximum dimension can't be more than 2.3 times as long as
+  the minimum dimension". The "twice as long" wording came from a search snippet, not the
+  page. 2.164:1 and 2.167:1 are inside the requirement. What the canvases do cost is
+  large-format promotional eligibility, which asks for exact 9:16 at 1080x1920 or more.
+- **"295 questions in asvabprep's bank."** Withdrawn. It counted literal `Q('...')`
+  entries; the bank is generated (`_facts` expands term lists, `_computed*` emits
+  arithmetic batches). Measured by running it: 1104 questions, 383 free, per section
+  198/69, 195/68, 126/44, 70/24, 123/43, 114/39, 105/36, 95/33, 78/27.
+
+Both were the same failure: a check that could not see the thing it was asked about,
+reporting a clean or confident number. The guard against it is a self-test that proves the
+check can fail, and a second source that disagrees.
+
+## The phantom commit
+
+An agent reported "generator patched at 173361b" on 20 December. `git cat-file` against
+the full history and the GitHub API both returned "No commit found for SHA: 173361b": the
+patch existed only in that agent's sandbox and was never pushed. Any report that cites a
+sha gets checked against the remote before the next agent builds on it, and the check
+costs one command.

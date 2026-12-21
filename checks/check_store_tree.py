@@ -61,8 +61,22 @@ def size_of(path):
     """(width, height) from the header, or None when it is not a readable image."""
     try:
         with open(path, 'rb') as fh:
+            head = fh.read(2)
+            if head == b'\xff\xd8':
+                # JPEG: walk the segments to the frame header that carries the size.
+                fh.seek(2)
+                while True:
+                    marker = fh.read(2)
+                    if len(marker) < 2 or marker[0] != 0xFF:
+                        return None
+                    if marker[1] in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                        fh.read(3)
+                        h, w = struct.unpack('>HH', fh.read(4))
+                        return (w, h)
+                    fh.seek(struct.unpack('>H', fh.read(2))[0] - 2, 1)
+            fh.seek(0)
             head = fh.read(24)
-    except OSError:
+    except (OSError, struct.error):
         return None
     if head[:8] != b'\x89PNG\r\n\x1a\n':
         return None
@@ -92,9 +106,19 @@ def kind_of(folder):
         return 'graphics'
     if '/google-play/' in low or ('/metadata/android/' in low and '/phonescreenshots' in low):
         return 'play'
-    if '/app-store/' in low or ('/fastlane/screenshots/' in low and '/designed' not in low):
+    if '/app-store/' in low or '/frames/apple/' in low or ('/fastlane/screenshots/' in low and '/designed' not in low):
         return 'apple'
     return 'other'
+
+
+def play_root(folder):
+    """The tree a Play folder belongs to, so two trees can be told apart."""
+    low = folder.lower()
+    for marker in ('/metadata/android/', '/screenshots/google-play/'):
+        i = low.find(marker)
+        if i >= 0:
+            return folder[:i + len(marker) - 1]
+    return folder
 
 
 def check(root):
@@ -110,6 +134,7 @@ def check(root):
         folders.setdefault(rel.rsplit('/', 1)[0], []).append((rel, wh))
 
     has_play = has_apple = False
+    play_roots = set()
     for folder, items in sorted(folders.items()):
         kind = kind_of(folder)
         if kind == 'raw':
@@ -117,6 +142,7 @@ def check(root):
             continue
         if kind == 'play':
             has_play = True
+            play_roots.add(play_root(folder))
             for rel, wh in items:
                 if wh is None:
                     problems.append(f'{rel}: not a readable PNG')
@@ -149,6 +175,9 @@ def check(root):
         if folder.startswith('store/fastlane') or '/store/fastlane' in folder:
             problems.append(f'{folder}: a second copy of the fastlane tree inside store/')
 
+    if len(play_roots) > 1:
+        problems.append('two Play screenshot trees: ' + ' and '.join(sorted(play_roots))
+                        + '; the stale one must be deleted, not left for someone to edit')
     if not has_play:
         problems.append('no google-play folder: a repo with store art must carry a Play set')
     if not has_apple:
@@ -211,6 +240,14 @@ def _fixture(base):
     _png(f'{base}/no_play/store/screenshots/app-store/en/03.png', 1290, 2796)
     _png(f'{base}/no_play/test/screenshots/en/01.png', 1170, 2532)
 
+    # two Play trees: one live, one stale, nothing saying which
+    _png(f'{base}/two_play_trees/fastlane/metadata/android/en/images/phoneScreenshots/01.png', 1080, 1920)
+    _png(f'{base}/two_play_trees/fastlane/metadata/android/en/images/phoneScreenshots/02.png', 1080, 1920)
+    _png(f'{base}/two_play_trees/store/screenshots/google-play/en/01.png', 1080, 1920)
+    _png(f'{base}/two_play_trees/store/screenshots/google-play/en/02.png', 1080, 1920)
+    for i in range(1, 4):
+        _png(f'{base}/two_play_trees/store/screenshots/app-store/en/0{i}.png', 1290, 2796)
+
     # a second copy of the fastlane tree inside store/
     _png(f'{base}/second_copy/store/screenshots/google-play/en/01.png', 1080, 1920)
     _png(f'{base}/second_copy/store/screenshots/google-play/en/02.png', 1080, 1920)
@@ -228,7 +265,8 @@ CASES = [
     ('feature_in_apple', 1, ['is not a 6.7" canvas']),
     ('one_play_frame', 1, ['Play needs at least 2']),
     ('no_play', 1, ['no google-play folder']),
-    ('second_copy', 1, ['second copy of the fastlane tree']),
+    ('second_copy', 2, ['second copy of the fastlane tree', 'two Play screenshot trees']),
+    ('two_play_trees', 1, ['two Play screenshot trees']),
 ]
 
 
