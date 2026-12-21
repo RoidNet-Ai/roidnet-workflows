@@ -61,6 +61,16 @@ on:
         required: false
         type: string
         default: ''
+      success_script:
+        description: >-
+          Path to a script in this repo to run after a successful build, for
+          the app's own announcement text (an APK caption, a message the
+          operator wants). Empty by default: a repo that names nothing gets no
+          extra step, exactly as before. The repo owns its words; the workflow
+          owns the sequence, so app prose never lands in this file again.
+        required: false
+        type: string
+        default: ''
     secrets:
       RC_ANDROID_KEY:
         required: false
@@ -329,6 +339,20 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The app's own words, if it has any. Optional and empty by default, so
+      # every existing caller behaves exactly as it did.
+      - name: Announce (repo-owned script)
+        if: ${{ success() && inputs.success_script != '' }}
+        env:
+          VERSION: v${{ inputs.version_name }}+${{ inputs.version_code }}
+        run: |
+          set -eu
+          if [ ! -f "${{ inputs.success_script }}" ]; then
+            echo "success_script names ${{ inputs.success_script }} but this repo has no such file; nothing to announce."
+            exit 0
+          fi
+          python "${{ inputs.success_script }}"
 
       # A failure that nobody hears about is worse than one that pages, so this
       # is on by default. The exception is a proof dispatch: 148 repos carry an
