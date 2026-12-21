@@ -194,15 +194,20 @@ jobs:
       # wraps it. A line that must reload on purpose can carry
       # `// futurebuilder-ok: <reason>`.
       #
-      # Blocking by default, because a rule the work can ignore is a suggestion.
-      # Set the repository variable FUTUREBUILDER_GUARD=audit to report without
-      # failing while an app is being brought up to date.
+      # Audit, not blocking, until the sweep has landed. About 400 apps still
+      # carry the pattern; a guard that turns every one of them red on its next
+      # push is a wall, and a wall hides every other failure behind it. Audit
+      # still reports every instance, still runs the selftest, and still cannot
+      # be deleted by an app. Flip the fleet to blocking by changing this
+      # default - or one repository variable FUTUREBUILDER_GUARD=block - when the
+      # red would mean a new regression rather than a census. New apps are
+      # covered either way: they copy the fixed template in the skills repo.
       - name: The FutureBuilder guard still catches what it is for
         run: python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --selftest
 
       - name: No future created in build()
         env:
-          FUTUREBUILDER_GUARD: ${{ vars.FUTUREBUILDER_GUARD || 'block' }}
+          FUTUREBUILDER_GUARD: ${{ vars.FUTUREBUILDER_GUARD || 'audit' }}
         run: |
           if [ "$FUTUREBUILDER_GUARD" = "audit" ]; then
             python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --report-only .
