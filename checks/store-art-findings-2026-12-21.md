@@ -103,3 +103,44 @@ the full history and the GitHub API both returned "No commit found for SHA: 1733
 patch existed only in that agent's sandbox and was never pushed. Any report that cites a
 sha gets checked against the remote before the next agent builds on it, and the check
 costs one command.
+
+## 7. An Arabic listing with no Arabic frame
+
+26 of the 200 repos carry Arabic store metadata - `title.txt`, `short_description.txt`,
+`full_description.txt` - and not one Arabic screenshot anywhere in the repo. The listing
+is in Arabic and every frame under it is in another language: a store page that promises
+a language it does not show.
+
+Found by chasing a different question. A static pass over every theme said five apps name
+an Arabic face the pubspec does not carry, which would draw boxes in a capture; opening
+one Arabic frame from each showed three of them fine, and the other two - learnhindi and
+netoespana - had no Arabic frame to open at all. The font question was a false positive in
+four cases and a real one in ibsdiary only; the missing frame was the finding underneath it.
+
+The list, all 26: arabiccalligraphy, asvabprep, baccalc, ctet, dgspuan, doadzikir,
+endofservice.calculator, finiquito.calculator, geometryformulas, ilmihal,
+indiasalary.calculator, knitting, kredihesap, learnhindi, medterms, mtvhesap, netoespana,
+organicchemistry, peygamberkissalari, rrbntpc, spicesubstitutes, teskepribadian,
+timestables, uae.gratuity.calculator, uk.redundancy.calculator, watertracker.
+
+## 8. Boxes pass every dimension check
+
+An Arabic store frame in ibsdiary was drawn entirely in boxes - every glyph a .notdef
+rectangle - and it passed the folder schema, the size rules and the count rules, because a
+box is 1080x1920 in RGB like anything else. A check that measures dimensions cannot see
+whether the pixels contain letters.
+
+The cause is a disagreement between two environments. The theme set `fontFamily: 'Noto
+Sans'` and fell back to `'Noto Sans Arabic'` and `'Noto Naskh Arabic'`, neither of which
+the pubspec carries. On a device the system supplies an Arabic face, so the app looked
+right; in the Flutter test renderer there is no system fallback, so the capture drew boxes
+and nothing else noticed. Fixed by leading the fallback with Almarai, the face the app does
+bundle, then re-shooting through CI.
+
+The condition is two-part, and the second part is what stops a false alarm: an app draws
+boxes when its frames come from the Flutter test renderer **and** its theme names a face
+the pubspec does not carry. A repo whose frames are drawn by the HTML renderer resolves
+fonts from the system and is fine however its theme is written - citizenshiptest and
+gramstocups ship 1170x2532 and 1080x2160 canvases with alpha, which the Flutter capture
+pipeline does not produce, and their Arabic is correct. ibsdiary was the only repo of the
+fleet with both conditions.
