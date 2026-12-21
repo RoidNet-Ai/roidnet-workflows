@@ -107,6 +107,15 @@ RELEASE_GUARDED_FLAGS = (
     ("CAPTURE_MODE", "a capture flag that a release build can reach"),
 )
 
+# What "a release build cannot reach this" is spelled like. `kReleaseMode` is the
+# clearer form, but `!bool.fromEnvironment('dart.vm.product')` is the same
+# constant by another name, and the fleet's own app_config.dart template uses it.
+# A guard that accepts only one spelling fails correct code, and a guard that
+# fails correct code teaches people to edit correct code until it goes quiet.
+RELEASE_GUARD = re.compile(
+    r"!\s*(?:kReleaseMode|(?:const\s+)?bool\.fromEnvironment\(\s*['\"]dart\.vm\.product['\"]\s*\))"
+)
+
 # The one place a test unit may live: the proof path, which a release build
 # cannot compile in. Same test the Dart guard used, so nothing that passed
 # before starts failing because it moved.
@@ -224,7 +233,7 @@ def scan(root: str):
                     )
 
             for flag, message in RELEASE_GUARDED_FLAGS:
-                if flag in text and "!kReleaseMode" not in text:
+                if flag in text and not RELEASE_GUARD.search(text):
                     offenders.append((rel, line_of(text, flag), message))
 
             if TEST_UNIT.search(text) and not is_proof_home(rel, text):
@@ -502,6 +511,20 @@ def selftest() -> int:
             "lib/capture.dart": (
                 "const capture = String.fromEnvironment('CAPTURE_MODE');\n"
                 "bool get on => capture.isNotEmpty && !kReleaseMode;\n"
+            ),
+        },
+        # The same guard by its other name: the fleet's template spells the
+        # release check as the compile-time constant it is defined as.
+        "a capture flag behind !bool.fromEnvironment('dart.vm.product')": {
+            "lib/capture.dart": (
+                "const capture = String.fromEnvironment('CAPTURE_MODE');\n"
+                "bool get on => capture.isNotEmpty && !bool.fromEnvironment('dart.vm.product');\n"
+            ),
+        },
+        "a proof flag behind the same constant, double-quoted": {
+            "lib/proof.dart": (
+                "const proof = String.fromEnvironment('ADMOB_PROOF');\n"
+                "bool get on => proof.isNotEmpty && !bool.fromEnvironment(\"dart.vm.product\");\n"
             ),
         },
         "a placeholder the gradle supplies": {
