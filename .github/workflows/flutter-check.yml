@@ -184,3 +184,28 @@ jobs:
         env:
           BANNER_GUARD: ${{ vars.BANNER_GUARD || 'audit' }}
         run: python3 .shared-guard/.github/scripts/store_compliance.py .
+
+      # A future made inside build() is a future started again on every rebuild:
+      # a theme change, a rotation, a keyboard opening or a parent's setState all
+      # re-run the load. FutureBuilder keeps the previous snapshot while the new
+      # one runs, so the screen does not blank; what is wrong is the repeated
+      # work - an asset bank decoded again, a database read re-run. The fix is
+      # where the future is made (initState or a state field), not which widget
+      # wraps it. A line that must reload on purpose can carry
+      # `// futurebuilder-ok: <reason>`.
+      #
+      # Blocking by default, because a rule the work can ignore is a suggestion.
+      # Set the repository variable FUTUREBUILDER_GUARD=audit to report without
+      # failing while an app is being brought up to date.
+      - name: The FutureBuilder guard still catches what it is for
+        run: python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --selftest
+
+      - name: No future created in build()
+        env:
+          FUTUREBUILDER_GUARD: ${{ vars.FUTUREBUILDER_GUARD || 'block' }}
+        run: |
+          if [ "$FUTUREBUILDER_GUARD" = "audit" ]; then
+            python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --report-only .
+          else
+            python3 .shared-guard/.github/scripts/futurebuilder_in_build.py .
+          fi
