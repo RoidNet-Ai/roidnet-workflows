@@ -559,6 +559,23 @@ OFFENCES = {
             "}\n"
         ),
     },
+    "a banner that imports the capture constant and never tests it": {
+        "lib/ads/banner_ad_bar.dart": (
+            "import '../core/state/capture.dart';\n"
+            "class BannerAdBar {\n"
+            "  void load() {\n"
+            "    final ad = BannerAd(adUnitId: unit, size: AdSize.banner,\n"
+            "        request: AdRequest(nonPersonalizedAds: true),\n"
+            "        listener: BannerAdListener());\n"
+            "  }\n"
+            "}\n"
+        ),
+        "lib/core/state/capture.dart": (
+            "import 'package:flutter/foundation.dart';\n"
+            "const bool captureMode =\n"
+            "    bool.fromEnvironment('CAPTURE_MODE') && !kReleaseMode;\n"
+        ),
+    },
     "a banner with no capture test in the file": {
         "lib/ads/banner_ad_bar.dart": (
             "class BannerAdBar extends StatefulWidget {\n"
@@ -674,6 +691,31 @@ def selftest() -> int:
                 "    return AdWidget(ad: _ad!);\n"
                 "  }\n"
                 "}\n"
+            ),
+        },
+        # The stamped surface the seven approved apps will get: a top-level
+        # capture constant in its own file, tested by the widget that draws.
+        "a banner that tests a top-level capture constant from a stamped file": {
+            "lib/ads/banner_ad_bar.dart": (
+                "import '../core/state/capture.dart';\n"
+                "class BannerAdBar {\n"
+                "  BannerAd? _ad;\n"
+                "  void initState() {\n"
+                "    if (captureMode) return;\n"
+                "    _ad = BannerAd(adUnitId: unit, size: AdSize.banner,\n"
+                "        request: AdRequest(nonPersonalizedAds: true),\n"
+                "        listener: BannerAdListener());\n"
+                "  }\n"
+                "  Widget build(c) {\n"
+                "    if (captureMode) return const SizedBox.shrink();\n"
+                "    return AdWidget(ad: _ad!);\n"
+                "  }\n"
+                "}\n"
+            ),
+            "lib/core/state/capture.dart": (
+                "import 'package:flutter/foundation.dart';\n"
+                "const bool captureMode =\n"
+                "    bool.fromEnvironment('CAPTURE_MODE') && !kReleaseMode;\n"
             ),
         },
         # The fleet's spelling: a const bool declared true, named through a class.
