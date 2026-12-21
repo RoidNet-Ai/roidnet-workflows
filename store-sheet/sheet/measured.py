@@ -667,7 +667,13 @@ def make_search():
         ssize = fit_size(sub, lang, 'sub', W * 0.88, 70, 40)
         d.text((W / 2, 610), sub, font=font(lang, 'sub', ssize),
                fill=SUB_INK + (255,), anchor='mm', **kw(lang))
-        pw = 980
+        # keep every device inside the canvas: modern captures are 19.5:9, and a
+        # fixed width runs the bottom of the phone (and the rows on it) off the
+        # frame. The width comes from the tallest capture instead.
+        _caps = ('today', 'activities', 'milestones')
+        _ratio = max(Image.open(capture(f'{c}_{lang}')).height /
+                     Image.open(capture(f'{c}_{lang}')).width for c in _caps)
+        pw = min(980, int((H - 790 - 110) / _ratio))
         gap = 90
         total = pw * 3 + gap * 2
         x = (W - total) // 2
