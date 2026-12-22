@@ -78,7 +78,8 @@ fi
 
 # 2. the same format gate the app gates run, on the staged dart files only, so this
 #    never reformats a repo wholesale.
-touched=$(git diff --cached --name-only --diff-filter=ACM | grep '\.dart$' || true)
+touched_all=$(git diff --cached --name-only --diff-filter=ACM || true)
+touched=$(printf '%s\n' "$touched_all" | grep '\.dart$' || true)
 if [ -n "$touched" ]; then
   if ! "$DART" format --output=none --set-exit-if-changed $touched >/tmp/_prepush_fmt.out 2>&1; then
     say "REFUSED: dart format would change these staged files"
@@ -166,8 +167,8 @@ fi
 #     - an offset with no unit beside it: a capture row and a logical pixel differ
 #       by the capture's ratio, so a number carried between apps lands inside the
 #       app bar in one language and in the gap above it in the other.
-if [ -n "$touched" ]; then
-  units_files=$(printf '%s\n' "$touched" | grep -E '(^|/)(test|tool|integration_test)/.*\.dart$|store/screenshots/tools/set_config\.py$' || true)
+if [ -n "$touched_all" ]; then
+  units_files=$(printf '%s\n' "$touched_all" | grep -E '(^|/)(test|tool|integration_test)/.*\.dart$|store/screenshots/tools/set_config\.py$' || true)
   if [ -n "$units_files" ]; then
     checker="$(cd "$(dirname "$0")" && pwd)/shot_units.py"
     [ -f "$checker" ] || checker=checks/shot_units.py
