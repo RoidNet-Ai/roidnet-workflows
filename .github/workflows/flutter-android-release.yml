@@ -61,6 +61,17 @@ on:
         required: false
         type: string
         default: ''
+      data_safety_csv:
+        description: >-
+          The app's Play data-safety CSV, by name, under roidnet-dashboard's
+          apps/data-safety (e.g. medicationreminder.csv). Empty means the app
+          has none and the upload is skipped. When it is set, the upload runs as
+          part of this release: a data-safety declaration that is only uploaded
+          by a separate file someone has to remember is a declaration that goes
+          stale, which is why it lives here rather than in a per-app workflow.
+        required: false
+        type: string
+        default: ''
       success_script:
         description: >-
           Path to a script in this repo to run after a successful build, for
@@ -157,6 +168,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The package id is read from the app's own gradle rather than passed in, so a
+  # caller names one thing (the CSV) and cannot get the two out of step.
+  resolve-package:
+    name: Resolve the package id
+    if: ${{ inputs.data_safety_csv != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      package: ${{ steps.pkg.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read applicationId
+        id: pkg
+        run: |
+          set -eu
+          PKG="$(grep -rhoE 'applicationId[[:space:]]*=?[[:space:]]*"[^"]+"' \
+                   android/app/build.gradle android/app/build.gradle.kts 2>/dev/null \
+                 | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          if [ -z "$PKG" ]; then
+            echo "::error::data_safety_csv is set but applicationId could not be read from android/app/build.gradle(.kts). Refusing to upload a declaration without knowing which app it is for."
+            exit 1
+          fi
+          echo "Package: $PKG"
+          echo "package=$PKG" >> "$GITHUB_OUTPUT"
+
+  data-safety:
+    name: Play Data safety upload
+    needs: resolve-package
+    if: ${{ inputs.data_safety_csv != '' }}
+    uses: RoidNet-Ai/roidnet-workflows/.github/workflows/play-data-safety.yml@main
+    with:
+      package: ${{ needs.resolve-package.outputs.package }}
+      only_csv: ${{ inputs.data_safety_csv }}
+    secrets: inherit
+
   preflight:
     name: RevenueCat key check
     runs-on: ubuntu-latest
