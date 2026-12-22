@@ -369,12 +369,41 @@ def analyse(root, verbose=False):
             if m:
                 home = m.group(1)
     if not home:
+        # the root widget: runApp(X()) then whatever X's build returns as home
+        m = re.search(r"runApp\(\s*(?:const\s+)?(\w+)\s*\(", home_src)
+        root_cls = m.group(1) if m else None
+        if root_cls:
+            rel = page_file(lib, root_cls)
+            if rel:
+                m = re.search(r"home:\s*(\w+)\s*\(", lib[rel])
+                if m:
+                    home = m.group(1)
+                elif root_cls.endswith("Page"):
+                    home = root_cls
+    if not home:
+        # any file that builds a MaterialApp with a home
+        for rel, text in lib.items():
+            if "MaterialApp(" not in text:
+                continue
+            m = re.search(r"home:\s*(\w+)\s*\(", text)
+            if m:
+                home = m.group(1)
+                break
+    if not home:
         for rel in ("lib/features/home/home_page.dart", "lib/ui/home_page.dart"):
             if rel in lib:
                 m = PAGE_CLASS.search(lib[rel])
                 if m:
                     home = m.group(1)
                     break
+    if not home:
+        for rel, text in sorted(lib.items()):
+            if "home" not in os.path.basename(rel).lower():
+                continue
+            m = PAGE_CLASS.search(text)
+            if m:
+                home = m.group(1)
+                break
     if not home:
         return [], ["no home screen found: not walked (named, not skipped)"]
 
@@ -389,6 +418,7 @@ def analyse(root, verbose=False):
     queue = [(home, "home")]
     findings = []
     walked = 0
+    resolved = 0
     while queue:
         cls, how = queue.pop(0)
         rel = page_file(lib, cls)
@@ -439,6 +469,8 @@ def analyse(root, verbose=False):
 
         # judge the page's own data sets
         alias = shape["aliases"]
+        resolved += sum(1 for e in shape["exprs"]
+                        if resolve(e, values, alias) is not None)
         empty = [(e, kinds) for e, kinds in shape["exprs"].items()
                  if resolve(e, values, alias) == "empty"]
         if not empty:
@@ -515,6 +547,7 @@ def analyse(root, verbose=False):
         })
 
     notes.append("%d page(s) walked from %s" % (walked, home))
+    notes.append("stats: walked=%d resolved=%d" % (walked, resolved))
     return findings, notes
 
 

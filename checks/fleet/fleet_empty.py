@@ -96,16 +96,23 @@ def one(repo):
     try:
         tarball(repo, dest)
         findings, notes = es.analyse(dest)
-        walked = 0
+        stats = {"walked": 0, "resolved": 0}
         for n in notes:
-            if n.endswith("page(s) walked from " + n.split("walked from ")[-1]):
-                try:
-                    walked = int(n.split(" ")[0])
-                except ValueError:
-                    walked = 0
+            if n.startswith("stats: "):
+                for part in n[7:].split():
+                    k, _, v = part.partition("=")
+                    if v.isdigit():
+                        stats[k] = int(v)
         fails = [f for f in findings if f["route"] in ("home", "store-frame")]
-        rec["walked"] = walked
-        rec["verdict"] = "fail" if fails else ("unresolved" if findings else "clean")
+        rec.update(stats)
+        if fails:
+            rec["verdict"] = "fail"
+        elif stats["walked"] == 0:
+            rec["verdict"] = "no-home"
+        elif stats["resolved"] == 0:
+            rec["verdict"] = "unresolved"
+        else:
+            rec["verdict"] = "clean"
         rec["findings"] = [{k: f.get(k, "") for k in
                             ("page", "file", "route", "set", "verdict", "says", "frame")}
                            for f in fails]
