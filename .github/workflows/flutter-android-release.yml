@@ -396,12 +396,19 @@ jobs:
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
           # One loop for every secret-backed define: a name the app never set is
           # skipped, so no empty define can override a default in the code.
+          DEFNAMES=""
           for n in ADMOB_APP_ID_ANDROID ADMOB_APP_ID_IOS ADMOB_APP_OPEN_ANDROID ADMOB_APP_OPEN_IOS AD_BANNER_ANDROID AD_BANNER_IOS ADMOB_APP_ID ADMOB_BANNER_ANDROID ADMOB_BANNER_IOS ADMOB_APPOPEN_ANDROID ADMOB_APPOPEN_IOS ADMOB_INTERSTITIAL_ANDROID ADMOB_INTERSTITIAL_IOS ADMOB_NATIVE_ANDROID ADMOB_NATIVE_IOS ADMOB_REWARDED_ANDROID ADMOB_REWARDED_IOS RC_IOS_KEY; do
             v="$(printenv "$n" || true)"
-            if [ -n "$v" ]; then ARGS+=(--dart-define="$n=$v"); fi
+            if [ -n "$v" ]; then ARGS+=(--dart-define="$n=$v"); DEFNAMES="$DEFNAMES $n"; fi
           done
+          # Names, never values: this line is how a migration is proved to have
+          # carried an app's define instead of silently dropping it.
+          echo "Secret-backed dart-defines injected (names only):${DEFNAMES:- none}"
           if [ -n "${DART_DEFINES:-}" ]; then
-            for d in $DART_DEFINES; do ARGS+=(--dart-define="$d"); done
+            for d in $DART_DEFINES; do
+              ARGS+=(--dart-define="$d")
+              echo "DART_DEFINES carries: ${d%%=*}"
+            done
           fi
           if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
@@ -438,12 +445,19 @@ jobs:
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
           # One loop for every secret-backed define: a name the app never set is
           # skipped, so no empty define can override a default in the code.
+          DEFNAMES=""
           for n in ADMOB_APP_ID_ANDROID ADMOB_APP_ID_IOS ADMOB_APP_OPEN_ANDROID ADMOB_APP_OPEN_IOS AD_BANNER_ANDROID AD_BANNER_IOS ADMOB_APP_ID ADMOB_BANNER_ANDROID ADMOB_BANNER_IOS ADMOB_APPOPEN_ANDROID ADMOB_APPOPEN_IOS ADMOB_INTERSTITIAL_ANDROID ADMOB_INTERSTITIAL_IOS ADMOB_NATIVE_ANDROID ADMOB_NATIVE_IOS ADMOB_REWARDED_ANDROID ADMOB_REWARDED_IOS RC_IOS_KEY; do
             v="$(printenv "$n" || true)"
-            if [ -n "$v" ]; then ARGS+=(--dart-define="$n=$v"); fi
+            if [ -n "$v" ]; then ARGS+=(--dart-define="$n=$v"); DEFNAMES="$DEFNAMES $n"; fi
           done
+          # Names, never values: this line is how a migration is proved to have
+          # carried an app's define instead of silently dropping it.
+          echo "Secret-backed dart-defines injected (names only):${DEFNAMES:- none}"
           if [ -n "${DART_DEFINES:-}" ]; then
-            for d in $DART_DEFINES; do ARGS+=(--dart-define="$d"); done
+            for d in $DART_DEFINES; do
+              ARGS+=(--dart-define="$d")
+              echo "DART_DEFINES carries: ${d%%=*}"
+            done
           fi
           if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
