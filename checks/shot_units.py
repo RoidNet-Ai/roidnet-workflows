@@ -126,6 +126,61 @@ def check_unit(repo):
     return ["render.py: " + p for p in problems]
 
 
+# The App Store iPad slot, 13-inch. A capture that will be composed into this card
+# must be this shape.
+IPAD = (2064, 2752)
+PHONE_SLOTS = ((1320, 2868), (1290, 2796), (1242, 2688), (1170, 2532))
+
+
+def png_size(path):
+    with open(path, "rb") as f:
+        head = f.read(26)
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    import struct
+    return struct.unpack(">II", head[16:24])
+
+
+def check_canvas(repo):
+    """A capture's shape has to be the shape of the card it is composed into.
+
+    kneerehab's tablet pass took the phone's 844 dp height and widened it to 1032,
+    so every tablet capture came out 2064 x 1688 - a landscape shape. Dropped into
+    the 2064 x 2752 iPad card it is the app the size of a postage stamp with the
+    gradient showing under it, and it passes every check that looks at the composed
+    frame rather than at the capture's aspect.
+    """
+    import glob
+    problems = []
+    caps = sorted(glob.glob(os.path.join(repo, "store", "captures", "*tablet*.png")))
+    sizes = {}
+    for c in caps:
+        sz = png_size(c)
+        if not sz:
+            problems.append("%s: not a readable PNG" % os.path.basename(c))
+            continue
+        sizes.setdefault(sz, []).append(os.path.basename(c))
+    for (w, h), files in sizes.items():
+        if w >= h:
+            problems.append("store/captures: %d tablet capture(s) are landscape (%dx%d), "
+                            "and the iPad card is portrait %dx%d. First: %s"
+                            % (len(files), w, h, IPAD[0], IPAD[1], files[0]))
+        elif abs(w / h - IPAD[0] / IPAD[1]) > 0.02:
+            problems.append("store/captures: tablet captures are %dx%d, aspect %.3f, "
+                            "and the iPad card is %dx%d, aspect %.3f. First: %s"
+                            % (w, h, w / h, IPAD[0], IPAD[1], IPAD[0] / IPAD[1], files[0]))
+    if len(sizes) > 1:
+        problems.append("store/captures: the tablet captures are not one shape: %s"
+                        % ", ".join("%dx%d" % k for k in sorted(sizes)))
+    for f in sorted(glob.glob(os.path.join(repo, "store", "screenshots", "ipad", "*", "*.png"))):
+        sz = png_size(f)
+        if sz and sz != IPAD:
+            problems.append("%s: an iPad frame is %dx%d; the slot is %dx%d"
+                            % (os.path.relpath(f, repo), sz[0], sz[1], IPAD[0], IPAD[1]))
+            break
+    return problems
+
+
 def check(repo):
     problems = []
     files = test_files(repo)
@@ -136,6 +191,7 @@ def check(repo):
     for f in files:
         problems.extend(check_locale(f))
     problems.extend(check_unit(repo))
+    problems.extend(check_canvas(repo))
     return problems
 
 
