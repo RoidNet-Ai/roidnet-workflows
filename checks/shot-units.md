@@ -142,3 +142,16 @@ signed off.
 What it deliberately does not fail: blank paper above or below the card's
 content. A card ending on its own paper is a composition decision, and a person
 made it.
+
+## A set is at a size the store accepts, not at the size the renderer would pick
+
+The store's page is the source for what it accepts, and it accepts more than one
+size. Five sets in this fleet are still at 1290x2796 and 1080x1920 while their
+renderer now draws 1320x2868 and 1350x2400. Those frames are not wrong: both
+stores accept them, and re-rendering 60 frames that already pass would risk new
+defects in art nobody asked to change.
+
+So: a set is re-rendered when it is being changed for a real reason - a new
+screen, a fixed defect, a new size the store now requires - and not because the
+renderer's default moved. A size check should ask the store's page, not compare
+the set against `canvas2.PROFILES`.
