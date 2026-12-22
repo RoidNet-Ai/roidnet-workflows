@@ -173,7 +173,9 @@ jobs:
       # one throwaway tree per offence, plus the shapes that must keep passing. A guard that has been blunted fails here instead of reporting
       # "clean".
       - name: The guard still catches what it is for
-        run: python3 .shared-guard/.github/scripts/store_compliance.py --selftest
+        run: |
+          python3 .shared-guard/.github/scripts/store_compliance.py --selftest
+          python3 .shared-guard/.github/scripts/seed_ids.py --selftest
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
@@ -184,6 +186,16 @@ jobs:
         env:
           BANNER_GUARD: ${{ vars.BANNER_GUARD || 'audit' }}
         run: python3 .shared-guard/.github/scripts/store_compliance.py .
+
+      # A store seed may name only ids the app's own content has. A seed that
+      # invents one counts a question as answered that belongs to nothing: the
+      # frame renders, the numbers are plausible, and the card meant to name the
+      # weakest area comes out empty. Audit by default; one variable flips the
+      # fleet to blocking when the seeds are fixed.
+      - name: A seed names only ids this app has
+        env:
+          SEED_IDS: ${{ vars.SEED_IDS || 'audit' }}
+        run: python3 .shared-guard/.github/scripts/seed_ids.py . --mode=$SEED_IDS
 
       # A future made inside build() is a future started again on every rebuild:
       # a theme change, a rotation, a keyboard opening or a parent's setState all
