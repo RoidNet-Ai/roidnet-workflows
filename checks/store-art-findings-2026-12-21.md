@@ -356,3 +356,23 @@ Proven on renewalguard rather than asserted: two runs at the pin are byte-identi
 across all ten captures; moving the pin eight days changes 1295 rows of the
 signature capture and 1462 of the home capture and leaves the library screen, which
 carries no dates, byte-identical.
+
+**The pin is a literal that gets refreshed, and a local can shadow the import.**
+Two things learned applying that pin to medicationreminder:
+
+- The pin is a fixed literal, not `today at 07:00`, so a run next week draws the
+  same day as a run today. But it is refreshed at each deliberate re-shoot: a set
+  re-shot for a real reason is shot on that day, not on a date carried over from
+  an older shoot, or the art accumulates age nobody chose. The comment sits next
+  to the literal, because that is where the next person will change it.
+- `medicationreminder` already had a local named `clock` (the formatted hour, used
+  in a notification payload). A local named after an import shadows it, and the
+  error lands on the line *above* the local - `referenced_before_declaration` on
+  `clock.now()` - rather than on the shadow itself. Rename the local
+  (`clockLabel`), not the import.
+
+Proven on medicationreminder: with the seam and the pin, a capture run at 14:46
+UTC reproduced all 24 committed captures byte for byte, including the four home
+frames that had been moving with the hour. The second run, at a different real
+hour, and a third on the following day, are what turn that into a proof of the
+clock rather than of one run.
