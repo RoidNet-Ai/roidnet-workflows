@@ -26,6 +26,12 @@ one-off finding.
    the check is audit-only for it; guessing would be the gate that teaches
    everyone to ignore gates.
 
+A limit worth stating where the gate lives: it reads source, not pixels. A
+committed frame drawn from a page the source no longer has is invisible to it -
+the frame still ships, and this check cannot see it. menopausetracker's frame is
+caught only because the page that drew it is still in the tree. A green run here
+is not coverage of the pixels.
+
 What it does NOT call a defect: an empty state that is deliberate. A journal
 that says "Nothing yet. Add your first entry." with a button is a first-run
 screen, not a page selling nothing. The discriminator is the page's own shape: a
