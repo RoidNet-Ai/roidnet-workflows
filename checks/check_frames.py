@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Refuse a rendered set that carries the framework's debug banner.
+"""Refuse a rendered set that carries the framework's debug banner, and refuse a
+feature-graphic folder that holds anything but the 1024x500 feature graphic.
 
 Flutter draws a red-bordered white ribbon across a top corner of a debug build,
 with the word DEBUG on it, unless MaterialApp sets debugShowCheckedModeBanner:
@@ -10,8 +11,15 @@ The test is geometric, not a colour count: the ribbon's border is a thin (~1-8px
 line of saturated red running at 45 degrees for at least 140px. A chart bar is a
 wide column and a card border is horizontal or vertical, so neither trips it.
 
+The second rule is the store-tree schema's graphics rule, checked here because
+every repo already runs this file over its graphics folder: store/screenshots/
+graphics/<locale>/ is the feature-graphic slot, and the slot does not read the
+file's name. A 1290x2796 phone frame parked there uploads as the feature graphic.
+The size comes from the PNG header, not from the file's name.
+
 Usage: check_frames.py <dir> [<dir> ...]
-Exit code 1 if any PNG in the given directories carries the banner.
+Exit code 1 if any PNG in the given directories carries the banner, or sits in a
+graphics/ folder at any size other than 1024x500.
 """
 import hashlib
 import os
@@ -26,7 +34,7 @@ from PIL import Image
 # check is worse than no check, because it passes. CANON_SHA256 is the hash of
 # this file with this line blanked, so editing a copy makes it refuse to run
 # instead of quietly checking something else.
-CANON_SHA256 = "2e52211f38fdba474e712e2b204f3bd06a6266dbb5d444e9cb2089f165b04025"
+CANON_SHA256 = "b54ef87443e12dcaf2b8610a4044e08d09f9cdffdd4d235b428b314fdad8e543"
 
 
 def _self_check():
@@ -88,6 +96,25 @@ def analyse(path):
     return None
 
 
+FEATURE = (1024, 500)
+
+
+def graphics_misfit(path):
+    """Why this file cannot live in a graphics/<locale>/ folder, or None."""
+    parts = os.path.abspath(path).split(os.sep)
+    if 'graphics' not in parts[:-1]:
+        return None
+    try:
+        with Image.open(path) as im:
+            w, h = im.size
+    except Exception as exc:
+        return 'unreadable: %s' % exc
+    if (w, h) != FEATURE:
+        return '%dx%d in a feature-graphic folder (only %dx%d belongs there)' % (
+            w, h, FEATURE[0], FEATURE[1])
+    return None
+
+
 def main(argv):
     files = []
     for d in argv:
@@ -98,7 +125,11 @@ def main(argv):
                 if n.lower().endswith('.png'):
                     files.append(os.path.join(root, n))
     bad = []
+    misfits = []
     for f in files:
+        fit = graphics_misfit(f)
+        if fit:
+            misfits.append((f, fit))
         try:
             res = analyse(f)
         except Exception as exc:  # unreadable file is a failure, not a pass
@@ -108,8 +139,11 @@ def main(argv):
             bad.append((f, 'run=%d thickness=%.1f' % (res[0], res[1])))
     for f, why in bad:
         print('BANNER %s (%s)' % (f, why))
-    print('debug-banner check: %d files, %d flagged' % (len(files), len(bad)))
-    return 1 if bad else 0
+    for f, why in misfits:
+        print('SIZE %s (%s)' % (f, why))
+    print('store-frame check: %d files, %d carrying the banner, %d misfiled in graphics/'
+          % (len(files), len(bad), len(misfits)))
+    return 1 if (bad or misfits) else 0
 
 
 if __name__ == '__main__':
