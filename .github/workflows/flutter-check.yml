@@ -133,7 +133,40 @@ jobs:
         run: flutter analyze --no-fatal-infos lib test
       - name: Test
         # The whole suite, so a guard that fails on a developer machine fails here too.
-        run: flutter test
+        # The output is kept for the step below: a summary that reads "All tests
+        # passed!" while also reading "~11" is a green tick over eleven checks
+        # that did not happen, and only the report itself says so.
+        run: |
+          set -o pipefail
+          flutter test 2>&1 | tee /tmp/flutter-test.log
+
+      # The guard, from the commit of THIS workflow file - not from the caller,
+      # which has no copy of it, and not from `main`, so a run always judges by
+      # the guard it was actually called with.
+      - name: Check out the guard from this workflow's own commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-guard
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      # A suite can be green because it ran, or green because it did not.
+      # budgetplanner reported 169 passed and 11 skipped on 22 December, with all
+      # eight golden failures behind QA_SHOTS=1; yds runs its thirty-six files
+      # one at a time, so "every file green" has stood in for a suite no single
+      # command has ever seen. This fails on the first and names the second.
+      - name: The report says what actually ran
+        env:
+          TEST_TRUTH: ${{ vars.TEST_TRUTH || 'block' }}
+        run: |
+          if [ "$TEST_TRUTH" = "audit" ]; then
+            python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log || \
+              echo "::warning::skipped tests reported; not failing because TEST_TRUTH=audit"
+          else
+            python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
+          fi
 
   # Its own job, not a step in `check`, for two reasons: it needs no Flutter SDK,
   # so it costs about ten seconds, and it must still report when analyze or the
@@ -177,6 +210,7 @@ jobs:
           python3 .shared-guard/.github/scripts/store_compliance.py --selftest
           python3 .shared-guard/.github/scripts/seed_ids.py --selftest
           python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
+          python3 .shared-guard/.github/scripts/test_truth.py --selftest
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
