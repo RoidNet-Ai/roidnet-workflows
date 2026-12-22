@@ -237,6 +237,30 @@ jobs:
           python3 .shared-guard/.github/scripts/empty_state.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
+          python3 .shared-guard/.github/scripts/clock_seam.py --selftest
+
+      # A golden is a picture of a particular day, and nothing said so. On 22
+      # December lessonplanner's week-grid shot drew the real Monday, so a
+      # capture on any other day moved every cell in the frame; seatingplan's
+      # three goldens moved the moment its day was pinned, which is how long they
+      # had been a picture of the day the test ran. Five repos were migrated to a
+      # seam and their shots pinned.
+      #
+      # The rule is the intersection, not the union: a repo with a golden at all
+      # (matchesGoldenFile under test/) and a direct DateTime.now under lib/. A
+      # whole-repo ban would red every app that stamps an id and has no picture
+      # to drift, and a gate that reds four hundred apps is a gate people learn
+      # to switch off. The seam file itself is exempt, and where a seam is written
+      # against package:clock the string never appears at all, so the exemption is
+      # empty - that is the shape to prefer.
+      #
+      # auto (the default) fails the repos already migrated and warns everywhere
+      # else, naming the file and line so the warning is a to-do and not noise.
+      # CLOCK_SEAM=block flips the whole fleet, CLOCK_SEAM=audit downgrades it.
+      - name: No date read behind a picture that can drift
+        env:
+          CLOCK_SEAM: ${{ vars.CLOCK_SEAM || 'auto' }}
+        run: python3 .shared-guard/.github/scripts/clock_seam.py . --mode=$CLOCK_SEAM
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
