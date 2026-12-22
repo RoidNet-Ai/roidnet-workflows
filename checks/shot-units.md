@@ -55,3 +55,29 @@ number measured in one unit cannot be pasted into the other.
 A band measurement is the only thing that reads the right unit out of the pixels:
 a row differs from its median by more than 6, measured from that capture's own ink
 profile, per language.
+
+## A slice is decided at full resolution, never in a preview
+
+Three frames were flagged as sliced in one afternoon, in both languages, and all
+three were whole: the promo line on the home card, the entry form's heading, and
+the trends disclaimer. At 928 px wide a line of Arabic anti-aliases into
+something that looks cut off at the edge; at 2064 it sits inside the card with a
+blank band above it.
+
+The rule, then, is about the instrument and not the eye:
+
+- A cut, a heading, a glyph, a descender, a letter sitting on an edge - every one
+  of them is judged on a **full-resolution crop of the card's top edge**: the
+  frame as it will ship, pixels at 1:1, taken from the composed PNG.
+- A preview, a thumbnail or a downscale is for composition - where the card sits,
+  whether a band is clean, which screen to look at next. It is never a verdict on
+  whether text is whole.
+- The dangerous direction is the same mistake: a dimension check that passes a
+  frame whose pixels are clipped, and a preview that condemns a frame that is
+  fine. Both come from reading at the wrong scale. The check needs the pixels at
+  1:1 plus the crop rule (above the first heading, per language, measured from
+  that capture's own ink profile).
+
+Measured, not remembered: a 2064-wide frame downscaled to the width of a chat
+pane loses about 55% of its columns, and an Arabic letter joins to its neighbour
+in a way that reads as truncation when the join is simply compressed.
