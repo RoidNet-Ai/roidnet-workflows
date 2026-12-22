@@ -448,7 +448,7 @@ jobs:
           RC_ANDROID_KEY: ${{ secrets.RC_ANDROID_KEY }}
           AD_BANNER_ANDROID: ${{ secrets.AD_BANNER_ANDROID }}
           AD_BANNER_IOS: ${{ secrets.AD_BANNER_IOS }}
-          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID_ANDROID || secrets.ADMOB_APP_ID }}
           ADMOB_BANNER_ANDROID: ${{ secrets.ADMOB_BANNER_ANDROID }}
           ADMOB_BANNER_IOS: ${{ secrets.ADMOB_BANNER_IOS }}
           ADMOB_APPOPEN_ANDROID: ${{ secrets.ADMOB_APPOPEN_ANDROID }}
@@ -470,7 +470,6 @@ jobs:
           # placeholder is Google's test id is refused by the app's own guard.
           # kpssales' build failed exactly there on 22 December, with the defines
           # line above it showing ADMOB_APP_ID_ANDROID had arrived as a define.
-          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID_ANDROID }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
@@ -503,7 +502,7 @@ jobs:
           RC_ANDROID_KEY: ${{ secrets.RC_ANDROID_KEY }}
           AD_BANNER_ANDROID: ${{ secrets.AD_BANNER_ANDROID }}
           AD_BANNER_IOS: ${{ secrets.AD_BANNER_IOS }}
-          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID_ANDROID || secrets.ADMOB_APP_ID }}
           ADMOB_BANNER_ANDROID: ${{ secrets.ADMOB_BANNER_ANDROID }}
           ADMOB_BANNER_IOS: ${{ secrets.ADMOB_BANNER_IOS }}
           ADMOB_APPOPEN_ANDROID: ${{ secrets.ADMOB_APPOPEN_ANDROID }}
@@ -525,7 +524,6 @@ jobs:
           # placeholder is Google's test id is refused by the app's own guard.
           # kpssales' build failed exactly there on 22 December, with the defines
           # line above it showing ADMOB_APP_ID_ANDROID had arrived as a define.
-          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID_ANDROID }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
