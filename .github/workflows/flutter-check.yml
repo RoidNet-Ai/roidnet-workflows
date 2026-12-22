@@ -214,6 +214,7 @@ jobs:
           # about the app it was judging.
           sparse-checkout: |
             .github/scripts
+            .github/workflows
             store-sheet/checks
           persist-credentials: false
 
@@ -222,6 +223,11 @@ jobs:
       # "clean".
       - name: The guard still catches what it is for
         run: |
+          # Every path this workflow runs out of the guard checkout exists there.
+          # A step that is wired but cannot find its file fails here, not in the
+          # app's compliance job.
+          python3 .shared-guard/.github/scripts/guard_paths.py --selftest
+          python3 .shared-guard/.github/scripts/guard_paths.py
           python3 .shared-guard/.github/scripts/store_compliance.py --selftest
           python3 .shared-guard/.github/scripts/seed_ids.py --selftest
           python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
