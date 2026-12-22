@@ -156,6 +156,37 @@ if [ -n "$touched" ]; then
   fi
 fi
 
+# 3d. the locale and the offset unit. Both bugs are in shot-units.md; both were
+#     green runs that produced a wrong picture, which is why neither was caught by
+#     a check that only looks at exit codes.
+#     - a capture loop that builds a file prefix out of 'ar'/'en' and hands that
+#       same string to the app as its locale: the app falls back to its default
+#       language while the direction stays, so the frame is one language's words in
+#       the other's layout. kneerehab's Arabic tablet set was exactly that.
+#     - an offset with no unit beside it: a capture row and a logical pixel differ
+#       by the capture's ratio, so a number carried between apps lands inside the
+#       app bar in one language and in the gap above it in the other.
+if [ -n "$touched" ]; then
+  units_files=$(printf '%s\n' "$touched" | grep -E '(^|/)(test|tool|integration_test)/.*\.dart$|store/screenshots/tools/set_config\.py$' || true)
+  if [ -n "$units_files" ]; then
+    checker="$(cd "$(dirname "$0")" && pwd)/shot_units.py"
+    [ -f "$checker" ] || checker=checks/shot_units.py
+    if [ ! -f "$checker" ]; then
+      say "REFUSED: a capture harness or a store config is staged and shot_units.py is not in this repo"
+      say "  copy checks/shot_units.py beside prepush_gate.sh: without it this gate cannot"
+      say "  tell a language code from a file prefix, or a capture row from a logical pixel."
+      fail=1
+    elif ! python3 "$checker" "$(git rev-parse --show-toplevel)"; then
+      say "REFUSED: the locale or the offset unit is wrong"
+      say "  the language code goes to Locale, the file prefix goes to the file name, and"
+      say "  set_config.py declares OFFSET_UNIT the way render.py applies it."
+      fail=1
+    else
+      say "shot units ok"
+    fi
+  fi
+fi
+
 # 4. a commit that deletes far more than it adds is a rewrite, not an edit. A sparse
 #    checkout keeps a tracked file out of the working tree, so writing "a new" file is
 #    really a whole-file deletion: that is how a 167-line README became a 6-line one and
