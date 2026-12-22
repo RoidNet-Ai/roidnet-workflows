@@ -28,6 +28,18 @@ MISSING for the repos that have no copy yet (asvabprep, collage.arabic, ehliyets
 kneerehab, menopausetracker, petrecords). Three of those are another agent's sets; collage.arabic is
 mine and its copy is still to add.
 
+## The frame-count rule, and the self-hash that went with it
+- `check_frames.py` now counts a set against the frames its own `set_config` declares, per store and
+  language, and fails with the missing file names. A set with no config to read is skipped, not
+  failed.
+- The self-hash guard is gone. `verify_check_frames.py` does the same job from outside and names the
+  drifted copy instead of making every copy refuse to run, so keeping both made every canonical
+  change a fourteen-repo wave for no gain. A canonical change is now one commit and a verifier run.
+- Run over the whole fleet before the copies were pushed: every repo's set matches its declared
+  count. It also caught homevault's `graphics/<locale>/search.png`, a 1290x2796 creative left in the
+  feature-graphic slot when SEARCH was emptied; those files are deleted and the 22 real files
+  re-render byte-identical (`2047875`).
+
 ## Not done
 3. The frame-count rule in `check_frames.py`: read `store/screenshots/tools/set_config.py`, count
    the frames it declares per store per language, compare with the files present, and fail with the

@@ -17,11 +17,17 @@ graphics/<locale>/ is the feature-graphic slot, and the slot does not read the
 file's name. A 1290x2796 phone frame parked there uploads as the feature graphic.
 The size comes from the PNG header, not from the file's name.
 
+The third rule is the frame count. A harness that dies mid-set leaves something
+that looks like a set: homevault's render stopped after English and before Arabic
+because an optional block was empty, and nothing noticed. So a set is counted
+against the frames its own set_config declares, not against the files on disk.
+
 Usage: check_frames.py <dir> [<dir> ...]
-Exit code 1 if any PNG in the given directories carries the banner, or sits in a
-graphics/ folder at any size other than 1024x500.
+Exit code 1 if any PNG in the given directories carries the banner, sits in a
+graphics/ folder at any size other than 1024x500, or is part of a set whose frame
+count does not match what its config declares.
 """
-import hashlib
+import importlib.util
 import os
 import re
 import sys
@@ -30,24 +36,11 @@ import numpy as np
 from PIL import Image
 
 # This file is a copy. The canonical one lives in RoidNet-Ai/roidnet-workflows at
-# checks/check_frames.py, and every copy must be byte-identical to it: a drifted
-# check is worse than no check, because it passes. CANON_SHA256 is the hash of
-# this file with this line blanked, so editing a copy makes it refuse to run
-# instead of quietly checking something else.
-CANON_SHA256 = "b54ef87443e12dcaf2b8610a4044e08d09f9cdffdd4d235b428b314fdad8e543"
+# checks/check_frames.py, and checks/verify_check_frames.py there fails when a copy
+# drifts from it. The copy does not carry its own hash: a self-check made every
+# canonical change a fourteen-repo wave and refused to run instead of naming the
+# drifted file, which is the verifier's job and it does it better.
 
-
-def _self_check():
-    with open(os.path.abspath(__file__), encoding="utf-8") as f:
-        body = f.read()
-    blanked = re.sub(r'^CANON_SHA256 = ".*"$', 'CANON_SHA256 = ""', body, count=1, flags=re.M)
-    digest = hashlib.sha256(blanked.encode("utf-8")).hexdigest()
-    if digest != CANON_SHA256:
-        sys.stderr.write(
-            "check_frames.py has drifted from the canonical copy in roidnet-workflows "
-            "(checks/check_frames.py).\nlocal %s\nexpected %s\nRe-copy the canonical "
-            "file; do not edit a copy.\n" % (digest, CANON_SHA256))
-        raise SystemExit(2)
 
 
 
@@ -115,6 +108,64 @@ def graphics_misfit(path):
     return None
 
 
+def declared_frames(set_root):
+    """How many frames this app's own set_config declares, per store and language.
+
+    Returns None when there is no config to read, so a set that keeps its
+    geometry elsewhere is not failed for it.
+    """
+    cfg_path = os.path.join(set_root, 'tools', 'set_config.py')
+    if not os.path.isfile(cfg_path):
+        return None
+    spec = importlib.util.spec_from_file_location('store_set_config', cfg_path)
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception:
+        return None
+    out = {}
+    for store, attr in (('app-store', 'APPLE'), ('google-play', 'PLAY')):
+        frames = getattr(mod, attr, None)
+        if not frames:
+            continue
+        for lang in ('en', 'ar'):
+            out[(store, lang)] = len(frames)
+    return out or None
+
+
+def set_roots(argv):
+    """The set roots among the arguments: a dir holding app-store/ or google-play/."""
+    roots = []
+    for d in argv:
+        for cand in (d, os.path.dirname(os.path.abspath(d))):
+            if not os.path.isdir(cand):
+                continue
+            if os.path.isdir(os.path.join(cand, 'app-store')) or os.path.isdir(
+                    os.path.join(cand, 'google-play')):
+                if cand not in roots:
+                    roots.append(cand)
+                break
+    return roots
+
+
+def count_mismatches(roots):
+    """A set counted against the frames its config declares, not the files on disk."""
+    bad = []
+    for root in roots:
+        declared = declared_frames(root)
+        if not declared:
+            continue
+        for (store, lang), want in sorted(declared.items()):
+            d = os.path.join(root, store, lang)
+            have = sorted(n for n in os.listdir(d) if n.lower().endswith('.png')) \
+                if os.path.isdir(d) else []
+            if len(have) == want:
+                continue
+            missing = [('%02d.png' % i) for i in range(1, want + 1) if ('%02d.png' % i) not in have]
+            bad.append((d, want, len(have), missing))
+    return bad
+
+
 def main(argv):
     files = []
     for d in argv:
@@ -137,15 +188,19 @@ def main(argv):
             continue
         if res:
             bad.append((f, 'run=%d thickness=%.1f' % (res[0], res[1])))
+    counts = count_mismatches(set_roots(argv))
+    for d, want, got, missing in counts:
+        print('COUNT %s declares %d frames, holds %d%s' % (
+            d, want, got, ('; missing ' + ', '.join(missing)) if missing else ''))
     for f, why in bad:
         print('BANNER %s (%s)' % (f, why))
     for f, why in misfits:
         print('SIZE %s (%s)' % (f, why))
-    print('store-frame check: %d files, %d carrying the banner, %d misfiled in graphics/'
-          % (len(files), len(bad), len(misfits)))
-    return 1 if (bad or misfits) else 0
+    print('store-frame check: %d files, %d carrying the banner, %d misfiled in graphics/, '
+          '%d set(s) not matching the frame count their config declares'
+          % (len(files), len(bad), len(misfits), len(counts)))
+    return 1 if (bad or misfits or counts) else 0
 
 
 if __name__ == '__main__':
-    _self_check()
     sys.exit(main(sys.argv[1:]))
