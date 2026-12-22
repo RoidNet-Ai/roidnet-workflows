@@ -61,3 +61,11 @@ present), the banner and misfiled-graphic checks in `check_frames.py`, and the c
 
 Not scriptable: rule 1. It is the reason every set is looked at frame by frame, in both languages,
 before it is called done.
+
+## Open question, not a fact: does a large-display upload fill the medium slot?
+
+Apple's page says a set uploaded at the highest resolution is scaled down for smaller device sizes,
+which reads as yes: one 1290x2796 set per language covers the required medium-display class too. It
+is a submission-time behaviour, so it stays an open question until the first Apple upload through
+our own hands settles it. If that upload asks for a 1179x2556 file of its own, the answer is one
+more render pass at that size for whichever apps go to Apple, not a redesign.
