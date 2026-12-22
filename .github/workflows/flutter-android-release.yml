@@ -74,6 +74,59 @@ on:
     secrets:
       RC_ANDROID_KEY:
         required: false
+      # Defines that used to come from the caller's own copy of this workflow.
+      # A secret cannot be interpolated into a reusable workflow's `with:`, so an
+      # app that passed one of these through --dart-define lost it the moment it
+      # moved here - silently, and for the banner id that means shipping with no
+      # ads. They are declared here instead and injected below when they are set.
+      AD_BANNER_ANDROID:
+        required: false
+      AD_BANNER_IOS:
+        required: false
+      ADMOB_APP_ID:
+        required: false
+      # The fleet does not use one name for the banner unit: twelve apps pass
+      # ADMOB_BANNER_ANDROID and two pass AD_BANNER_ANDROID. Both are declared,
+      # and so are the other ad units an app may read, so that no app loses one
+      # by being migrated to this file. Each is injected only when it is set.
+      ADMOB_APP_ID_ANDROID:
+        required: false
+      ADMOB_APP_ID_IOS:
+        required: false
+      ADMOB_APP_OPEN_ANDROID:
+        required: false
+      ADMOB_APP_OPEN_IOS:
+        required: false
+      ADMOB_BANNER_ANDROID:
+        required: false
+      ADMOB_BANNER_IOS:
+        required: false
+      ADMOB_APPOPEN_ANDROID:
+        required: false
+      ADMOB_APPOPEN_IOS:
+        required: false
+      ADMOB_INTERSTITIAL_ANDROID:
+        required: false
+      ADMOB_INTERSTITIAL_IOS:
+        required: false
+      ADMOB_NATIVE_ANDROID:
+        required: false
+      ADMOB_NATIVE_IOS:
+        required: false
+      ADMOB_REWARDED_ANDROID:
+        required: false
+      ADMOB_REWARDED_IOS:
+        required: false
+      RC_IOS_KEY:
+        required: false
+      # A name this file does not enumerate cannot be declared one by one, and
+      # the fleet already uses variants (ADMOB_APP_ID_ANDROID, ADMOB_APP_OPEN_*).
+      # An app whose secret name is not in the list above puts its defines in
+      # this one secret as NAME=value pairs separated by spaces, and each is
+      # passed through unchanged. A value containing a space cannot be carried
+      # this way; use the enumerated names for those.
+      DART_DEFINES:
+        required: false
       KEYSTORE_BASE64:
         required: false
       KEYSTORE_STORE_PASSWORD:
@@ -325,17 +378,59 @@ jobs:
           jq -e --arg p "$PKG" '.client[0].client_info.android_client_info.package_name == $p' \
             android/app/google-services.json >/dev/null
           echo "google-services.json on disk is for $PKG"
+          # Two migrated apps (canadacitizenshiptest, auscitizenshiptest) used to
+          # pass --dart-define=FIREBASE_ENABLED=true from their own copy of this
+          # workflow, and only when the fetch above had succeeded. The shared
+          # file never passed it, so both built with Firebase off. The condition
+          # is the same one they used: the file was fetched and verified.
+          echo "FB_DEFINE=--dart-define=FIREBASE_ENABLED=true" >> "$GITHUB_ENV"
 
       - name: Build Release AAB
         if: ${{ inputs.build_type == 'aab' || inputs.build_type == 'both' }}
         env:
           RC_ANDROID_KEY: ${{ secrets.RC_ANDROID_KEY }}
+          AD_BANNER_ANDROID: ${{ secrets.AD_BANNER_ANDROID }}
+          AD_BANNER_IOS: ${{ secrets.AD_BANNER_IOS }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_ANDROID: ${{ secrets.ADMOB_BANNER_ANDROID }}
+          ADMOB_BANNER_IOS: ${{ secrets.ADMOB_BANNER_IOS }}
+          ADMOB_APPOPEN_ANDROID: ${{ secrets.ADMOB_APPOPEN_ANDROID }}
+          ADMOB_APPOPEN_IOS: ${{ secrets.ADMOB_APPOPEN_IOS }}
+          ADMOB_INTERSTITIAL_ANDROID: ${{ secrets.ADMOB_INTERSTITIAL_ANDROID }}
+          ADMOB_INTERSTITIAL_IOS: ${{ secrets.ADMOB_INTERSTITIAL_IOS }}
+          ADMOB_NATIVE_ANDROID: ${{ secrets.ADMOB_NATIVE_ANDROID }}
+          ADMOB_NATIVE_IOS: ${{ secrets.ADMOB_NATIVE_IOS }}
+          ADMOB_REWARDED_ANDROID: ${{ secrets.ADMOB_REWARDED_ANDROID }}
+          ADMOB_REWARDED_IOS: ${{ secrets.ADMOB_REWARDED_IOS }}
+          RC_IOS_KEY: ${{ secrets.RC_IOS_KEY }}
+          ADMOB_APP_ID_ANDROID: ${{ secrets.ADMOB_APP_ID_ANDROID }}
+          ADMOB_APP_ID_IOS: ${{ secrets.ADMOB_APP_ID_IOS }}
+          ADMOB_APP_OPEN_ANDROID: ${{ secrets.ADMOB_APP_OPEN_ANDROID }}
+          ADMOB_APP_OPEN_IOS: ${{ secrets.ADMOB_APP_OPEN_IOS }}
+          DART_DEFINES: ${{ secrets.DART_DEFINES }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
           set -eu
           ARGS=()
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
+          # One loop for every secret-backed define: a name the app never set is
+          # skipped, so no empty define can override a default in the code.
+          DEFNAMES=""
+          for n in ADMOB_APP_ID_ANDROID ADMOB_APP_ID_IOS ADMOB_APP_OPEN_ANDROID ADMOB_APP_OPEN_IOS AD_BANNER_ANDROID AD_BANNER_IOS ADMOB_APP_ID ADMOB_BANNER_ANDROID ADMOB_BANNER_IOS ADMOB_APPOPEN_ANDROID ADMOB_APPOPEN_IOS ADMOB_INTERSTITIAL_ANDROID ADMOB_INTERSTITIAL_IOS ADMOB_NATIVE_ANDROID ADMOB_NATIVE_IOS ADMOB_REWARDED_ANDROID ADMOB_REWARDED_IOS RC_IOS_KEY; do
+            v="$(printenv "$n" || true)"
+            if [ -n "$v" ]; then ARGS+=(--dart-define="$n=$v"); DEFNAMES="$DEFNAMES $n"; fi
+          done
+          # Names, never values: this line is how a migration is proved to have
+          # carried an app's define instead of silently dropping it.
+          echo "Secret-backed dart-defines injected (names only):${DEFNAMES:- none}"
+          if [ -n "${DART_DEFINES:-}" ]; then
+            for d in $DART_DEFINES; do
+              ARGS+=(--dart-define="$d")
+              echo "DART_DEFINES carries: ${d%%=*}"
+            done
+          fi
+          if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
           flutter build appbundle --release --no-pub "${ARGS[@]}"
 
@@ -343,12 +438,48 @@ jobs:
         if: ${{ inputs.build_type == 'apk' || inputs.build_type == 'both' }}
         env:
           RC_ANDROID_KEY: ${{ secrets.RC_ANDROID_KEY }}
+          AD_BANNER_ANDROID: ${{ secrets.AD_BANNER_ANDROID }}
+          AD_BANNER_IOS: ${{ secrets.AD_BANNER_IOS }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_ANDROID: ${{ secrets.ADMOB_BANNER_ANDROID }}
+          ADMOB_BANNER_IOS: ${{ secrets.ADMOB_BANNER_IOS }}
+          ADMOB_APPOPEN_ANDROID: ${{ secrets.ADMOB_APPOPEN_ANDROID }}
+          ADMOB_APPOPEN_IOS: ${{ secrets.ADMOB_APPOPEN_IOS }}
+          ADMOB_INTERSTITIAL_ANDROID: ${{ secrets.ADMOB_INTERSTITIAL_ANDROID }}
+          ADMOB_INTERSTITIAL_IOS: ${{ secrets.ADMOB_INTERSTITIAL_IOS }}
+          ADMOB_NATIVE_ANDROID: ${{ secrets.ADMOB_NATIVE_ANDROID }}
+          ADMOB_NATIVE_IOS: ${{ secrets.ADMOB_NATIVE_IOS }}
+          ADMOB_REWARDED_ANDROID: ${{ secrets.ADMOB_REWARDED_ANDROID }}
+          ADMOB_REWARDED_IOS: ${{ secrets.ADMOB_REWARDED_IOS }}
+          RC_IOS_KEY: ${{ secrets.RC_IOS_KEY }}
+          ADMOB_APP_ID_ANDROID: ${{ secrets.ADMOB_APP_ID_ANDROID }}
+          ADMOB_APP_ID_IOS: ${{ secrets.ADMOB_APP_ID_IOS }}
+          ADMOB_APP_OPEN_ANDROID: ${{ secrets.ADMOB_APP_OPEN_ANDROID }}
+          ADMOB_APP_OPEN_IOS: ${{ secrets.ADMOB_APP_OPEN_IOS }}
+          DART_DEFINES: ${{ secrets.DART_DEFINES }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
           set -eu
           ARGS=(--target-platform android-arm64)
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
+          # One loop for every secret-backed define: a name the app never set is
+          # skipped, so no empty define can override a default in the code.
+          DEFNAMES=""
+          for n in ADMOB_APP_ID_ANDROID ADMOB_APP_ID_IOS ADMOB_APP_OPEN_ANDROID ADMOB_APP_OPEN_IOS AD_BANNER_ANDROID AD_BANNER_IOS ADMOB_APP_ID ADMOB_BANNER_ANDROID ADMOB_BANNER_IOS ADMOB_APPOPEN_ANDROID ADMOB_APPOPEN_IOS ADMOB_INTERSTITIAL_ANDROID ADMOB_INTERSTITIAL_IOS ADMOB_NATIVE_ANDROID ADMOB_NATIVE_IOS ADMOB_REWARDED_ANDROID ADMOB_REWARDED_IOS RC_IOS_KEY; do
+            v="$(printenv "$n" || true)"
+            if [ -n "$v" ]; then ARGS+=(--dart-define="$n=$v"); DEFNAMES="$DEFNAMES $n"; fi
+          done
+          # Names, never values: this line is how a migration is proved to have
+          # carried an app's define instead of silently dropping it.
+          echo "Secret-backed dart-defines injected (names only):${DEFNAMES:- none}"
+          if [ -n "${DART_DEFINES:-}" ]; then
+            for d in $DART_DEFINES; do
+              ARGS+=(--dart-define="$d")
+              echo "DART_DEFINES carries: ${d%%=*}"
+            done
+          fi
+          if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
           flutter build apk --release --no-pub "${ARGS[@]}"
 
