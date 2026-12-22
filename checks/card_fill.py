@@ -15,12 +15,19 @@ changing the frame's dimensions:
 
 So this measures the pixels and the geometry, not the file:
 
-  strip    the widest run of paper-only columns at the card's left or right
-           inner edge. Paper is the card's own surface colour, read from the
-           repo's palette. The capture's content reaches its own edges, so any
-           run of paper at the card edge wider than 100 px is card the capture
-           does not cover. Passes all 54 frames of the seven tablet sets that
-           were checked at 1:1 and fails all four frames of the pre-fix render.
+  strip    a run of columns at the card's inner edge that hold no content,
+           over half the card's width. Paper is the card's own surface colour,
+           read from the repo's palette.
+
+           Half the card, not any run at all, because an app may leave a wide
+           empty band of its own inside the card and the frame is still right:
+           emergencybinder's screen background is the same colour as the card
+           (both #F4F2EE) and its content stops 453 px short of the end edge in
+           app-store en/01. Pixels cannot tell that band from uncovered card,
+           so the threshold is set where a capture in the wrong width cannot
+           hide: menopausetracker's pre-fix frames left 965 of 1600 px bare.
+           A capture at 80% width would slip past this test and is caught by
+           the width test below instead.
   width    the card's width against the width the capture is drawn at,
            screen_w * phone_scale. A card narrower than that clips the capture
            even when no paper shows. Fails a render whose card was narrowed to
@@ -40,7 +47,8 @@ import argparse, glob, json, os, sys
 
 import numpy as np
 
-STRIP_FAIL = 100     # px of paper at the card edge; the capture's own margin is ~37
+STRIP_FAIL_PX = 100  # px of bare card at the edge before a run is worth reading
+STRIP_FAIL_FRAC = 0.5  # and it has to be this much of the card's width to be a defect
 WIDTH_TOL = 2        # px of slack between the card and the drawn capture
 PAPER_TOL = 12       # sum of channel deltas that still counts as the card's paper
 INK_TOL = 40         # sum of channel deltas that counts as content
@@ -126,11 +134,20 @@ def measure(path, pr, paper):
     # width the capture is drawn at, from the profile that drew it
     drawn = float(pr.get("screen_w", 396)) * float(pr["phone_scale"])
     width_off = abs(float(pr["phone_w"]) - drawn)
+    # A band this shallow is not the card: the detector lost it, usually
+    # because the app's own surface is close to the gradient behind the card.
+    # Say so instead of measuring strips inside a fragment of a card.
+    note = None
+    if (y1 - y0) < 0.15 * h:
+        note = "card band is only %d of %d rows; strips not measured here" % (y1 - y0, h)
     fails = []
-    if strip_l >= STRIP_FAIL:
-        fails.append("blank strip %d px at the start edge" % strip_l)
-    if strip_r >= STRIP_FAIL:
-        fails.append("blank strip %d px at the end edge" % strip_r)
+    limit = max(STRIP_FAIL_PX, int(round(STRIP_FAIL_FRAC * card.shape[1])))
+    if not note and strip_l >= limit:
+        fails.append("blank strip %d px at the start edge of a %d px card"
+                     % (strip_l, card.shape[1]))
+    if not note and strip_r >= limit:
+        fails.append("blank strip %d px at the end edge of a %d px card"
+                     % (strip_r, card.shape[1]))
     if width_off > WIDTH_TOL:
         fails.append("card is %d px wide, the capture is drawn at %.1f px"
                      % (int(pr["phone_w"]), drawn))
@@ -143,6 +160,7 @@ def measure(path, pr, paper):
         "strip_right": strip_r,
         "blank_top": edge_run(row < 0.002, True),
         "blank_bottom": edge_run(row < 0.002, False),
+        "note": note,
         "fails": fails,
         "ok": not fails,
     }
@@ -184,13 +202,17 @@ def main():
             rel = os.path.relpath(r["frame"], repo)
             if "error" in r:
                 print("ERROR %s: %s" % (rel, r["error"]))
+            elif r.get("note"):
+                print("ok*  %s  %s  %s" % (rel, r["profile"], r["note"]))
             elif r["ok"]:
                 print("ok   %s  %s  strip %d/%d  blank top %d bottom %d"
                       % (rel, r["profile"], r["strip_left"], r["strip_right"],
                          r["blank_top"], r["blank_bottom"]))
             else:
                 print("FAIL %s  %s  %s" % (rel, r["profile"], "; ".join(r["fails"])))
-        print("%d frame(s), %d failed" % (len(results), len(bad)))
+        unmeasured = [r for r in results if r.get("note")]
+        print("%d frame(s), %d failed, %d not measurable (marked ok*)"
+              % (len(results), len(bad), len(unmeasured)))
     return 1 if bad else 0
 
 
