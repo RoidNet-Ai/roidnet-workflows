@@ -25,7 +25,13 @@ worth more than three that come back rejected.
 11. **No visible text cursor**, no empty form field in a frame that shows a form.
 12. **No direction-garbled text.** No ".cents", no reversed fragments, no link
     truncated with an ellipsis.
-13. **Header and search:** both phones fully inside the image, nothing cut at the
+13. **A state label agrees with the noun it sits on.** If one label serves more
+    than one noun, the key carries the noun: «مدفوعة» on إيصال, "Pagada" on
+    "Recibo", "Payée" on "Reçu" is the defect this line catches. The durable fix,
+    for whoever builds the next app: a key like statusPaid with the noun supplied
+    by the caller will always do this, so the template either keys per
+    state-and-noun or uses a form that carries no gender.
+14. **Header and search:** both phones fully inside the image, nothing cut at the
     edge.
 
 ## Export sizes
