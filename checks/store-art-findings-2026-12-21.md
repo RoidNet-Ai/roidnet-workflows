@@ -291,6 +291,12 @@ instant. Both live in the copy of the capture harness every app carries, so both
 will hit every app the first time it is re-shot. Fix them where the harness is
 copied from, not once per repo.
 
+And be plain about the weak link: there is no shared copy of the capture test, so
+this file is the only carrier. A repo whose owner never reads it never gets the
+fix - the fault survives in thirteen places because reading is voluntary. Whoever
+next copies a harness into a new repo carries these three changes with the copy,
+and whoever touches a repo that has a harness checks for them by hand.
+
 **`_shoot` skips a frame whose file already exists.** It returns early when the
 target path is present, which means a re-shoot into a populated capture directory
 writes nothing at all - and then the run fails at teardown with "an animation is
