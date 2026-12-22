@@ -1,0 +1,33 @@
+name: Workflow parse gate
+
+# A change to a called workflow blocks every caller at once, and YAML will not
+# stop a duplicate key: PyYAML keeps the last one, GitHub rejects the whole
+# file, and 45 apps lose their release path. That happened on 22 December with
+# ADMOB_APP_ID. This gate runs on every change under .github/, so the refusal
+# arrives on the pull request instead of in 45 dispatch logs.
+
+on:
+  pull_request:
+    paths:
+      - '.github/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse:
+    name: Every workflow parses, with no duplicate keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check every workflow file
+        run: |
+          set -eu
+          python3 -c "import yaml" 2>/dev/null || pip install --quiet pyyaml
+          python3 .github/scripts/check_workflows.py
