@@ -115,3 +115,30 @@ The golden-file repos hide the same trap in a new place: their captures live
 under `test/screenshots/`, so a pixel-path list that names `test/` counts the
 frames and refuses the workflow it prescribes. There the harness file has to be
 named on its own and the goldens dir excluded.
+
+## The sign-off is card_fill, and it runs before the report
+
+A set is not done when it renders, and it is not done when a 1:1 look finds no
+slice. It is done when `checks/card_fill.py` has been run over its frames and
+the pass count is in the report:
+
+    python3 checks/card_fill.py --repo /path/to/clone --set store/screenshots/ipad
+    # 8 frame(s), 0 failed
+
+`card_fill` measures the card, not the file: paper-only columns at the card's
+inner left or right edge wider than 100 px, and a card narrower than the width
+its capture is drawn at (`screen_w * phone_scale`). It was validated against
+both failures before it was committed - it passes the 54 frames of the seven
+tablet sets checked at 1:1, fails four frames rendered from the pre-fix
+menopausetracker canvas2 ("blank strip 965 px at the end edge"), and fails two
+frames rendered with the card narrowed to 1180 px ("card is 1180 px wide, the
+capture is drawn at 1600.0 px").
+
+This cannot be a CI gate: the private repos cannot start Actions, so nothing
+runs there. It is the renderer's own step, in the same place as the 1:1 look,
+and a report that says "set done" without a card_fill pass count has not been
+signed off.
+
+What it deliberately does not fail: blank paper above or below the card's
+content. A card ending on its own paper is a composition decision, and a person
+made it.
