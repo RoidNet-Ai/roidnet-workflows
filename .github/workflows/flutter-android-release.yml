@@ -89,6 +89,14 @@ on:
       # ADMOB_BANNER_ANDROID and two pass AD_BANNER_ANDROID. Both are declared,
       # and so are the other ad units an app may read, so that no app loses one
       # by being migrated to this file. Each is injected only when it is set.
+      ADMOB_APP_ID_ANDROID:
+        required: false
+      ADMOB_APP_ID_IOS:
+        required: false
+      ADMOB_APP_OPEN_ANDROID:
+        required: false
+      ADMOB_APP_OPEN_IOS:
+        required: false
       ADMOB_BANNER_ANDROID:
         required: false
       ADMOB_BANNER_IOS:
@@ -110,6 +118,14 @@ on:
       ADMOB_REWARDED_IOS:
         required: false
       RC_IOS_KEY:
+        required: false
+      # A name this file does not enumerate cannot be declared one by one, and
+      # the fleet already uses variants (ADMOB_APP_ID_ANDROID, ADMOB_APP_OPEN_*).
+      # An app whose secret name is not in the list above puts its defines in
+      # this one secret as NAME=value pairs separated by spaces, and each is
+      # passed through unchanged. A value containing a space cannot be carried
+      # this way; use the enumerated names for those.
+      DART_DEFINES:
         required: false
       KEYSTORE_BASE64:
         required: false
@@ -367,6 +383,11 @@ jobs:
           ADMOB_REWARDED_ANDROID: ${{ secrets.ADMOB_REWARDED_ANDROID }}
           ADMOB_REWARDED_IOS: ${{ secrets.ADMOB_REWARDED_IOS }}
           RC_IOS_KEY: ${{ secrets.RC_IOS_KEY }}
+          ADMOB_APP_ID_ANDROID: ${{ secrets.ADMOB_APP_ID_ANDROID }}
+          ADMOB_APP_ID_IOS: ${{ secrets.ADMOB_APP_ID_IOS }}
+          ADMOB_APP_OPEN_ANDROID: ${{ secrets.ADMOB_APP_OPEN_ANDROID }}
+          ADMOB_APP_OPEN_IOS: ${{ secrets.ADMOB_APP_OPEN_IOS }}
+          DART_DEFINES: ${{ secrets.DART_DEFINES }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
@@ -375,10 +396,13 @@ jobs:
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
           # One loop for every secret-backed define: a name the app never set is
           # skipped, so no empty define can override a default in the code.
-          for n in AD_BANNER_ANDROID AD_BANNER_IOS ADMOB_APP_ID ADMOB_BANNER_ANDROID ADMOB_BANNER_IOS ADMOB_APPOPEN_ANDROID ADMOB_APPOPEN_IOS ADMOB_INTERSTITIAL_ANDROID ADMOB_INTERSTITIAL_IOS ADMOB_NATIVE_ANDROID ADMOB_NATIVE_IOS ADMOB_REWARDED_ANDROID ADMOB_REWARDED_IOS RC_IOS_KEY; do
+          for n in ADMOB_APP_ID_ANDROID ADMOB_APP_ID_IOS ADMOB_APP_OPEN_ANDROID ADMOB_APP_OPEN_IOS AD_BANNER_ANDROID AD_BANNER_IOS ADMOB_APP_ID ADMOB_BANNER_ANDROID ADMOB_BANNER_IOS ADMOB_APPOPEN_ANDROID ADMOB_APPOPEN_IOS ADMOB_INTERSTITIAL_ANDROID ADMOB_INTERSTITIAL_IOS ADMOB_NATIVE_ANDROID ADMOB_NATIVE_IOS ADMOB_REWARDED_ANDROID ADMOB_REWARDED_IOS RC_IOS_KEY; do
             v="$(printenv "$n" || true)"
             if [ -n "$v" ]; then ARGS+=(--dart-define="$n=$v"); fi
           done
+          if [ -n "${DART_DEFINES:-}" ]; then
+            for d in $DART_DEFINES; do ARGS+=(--dart-define="$d"); done
+          fi
           if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
           flutter build appbundle --release --no-pub "${ARGS[@]}"
@@ -401,6 +425,11 @@ jobs:
           ADMOB_REWARDED_ANDROID: ${{ secrets.ADMOB_REWARDED_ANDROID }}
           ADMOB_REWARDED_IOS: ${{ secrets.ADMOB_REWARDED_IOS }}
           RC_IOS_KEY: ${{ secrets.RC_IOS_KEY }}
+          ADMOB_APP_ID_ANDROID: ${{ secrets.ADMOB_APP_ID_ANDROID }}
+          ADMOB_APP_ID_IOS: ${{ secrets.ADMOB_APP_ID_IOS }}
+          ADMOB_APP_OPEN_ANDROID: ${{ secrets.ADMOB_APP_OPEN_ANDROID }}
+          ADMOB_APP_OPEN_IOS: ${{ secrets.ADMOB_APP_OPEN_IOS }}
+          DART_DEFINES: ${{ secrets.DART_DEFINES }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
@@ -409,10 +438,13 @@ jobs:
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
           # One loop for every secret-backed define: a name the app never set is
           # skipped, so no empty define can override a default in the code.
-          for n in AD_BANNER_ANDROID AD_BANNER_IOS ADMOB_APP_ID ADMOB_BANNER_ANDROID ADMOB_BANNER_IOS ADMOB_APPOPEN_ANDROID ADMOB_APPOPEN_IOS ADMOB_INTERSTITIAL_ANDROID ADMOB_INTERSTITIAL_IOS ADMOB_NATIVE_ANDROID ADMOB_NATIVE_IOS ADMOB_REWARDED_ANDROID ADMOB_REWARDED_IOS RC_IOS_KEY; do
+          for n in ADMOB_APP_ID_ANDROID ADMOB_APP_ID_IOS ADMOB_APP_OPEN_ANDROID ADMOB_APP_OPEN_IOS AD_BANNER_ANDROID AD_BANNER_IOS ADMOB_APP_ID ADMOB_BANNER_ANDROID ADMOB_BANNER_IOS ADMOB_APPOPEN_ANDROID ADMOB_APPOPEN_IOS ADMOB_INTERSTITIAL_ANDROID ADMOB_INTERSTITIAL_IOS ADMOB_NATIVE_ANDROID ADMOB_NATIVE_IOS ADMOB_REWARDED_ANDROID ADMOB_REWARDED_IOS RC_IOS_KEY; do
             v="$(printenv "$n" || true)"
             if [ -n "$v" ]; then ARGS+=(--dart-define="$n=$v"); fi
           done
+          if [ -n "${DART_DEFINES:-}" ]; then
+            for d in $DART_DEFINES; do ARGS+=(--dart-define="$d"); done
+          fi
           if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
           flutter build apk --release --no-pub "${ARGS[@]}"
