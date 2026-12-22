@@ -42,6 +42,33 @@ def committed_frames(root):
     return out
 
 
+DRAWERS = ('*.py', '*.dart', '*.yaml', '*.yml', '*.json', '*.sh')
+
+
+def orphaned(root):
+    """True when nothing in the app reads store/sheet_config.py.
+
+    A config no file imports cannot put a word into a pixel, so failing a build
+    on its copy reds an app for a claim no frame makes. This is the mirror of
+    the unverified case below: there the frames exist and the copy cannot be
+    read, here the copy exists and nothing draws it. Pelvic Floor Trainer was
+    the case that found it - three claims from a config the composer replaced,
+    while every delivered frame was clean.
+    """
+    cfg = os.path.abspath(os.path.join(root, 'store', 'sheet_config.py'))
+    for pat in DRAWERS:
+        for path in glob.glob(os.path.join(root, '**', pat), recursive=True):
+            if os.path.abspath(path) == cfg or f'{os.sep}.git{os.sep}' in path:
+                continue
+            try:
+                text = open(path, encoding='utf-8', errors='ignore').read()
+            except OSError:
+                continue
+            if 'sheet_config' in text:
+                return False
+    return True
+
+
 def load_config(root):
     path = os.path.join(root, 'store', 'sheet_config.py')
     if not os.path.exists(path):
@@ -69,6 +96,10 @@ def judge(root):
                         f'sheet config ({why}), so the copy behind them was not checked']
         return [], [f'no store set here ({why})']
     fails, notes = [], []
+    if orphaned(root):
+        return [], ['orphaned config: store/sheet_config.py is not read by any file that draws, '
+                    'so its copy is not on a path to a pixel and is not judged here; the frames '
+                    'in this repo come from something this gate cannot read']
     frames = cfg.get('frames') or {}
     if isinstance(frames, list):
         frames = {'': frames}
@@ -126,15 +157,29 @@ def selftest():
         if not cond:
             fails.append(f'{label}{": " + detail if detail else ""}')
 
-    r = app('clean', {'store/sheet_config.py': CLEAN})
+    r = app('clean', {'store/sheet_config.py': CLEAN,
+                      'store/make_art.py': 'from sheet_config import CONFIG\n'})
     f, n = judge(r)
     expect('clean copy passes', not f, str(f))
 
-    r = app('dirty', {'store/sheet_config.py': DIRTY})
+    r = app('dirty', {'store/sheet_config.py': DIRTY,
+                      'store/make_art.py': 'from sheet_config import CONFIG\n'})
     f, _ = judge(r)
     expect('free and price copy fails', len(f) >= 2, str(f))
     expect('the frame claim is named', any('frames[' in x for x in f), str(f))
     expect('the brand claim is named', any('brand' in x for x in f), str(f))
+
+    # The pelvic case: the copy is dirty and nothing draws it, so it is a note
+    # and not a red. The same app with one importer is a red again.
+    r = app('orphan', {'store/sheet_config.py': DIRTY})
+    f, n = judge(r)
+    expect('an orphaned config is a note, not a red', not f, str(f))
+    expect('the orphaned repo is named', any('orphaned' in x for x in n), str(n))
+    r = app('orphan-with-reader', {
+        'store/sheet_config.py': DIRTY,
+        'store/compose.py': 'import sheet_config as S\nS.CONFIG\n'})
+    f, _ = judge(r)
+    expect('one reader is enough to make it red again', len(f) >= 2, str(f))
 
     r = app('frames-only', {'store/frames/01.png': ''})
     f, n = judge(r)
@@ -154,8 +199,9 @@ def selftest():
         for x in fails:
             print(f'::error::price gate self-test failed: {x}')
         return 1
-    print('price gate self-test: free and price copy fails, clean copy passes, and a repo '
-          'with frames and no readable config is named unverified')
+    print('price gate self-test: free and price copy fails, clean copy passes, an orphaned '
+          'config is a note rather than a red, and a repo with frames and no readable config '
+          'is named unverified')
     return 0
 
 
@@ -170,9 +216,12 @@ def main(argv):
     fails, notes = judge(root)
     for n in notes:
         print(f'note: {n}')
-        if n.startswith('unverified'):
+        if n.startswith(('unverified', 'orphaned')):
             print(f'::notice::{n}')
     if not fails:
+        if any(n.startswith('orphaned') for n in notes):
+            print('price gate: the config is orphaned, so there is no copy here to judge')
+            return 0
         print('price gate: no price and no free claim in the committed copy')
         return 0
     for x in fails:
