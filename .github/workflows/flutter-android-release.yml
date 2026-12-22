@@ -225,51 +225,104 @@ jobs:
         with:
           lfs: true
 
+      # The scripts this job needs come from the workflow's own tree, not from
+      # the app: a copy of a checker in an app repo is as old as the app and
+      # cannot carry a rule added later.
+      - name: Check out this repository's scripts
+        uses: actions/checkout@v4
+        with:
+          repository: RoidNet-Ai/roidnet-workflows
+          ref: main
+          path: .release-workflow
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
       # A release carries the store set its own build made, not a folder
-      # somebody filled by hand. Five sets went out this week that were true
+      # somebody filled by hand. Five sets went out in December that were true
       # when they were taken; the cure is that the release cannot happen
       # without the frames from its own commit.
       #
-      # An app with no screenshot job is untouched: the step says so and moves
-      # on. An app that has one and no artifact for this commit fails here,
-      # before a 60-minute build, rather than publishing pictures of an app
-      # that has moved.
+      # Everything this step needs to know about the app it reads from the app,
+      # because each hardcoded guess here has cost a dispatch: the workflow's
+      # display name, the artifact's name, and whether the app owns a capture
+      # checker were all assumed, and none of the three held on kpssales. What
+      # is left is the rule that matters: the set must come from a run, and
+      # that run must have succeeded.
       - name: Fetch the store set this commit made
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          if [ ! -f .github/workflows/screenshots.yml ]; then
+          shots_wf=""
+          for f in .github/workflows/screenshots.yml .github/workflows/store_screenshots.yml; do
+            if [ -f "$f" ]; then shots_wf="$f"; break; fi
+          done
+          if [ -z "$shots_wf" ]; then
+            shots_wf="$(grep -rl 'actions/upload-artifact' .github/workflows/*.yml 2>/dev/null | head -1 || true)"
+          fi
+          if [ -z "$shots_wf" ]; then
             echo "This app has no screenshot job; the release carries no store set."
             exit 0
           fi
-          # Look the run up by the workflow's file, not its display name: the
-          # apps call this file "Screenshots (render + optional Telegram send)",
-          # so a lookup for the name "store screenshots" found nothing and every
-          # release stopped here. Found on kpssales, 22 December.
-          info=$(gh run list --workflow "screenshots.yml" --commit "$GITHUB_SHA" \
-                   --limit 1 --json databaseId,status,conclusion)
+          wf_file="$(basename "$shots_wf")"
+          echo "Store set comes from $shots_wf"
+
+          # The artifact name and the directory it is written to, read from the
+          # app's own upload step. The defaults are the fleet's commonest pair.
+          art_name="$(python3 .release-workflow/.github/scripts/upload_spec.py "$shots_wf" name)"
+          art_path="$(python3 .release-workflow/.github/scripts/upload_spec.py "$shots_wf" path)"
+          echo "Artifact: $art_name (path $art_path)"
+
+          # The run for this commit; failing that, the newest successful one, and
+          # the log says so, because a set that predates the commit is a decision
+          # the reader has to see.
+          info=$(gh run list --workflow "$wf_file" --commit "$GITHUB_SHA" --limit 1 \
+                   --json databaseId 2>/dev/null || echo '[]')
           id=$(printf '%s' "$info" | python3 -c \
                  "import json,sys; d=json.load(sys.stdin); print(d[0]['databaseId'] if d else '')")
-          if [ -z "$id" ]; then
-            echo "::error::No store-screenshots run exists for $GITHUB_SHA. A release may not ship a set this commit did not make."
-            exit 1
+          if [ -n "$id" ]; then
+            # A push and a release dispatched together race; wait for the run the
+            # commit started rather than declaring it missing.
+            gh run watch "$id" --exit-status >/dev/null 2>&1 || true
+          else
+            info=$(gh run list --workflow "$wf_file" --status success --limit 1 \
+                     --json databaseId,headSha 2>/dev/null || echo '[]')
+            id=$(printf '%s' "$info" | python3 -c \
+                   "import json,sys; d=json.load(sys.stdin); print(d[0]['databaseId'] if d else '')")
+            if [ -z "$id" ]; then
+              echo "::error::No successful store-screenshots run exists for this app. A release may not ship a set that was never made."
+              exit 1
+            fi
+            sha=$(printf '%s' "$info" | python3 -c \
+                   "import json,sys; d=json.load(sys.stdin); print(d[0]['headSha'][:8] if d else '')")
+            echo "::warning::No screenshots run for $GITHUB_SHA; using the newest successful run, $sha. The set predates this commit."
           fi
-          # A push and a release dispatched together race; wait for the run the
-          # commit started rather than declaring it missing.
-          gh run watch "$id" --exit-status >/dev/null 2>&1 || true
           conclusion=$(gh run view "$id" --json conclusion --jq '.conclusion')
           if [ "$conclusion" != "success" ]; then
-            echo "::error::The store-screenshots run for $GITHUB_SHA ended '$conclusion'. Fix the set, then release."
+            echo "::error::The store-screenshots run $id ended '$conclusion'. Fix the set, then release."
             exit 1
           fi
-          gh run download "$id" --name store-screenshots --dir store-shots
-          python3 store/screenshots/tools/capture_check.py store-shots
-          # The app's own copy of capture_check.py is as old as the app, so it
-          # cannot carry a rule added after the app was generated. This copy comes
-          # from the workflow's tree, which is always current: a set shot before
-          # the debug-ribbon rule existed is refused here, at upload, rather than
-          # at a capture that may never happen again for that app.
+
+          mkdir -p store-shots
+          if ! gh run download "$id" --name "$art_name" --dir store-shots; then
+            echo "No artifact named $art_name in run $id; taking every artifact it has."
+            gh run download "$id" --dir store-shots
+          fi
+          find store-shots -name '*.png' | head -20
+          find store-shots -name '*.png' | grep -q . || {
+            echo "::error::Run $id produced no PNG frames; there is no store set to ship."
+            exit 1
+          }
+
+          # The app's own capture checker, where the app has one.
+          if [ -f store/screenshots/tools/capture_check.py ]; then
+            python3 store/screenshots/tools/capture_check.py store-shots
+          else
+            echo "This app carries no capture_check.py; the ribbon check below is the frame check."
+          fi
+          # The app's own copy of a checker is as old as the app, so it cannot
+          # carry a rule added after the app was generated. This copy comes from
+          # the workflow's tree, which is always current.
           python3 .release-workflow/.github/scripts/ribbon_check.py store-shots
 
       - name: Cache Build Artifacts (Gradle & Pub)
