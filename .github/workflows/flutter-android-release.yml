@@ -200,6 +200,12 @@ jobs:
           fi
           gh run download "$id" --name store-screenshots --dir store-shots
           python3 store/screenshots/tools/capture_check.py store-shots
+          # The app's own copy of capture_check.py is as old as the app, so it
+          # cannot carry a rule added after the app was generated. This copy comes
+          # from the workflow's tree, which is always current: a set shot before
+          # the debug-ribbon rule existed is refused here, at upload, rather than
+          # at a capture that may never happen again for that app.
+          python3 .release-workflow/.github/scripts/ribbon_check.py store-shots
 
       - name: Cache Build Artifacts (Gradle & Pub)
         uses: actions/cache@v4
