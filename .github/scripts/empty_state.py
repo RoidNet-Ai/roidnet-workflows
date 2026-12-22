@@ -90,6 +90,7 @@ CHART_WIDGET = re.compile(
 COUNT_TEXT = re.compile(r"'([^'\n]*\$\{[^}]*\.length[^}]*\}[^'\n]*)'")
 AFFORDANCE = re.compile(r"\b(?:TextField|SearchBar|SearchAnchor|FilterChip|ChoiceChip)\s*\(")
 EMPTY_BRANCH = re.compile(r"if\s*\(\s*([\w.]+)\s*\.\s*isEmpty\s*\)")
+EMPTY_TERNARY = re.compile(r"([\w.]+)\s*\.\s*isEmpty\s*\?")
 FILTERED = re.compile(r"([\w.]+)\s*\.\s*where\(")
 LENGTH_OF = re.compile(r"([\w.]+)\s*\.\s*length\b")
 ALIAS = re.compile(r"(?:final|var|const)\s+(\w+)\s*=\s*([\w.]+)(?:\.\s*(?:where|toList|map|toSet)|\s*;|\s*\))")
@@ -191,6 +192,13 @@ def aliases(text):
 
 ASSET_SKIP = (".git", "build", ".dart_tool", "Pods", "node_modules", "ios", "android")
 
+# A set a page reads from the app's own store is empty the first time the app is
+# opened. That is not the defect the foods frame was: it is the state every new
+# user is in, and the question is only whether the page says so. So a runtime set
+# is judged by the page's empty state, not by whether it has rows.
+RUNTIME_ROOT = re.compile(
+    r"^(?:app|store|db|state|ctrl|controller|prefs|widget\.state|c|ref|_\w+)\s*\.")
+
 
 def asset_sets(root):
     """{name: 'empty'|'full'|'mixed'} for every list the app ships in assets/.
@@ -250,7 +258,11 @@ def resolve(expr, values, alias=None, depth=0, assets=None):
             return "full"
         return None
     if assets:
-        return from_assets(expr, assets)
+        found = from_assets(expr, assets)
+        if found:
+            return found
+    if RUNTIME_ROOT.match(expr):
+        return "runtime"
     return None
 
 
@@ -331,6 +343,8 @@ def page_shape(text):
         add(m.group(1), "list")
     for m in EMPTY_BRANCH.finditer(text):
         add(m.group(1), "branch")
+    for m in EMPTY_TERNARY.finditer(text):
+        add(m.group(1), "branch")
     for m in FILTERED.finditer(text):
         add(m.group(1), "filter")
     counts = [m.group(1) for m in COUNT_TEXT.finditer(text)]
@@ -345,7 +359,9 @@ def page_shape(text):
         "affordance": bool(AFFORDANCE.search(text)),
         "cta": bool(CTA.search(text)),
         "empty_branches": [(m.group(1), branch_text(text, m.end()))
-                           for m in EMPTY_BRANCH.finditer(text)],
+                           for m in EMPTY_BRANCH.finditer(text)] +
+                          [(m.group(1), branch_text(text, m.end()))
+                           for m in EMPTY_TERNARY.finditer(text)],
     }
 
 
@@ -364,15 +380,17 @@ def branch_text(text, start, span=400):
 
 
 def deliberate(shape):
-    """An empty state a person is meant to see, rather than a search with no hits."""
-    if not shape["empty_branches"]:
-        return False
+    """An empty state a person is meant to see, rather than a search with no hits.
+
+    The branch is the author saying "this is what the screen looks like with
+    nothing in it". What disqualifies it is not the absence of a button: it is a
+    branch that only offers a search result ("Nothing found. Try another word."),
+    because that message assumes the person typed something and the set was
+    never empty to begin with.
+    """
     for _expr, words in shape["empty_branches"]:
         if words and not SEARCH_RESULT_TEXT.search(words):
-            if shape["cta"] or re.search(
-                    r"first|add|start|begin|nothing yet|no entries|empty|أضف|ابدأ|لا يوجد",
-                    words, re.I):
-                return True
+            return True
     return False
 
 
@@ -526,6 +544,52 @@ def analyse(root, verbose=False):
                         if resolve(e, values, alias, assets=assets) is not None)
         if shape["exprs"]:
             drawn_pages += 1
+        # A runtime set is flagged only when the page invites a person into it -
+        # a list widget with nothing in it, or a search over nothing. A count of
+        # zero on a document ("Entries: 0" on the sheet you hand a doctor) is the
+        # truth about a new install, not a page selling nothing.
+        runtime = [(e, k) for e, k in shape["exprs"].items()
+                   if resolve(e, values, alias, assets=assets) == "runtime"
+                   and (("list" in k) or (shape["affordance"] and k & {"count", "filter"}))]
+        for expr, kinds in sorted(runtime):
+            if deliberate(shape):
+                if verbose:
+                    notes.append("%s: first-run %s behind a deliberate empty state"
+                                 % (cls, expr))
+                continue
+            if re.search(r"\b(?:TextField|TextFormField|DropdownButtonFormField)\b", text):
+                # An editor draws a set that starts empty by design: the line
+                # items of a document being written, the contacts on a form. The
+                # source cannot say whether an input field is a search or a form,
+                # so this shape is named and not judged.
+                notes.append("%s: %s starts empty on an editing page - audit only"
+                             % (cls, expr))
+                continue
+            if shape["empty_branches"]:
+                # The branch exists but reads like a search result, so the app
+                # uses one message for "you typed something that matched nothing"
+                # and "there is nothing here yet". That cannot be told apart from
+                # the source, and guessing is what turns a gate into noise.
+                notes.append("%s: %s is empty on first run and its empty message "
+                             "reads like a search result - audit only" % (cls, expr))
+                continue
+            verdict = ("first-run-search" if shape["affordance"]
+                       else "first-run-blank")
+            says = ""
+            if shape["counts"]:
+                english = [c for c in shape["counts"]
+                           if not re.search(r"[\u0600-\u06ff]", c)]
+                says = render_count((english or shape["counts"])[0])
+            findings.append({
+                "page": cls,
+                "file": rel,
+                "route": how,
+                "set": expr,
+                "verdict": verdict,
+                "says": says[:160],
+                "chart": shape["chart"],
+            })
+
         empty = [(e, kinds) for e, kinds in shape["exprs"].items()
                  if resolve(e, values, alias, assets=assets) == "empty"]
         if not empty:
@@ -761,6 +825,23 @@ class LogPage extends StatelessWidget {
 }
 """
 
+BLANK_LOG_PAGE = """import 'package:material_ui/material_ui.dart';
+
+class LogPage extends StatelessWidget {
+  const LogPage({super.key, required this.state});
+  final AppState state;
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: ListView.builder(
+        itemCount: state.entries.length,
+        itemBuilder: (c, i) => Text(''),
+      ),
+    );
+  }
+}
+"""
+
 HOME_JOURNAL = HOME_UNGUARDED.replace("FoodsPage", "LogPage").replace(
     "import '../foods/foods_page.dart';", "import '../log/log_page.dart';")
 
@@ -864,6 +945,22 @@ def selftest():
                                    "store/captures/en_foods.png": b"\x89PNG\r\n\x1a\n"}))
     if [x for x in f if x["route"] in ("home", "store-frame")]:
         fails.append("a test that writes no frame was reported as a defect: %s" % f)
+
+    # 6b. a page over a local store with no empty state is a blank first run
+    blank = HOME_JOURNAL.replace("FoodsPage", "LogPage").replace(
+        "import '../foods/foods_page.dart';", "import '../log/log_page.dart';")
+    f, _ = run("blank-store", tree(
+        blank, SPEC_EMPTY,
+        {"lib/features/log/log_page.dart": BLANK_LOG_PAGE}))
+    if not any(x["verdict"].startswith("first-run") for x in f):
+        fails.append("NOT CAUGHT: a list over a local store with no empty state")
+
+    # 6c. the same page with a first-run empty state is not the defect
+    f, _ = run("blank-store-ok", tree(
+        blank, SPEC_EMPTY,
+        {"lib/features/log/log_page.dart": JOURNAL_PAGE}))
+    if f:
+        fails.append("a first-run empty state over a local store was flagged: %s" % f)
 
     # 7. a data set the app does not declare is unresolved, not a finding
     f, notes = run("unresolved", tree(

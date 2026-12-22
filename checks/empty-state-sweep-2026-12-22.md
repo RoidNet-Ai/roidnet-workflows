@@ -69,3 +69,36 @@ store.onboarded`) or a router config the reader cannot follow.
 - It walks only apps whose home it can find: 994 of 1,163.
 - Of those it judges only sets the app declares in its spec or ships in
   `assets/`. Everything else is named in a row, never counted as clean.
+
+## The local-database lineage, 22 December
+
+A set read from the app's own store (`app.documents`, `state.entries`) is empty
+the first time the app is opened. That is not the foods defect - it is the state
+every new user is in - so the gate judges it by the page's empty state, not by
+whether it has rows, and it fails only when the page is a list with nothing in it
+and no empty branch at all.
+
+Over the 240 apps whose sets were neither a const spec nor an asset list:
+
+| verdict | count |
+|---|---|
+| clean (now judged) | 26 |
+| failed | 0 |
+| unresolved | 198 |
+| fetch timeout | 1 (ehliyetsinav) |
+
+Two shapes came up that the source cannot settle, and both are named as
+audit-only rather than guessed:
+
+- **one message for two cases.** invoice's clients page uses `noResults` for both
+  "you searched and nothing matched" and "you have no clients yet". A gate that
+  reads that as a search result reds a correct page; a gate that reads it as a
+  first-run state passes a search box over nothing. It is a note.
+- **an editor.** A document or client editor draws a set that starts empty by
+  design (line items, contacts). Nothing in the source says whether a text field
+  is a search or a form. It is a note.
+
+The first version of the rule flagged eleven health apps on `ClinicSheetPage`,
+which prints "Entries: 0" on the sheet you hand a doctor. That is the truth about
+a new install, not a page selling nothing, and the rule now needs a list widget
+or a search over the set before it says anything.
