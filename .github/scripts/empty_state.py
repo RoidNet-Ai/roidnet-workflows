@@ -56,11 +56,14 @@ import sys
 
 PAGE_CLASS = re.compile(r"class\s+(\w+)\s+extends\s+(?:Stateful|Stateless)Widget")
 INLINE_ROUTE = re.compile(
-    r"MaterialPageRoute(?:<[^>]*>)?\s*\(\s*builder:\s*\([^)]*\)\s*=>\s*(\w+)\s*\(")
-PAGE_BUILD = re.compile(r"\b(\w+Page)\s*\(")
+    r"MaterialPageRoute(?:<[^>]*>)?\s*\(\s*builder:\s*\([^)]*\)\s*=>\s*"
+    r"(?:const\s+)?(\w+)\s*\(")
+PAGE_BUILD = re.compile(r"\b(\w+(?:Page|Screen))\s*\(")
+HOME_EXPR = re.compile(r"home:\s*(?:const\s+)?([\w.]+)")
+CONST_PAGE = re.compile(r"(?:const\s+)?(\w+(?:Page|Screen))\s*\(")
 GOROUTE = re.compile(
-    r"GoRoute\(\s*path:\s*'([^']+)'[^;]{0,400}?builder:\s*\([^)]*\)\s*=>\s*(\w+)\s*\(",
-    re.S)
+    r"GoRoute\(\s*path:\s*'([^']+)'[^;]{0,400}?builder:\s*\([^)]*\)\s*=>\s*"
+    r"(?:const\s+)?(\w+)\s*\(", re.S)
 NAMED_GO = re.compile(
     r"(?:context\.(?:go|push|replace|pushReplacement)|"
     r"Navigator\.(?:of\(context\)\.)?pushNamed|GoRouter\.of\(context\)\.(?:go|push))"
@@ -450,15 +453,42 @@ def analyse(root, verbose=False):
                     home = m.group(1)
                 elif root_cls.endswith("Page"):
                     home = root_cls
+    seeds = []
     if not home:
         # any file that builds a MaterialApp with a home
         for rel, text in lib.items():
             if "MaterialApp(" not in text:
                 continue
-            m = re.search(r"home:\s*(\w+)\s*[(,)]", text)
-            if m:
-                home = m.group(1)
+            m = HOME_EXPR.search(text)
+            if not m:
+                continue
+            expr = m.group(1)
+            if page_file(lib, expr):
+                home = expr
                 break
+            # home: store.onboarded - the widget is whichever screen the branch
+            # builds, and a person lands on one of them, so all of them are seeds
+            tail = text[m.end():m.end() + 400]
+            seeds = [c for c in CONST_PAGE.findall(tail) if page_file(lib, c)]
+            if not seeds:
+                seeds = [c for c in re.findall(r"(?:const\s+)?(\w+)\s*\(", tail)
+                         if page_file(lib, c)]
+            if seeds:
+                home = seeds[0]
+                break
+    if not home and routes:
+        # a router built in any file, not only main.dart, with or without an
+        # explicit initialLocation: without one GoRouter starts at '/', and an
+        # app that declares neither starts at its first route
+        picked = None
+        for rel, text in lib.items():
+            if "GoRouter(" not in text:
+                continue
+            m = re.search(r"initialLocation:\s*'([^']+)'", text)
+            if m and m.group(1) in routes:
+                picked = routes[m.group(1)]
+                break
+        home = picked or routes.get("/") or routes[sorted(routes)[0]]
     if not home:
         for rel in ("lib/features/home/home_page.dart", "lib/ui/home_page.dart"):
             if rel in lib:
@@ -484,8 +514,8 @@ def analyse(root, verbose=False):
             openers.add(m.group(1))
 
     # breadth-first walk
-    seen = {home}
-    queue = [(home, "home")]
+    seen = {home} | set(seeds)
+    queue = [(h, "home") for h in [home] + [x for x in seeds if x != home]]
     findings = []
     walked = 0
     resolved = 0

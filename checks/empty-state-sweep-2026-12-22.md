@@ -102,3 +102,26 @@ The first version of the rule flagged eleven health apps on `ClinicSheetPage`,
 which prints "Entries: 0" on the sheet you hand a doctor. That is the truth about
 a new install, not a page selling nothing, and the rule now needs a list widget
 or a search over the set before it says anything.
+
+## The 169 that were never looked at, 22 December
+
+Two shapes, two readers, and the honest remainder.
+
+| | before | after |
+|---|---|---|
+| walked | 0 | 95 |
+| judged (a set resolved) | 0 | 24 |
+| failed | 0 | 0 |
+| still not walked | 169 | 74 |
+
+What the reader now follows: a router built in any file (not only `main.dart`),
+with or without an explicit `initialLocation`; a builder that says `const`; a
+home that is a conditional getter (`home: store.onboarded ? HomeScreen(...) :
+OnboardingScreen(...)`), where every page the branch can build is a seed,
+because a person lands on one of them; and a home class that is not named
+`*Page` (`home: const Home()`).
+
+What it still cannot follow, and does not guess at: route paths held in
+constants (`GoRoute(path: AppRoutes.home, ...)` - satprep and the exam-prep
+family), and a home expression spread across lines in a way the reader cannot
+pair with its widget. Those 74 stay named in every sweep.
