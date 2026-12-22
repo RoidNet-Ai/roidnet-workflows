@@ -494,7 +494,13 @@ jobs:
           fi
           if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
-          flutter build appbundle --release --no-pub "${ARGS[@]}"
+          # No --no-pub. The apps commit android/app/src/main/java/io/flutter/
+          # plugins/GeneratedPluginRegistrant.java, and with --no-pub Flutter
+          # skips regenerating it, so a stale registrant that names a plugin
+          # this build does not resolve reaches javac and the build dies with
+          # "package dev.flutter.plugins.integration_test does not exist".
+          # kpssales' first migrated build failed exactly there, 22 December.
+          flutter build appbundle --release "${ARGS[@]}"
 
       - name: Build Release APK
         if: ${{ inputs.build_type == 'apk' || inputs.build_type == 'both' }}
@@ -548,7 +554,7 @@ jobs:
           fi
           if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
-          flutter build apk --release --no-pub "${ARGS[@]}"
+          flutter build apk --release "${ARGS[@]}"
 
       # The files are named where this Flutter version actually writes them.
       # The copies this workflow replaces named build/app/outputs/apk/release/,
