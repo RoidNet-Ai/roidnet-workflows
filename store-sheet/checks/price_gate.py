@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Fail a build whose store-set copy claims a price, or that the app is free.
+
+Apple rejected pinkwallpaper under 2.3.7 for screenshots that said "Free", and
+the same wording sat in a dozen other apps' copy. The rule that catches it has
+been in sheet/gates.py since the rejection, with a twelve-case self-test - and it
+only ran inside the renderer, so it fired when somebody chose to render and said
+nothing about the copy already committed. An app that edited its copy after the
+last render, or whose frames predate the rule, kept shipping.
+
+This is that rule as a step: it reads the app's own store/sheet_config.py and
+runs both price gates against the copy the repo holds. No render, no SDK, no
+captures - so it can run on every push.
+
+An app with committed store frames and no sheet_config.py cannot be read at all,
+and silence there looks exactly like a pass. Those apps are named as unverified
+rather than skipped; they are a list to migrate, not a red.
+
+Usage:
+    price_gate.py APP_ROOT
+    price_gate.py --selftest
+"""
+import glob
+import importlib.util
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SHEET = os.path.dirname(HERE)
+sys.path.insert(0, SHEET)
+
+from sheet import gates as G  # noqa: E402
+
+FRAME_DIRS = ('store/frames', 'store/fastlane', 'store/extra_screenshots',
+              'store/screenshots', 'store/captures')
+
+
+def committed_frames(root):
+    out = []
+    for d in FRAME_DIRS:
+        out += glob.glob(os.path.join(root, d, '**', '*.png'), recursive=True)
+    return out
+
+
+def load_config(root):
+    path = os.path.join(root, 'store', 'sheet_config.py')
+    if not os.path.exists(path):
+        return None, f'no store/sheet_config.py at {path}'
+    spec = importlib.util.spec_from_file_location('app_sheet_config', path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, root)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        return None, f'{os.path.relpath(path, root)} did not import: {type(e).__name__}: {e}'
+    cfg = getattr(mod, 'CONFIG', None)
+    if not isinstance(cfg, dict):
+        return None, f'{os.path.relpath(path, root)} has no CONFIG dict'
+    return cfg, None
+
+
+def judge(root):
+    """Return (failures, notes)."""
+    cfg, why = load_config(root)
+    if cfg is None:
+        frames = committed_frames(root)
+        if frames:
+            return [], [f'unverified: {len(frames)} committed frame(s) and no readable '
+                        f'sheet config ({why}), so the copy behind them was not checked']
+        return [], [f'no store set here ({why})']
+    fails, notes = [], []
+    frames = cfg.get('frames') or {}
+    if isinstance(frames, list):
+        frames = {'': frames}
+    if not frames:
+        notes.append('config holds no frame copy, so only the brand and search lines are checked')
+    for lang, block in frames.items():
+        try:
+            G.no_price_claims(block, lang)
+        except G.GateError as e:
+            fails.append(f'frames[{lang or "default"}]: {e}')
+    try:
+        G.no_price_claims_in_brand(cfg)
+    except G.GateError as e:
+        fails.append(f'brand/search: {e}')
+    if not fails:
+        notes.append(f'{len(frames)} locale block(s) of copy checked, no price and no free claim')
+    return fails, notes
+
+
+# --- self-test -------------------------------------------------------------
+
+CLEAN = '''CONFIG = {
+ 'frames': {'en': [{'capture': 'welcome_en', 'pill': 'START IN A MINUTE',
+                    'lines': [[('Open a ready routine,', False)]],
+                    'sub': 'Morning, school, bath and bedtime.'}]},
+ 'brand': {'en': ('App', 'Tag', ['On your phone'])},
+ 'search': {'en': '105 recipes, one list, works offline'},
+}
+'''
+DIRTY = '''CONFIG = {
+ 'frames': {'en': [{'capture': 'welcome_en', 'pill': 'FREE TO START',
+                    'lines': [[('Free: 30 of 85 routines,', False)]],
+                    'sub': 'And the board, at no cost.'}]},
+ 'brand': {'en': ('App', 'Tag', ['Always free'])},
+ 'search': {'en': 'From $2.99 a month'},
+}
+'''
+BROKEN = 'CONFIG = {\n "frames": {\n'  # does not parse
+
+
+def selftest():
+    import tempfile
+    fails = []
+
+    def app(name, files):
+        root = os.path.join(tempfile.mkdtemp(), name)
+        os.makedirs(os.path.join(root, 'store'), exist_ok=True)
+        for rel, text in files.items():
+            p = os.path.join(root, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, 'w', encoding='utf-8').write(text)
+        return root
+
+    def expect(label, cond, detail=''):
+        if not cond:
+            fails.append(f'{label}{": " + detail if detail else ""}')
+
+    r = app('clean', {'store/sheet_config.py': CLEAN})
+    f, n = judge(r)
+    expect('clean copy passes', not f, str(f))
+
+    r = app('dirty', {'store/sheet_config.py': DIRTY})
+    f, _ = judge(r)
+    expect('free and price copy fails', len(f) >= 2, str(f))
+    expect('the frame claim is named', any('frames[' in x for x in f), str(f))
+    expect('the brand claim is named', any('brand' in x for x in f), str(f))
+
+    r = app('frames-only', {'store/frames/01.png': ''})
+    f, n = judge(r)
+    expect('committed frames with no config are unverified, not red', not f, str(f))
+    expect('the unverified repo is named', any('unverified' in x for x in n), str(n))
+
+    r = app('nothing', {'lib/main.dart': ''})
+    f, n = judge(r)
+    expect('a repo with no store set passes quietly', not f and any('no store set' in x for x in n), str(n))
+
+    r = app('broken', {'store/sheet_config.py': BROKEN, 'store/frames/01.png': ''})
+    f, n = judge(r)
+    expect('a config that will not parse is unverified, not a crash',
+           not f and any('unverified' in x for x in n), str(n))
+
+    if fails:
+        for x in fails:
+            print(f'::error::price gate self-test failed: {x}')
+        return 1
+    print('price gate self-test: free and price copy fails, clean copy passes, and a repo '
+          'with frames and no readable config is named unverified')
+    return 0
+
+
+def main(argv):
+    if '--selftest' in argv:
+        return selftest()
+    args = [a for a in argv if not a.startswith('-')]
+    root = args[0] if args else '.'
+    if not os.path.isdir(root):
+        print(f'::error::price gate: {root} is not a directory')
+        return 1
+    fails, notes = judge(root)
+    for n in notes:
+        print(f'note: {n}')
+        if n.startswith('unverified'):
+            print(f'::notice::{n}')
+    if not fails:
+        print('price gate: no price and no free claim in the committed copy')
+        return 0
+    for x in fails:
+        print(f'::error::{x}')
+    print(f'price gate: {len(fails)} claim(s) that would fail review')
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

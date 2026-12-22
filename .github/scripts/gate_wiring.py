@@ -31,7 +31,8 @@ import re
 import sys
 import tempfile
 
-GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.py')
+GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.py',
+         'price_gate.py')
 REUSABLE = 'RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-check.yml@'
 
 

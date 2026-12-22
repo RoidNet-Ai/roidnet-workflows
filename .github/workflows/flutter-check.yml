@@ -149,7 +149,10 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .shared-guard
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            .github/workflows
+            store-sheet
           persist-credentials: false
 
       # A suite can be green because it ran, or green because it did not.
@@ -217,6 +220,7 @@ jobs:
           python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
           python3 .shared-guard/.github/scripts/gate_wiring.py --selftest
+          python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
@@ -243,6 +247,15 @@ jobs:
       # frame renders, the numbers are plausible, and the card meant to name the
       # weakest area comes out empty. Audit by default; one variable flips the
       # fleet to blocking when the seeds are fixed.
+      # Apple rejected pinkwallpaper under 2.3.7 for screenshots that said
+      # "Free", and the same wording sat in a dozen other apps. The rule existed
+      # and ran only inside the renderer, so committed copy that predates it kept
+      # shipping. This runs it against the app's own sheet_config.py: no render,
+      # no SDK. A repo with committed frames and no readable config is named
+      # unverified, not skipped - a list to migrate, not a red.
+      - name: No price and no free claim in the store set's copy
+        run: python3 .shared-guard/store-sheet/checks/price_gate.py .
+
       - name: A seed names only ids this app has
         env:
           SEED_IDS: ${{ vars.SEED_IDS || 'audit' }}
