@@ -370,12 +370,14 @@ def analyse(root, verbose=False):
                 home = m.group(1)
     if not home:
         # the root widget: runApp(X()) then whatever X's build returns as home
-        m = re.search(r"runApp\(\s*(?:const\s+)?(\w+)\s*\(", home_src)
+        m = re.search(r"runApp\([^;]{0,400}?child:\s*(?:const\s+)?(\w+)\s*\(",
+                      home_src, re.S) or re.search(
+            r"runApp\(\s*(?:const\s+)?(\w+)\s*\(", home_src)
         root_cls = m.group(1) if m else None
         if root_cls:
             rel = page_file(lib, root_cls)
             if rel:
-                m = re.search(r"home:\s*(\w+)\s*\(", lib[rel])
+                m = re.search(r"home:\s*(\w+)\s*[(,)]", lib[rel])
                 if m:
                     home = m.group(1)
                 elif root_cls.endswith("Page"):
@@ -385,7 +387,7 @@ def analyse(root, verbose=False):
         for rel, text in lib.items():
             if "MaterialApp(" not in text:
                 continue
-            m = re.search(r"home:\s*(\w+)\s*\(", text)
+            m = re.search(r"home:\s*(\w+)\s*[(,)]", text)
             if m:
                 home = m.group(1)
                 break
