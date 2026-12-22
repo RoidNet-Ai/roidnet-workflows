@@ -216,6 +216,7 @@ jobs:
           python3 .shared-guard/.github/scripts/seed_ids.py --selftest
           python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
+          python3 .shared-guard/.github/scripts/gate_wiring.py --selftest
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
@@ -226,6 +227,16 @@ jobs:
         env:
           BANNER_GUARD: ${{ vars.BANNER_GUARD || 'audit' }}
         run: python3 .shared-guard/.github/scripts/store_compliance.py .
+
+      # The gates above are only gates while they are wired. A deleted step, a
+      # reader pointed at a log nothing writes, a guard checkout that went
+      # missing - all of it leaves every scan reporting clean. This reads the
+      # workflow it was called with and fails when one of them is not there.
+      - name: Every gate is wired and reads something real
+        run: |
+          python3 .shared-guard/.github/scripts/gate_wiring.py \
+            --workflow "$GITHUB_WORKSPACE/.shared-guard/.github/workflows/flutter-check.yml" \
+            --app .
 
       # A store seed may name only ids the app's own content has. A seed that
       # invents one counts a question as answered that belongs to nothing: the

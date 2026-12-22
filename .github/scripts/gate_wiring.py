@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Fail when a gate is not wired, or is wired to nothing.
+
+A gate that exists is not a gate that runs. On 22 December the price gate had
+been in sheet/gates.py for days, with a twelve-case self-test, and it fired only
+when somebody chose to render - so the frames already committed kept shipping.
+The same shape is available to every gate in this repository: delete a step,
+rename the log the reader reads, drop the guard checkout, or drop the caller that
+makes the app run the whole workflow at all, and nothing goes red. This is the
+test that goes red.
+
+It checks, in the reusable check workflow:
+
+  - each gate script is named in a step that runs it,
+  - each gate's --selftest runs in the selftest step,
+  - the test-truth gate reads a log that the Test step actually writes,
+  - the guard is checked out from this workflow's own commit.
+
+And, given an app tree, that the app calls this workflow at all: a caller that
+was removed, or never added, means none of the gates run for that app however
+well they are wired here.
+
+Usage:
+    gate_wiring.py --workflow .github/workflows/flutter-check.yml
+    gate_wiring.py --workflow ... --app /path/to/app
+    gate_wiring.py --selftest
+"""
+import glob
+import os
+import re
+import sys
+import tempfile
+
+GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.py')
+REUSABLE = 'RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-check.yml@'
+
+
+def read(path):
+    try:
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            return fh.read()
+    except OSError:
+        return ''
+
+
+def check_workflow(path):
+    """Return (failures, notes)."""
+    fails, notes = [], []
+    text = read(path)
+    if not text:
+        return [f'wiring: {path} does not exist, so no gate in it can run'], notes
+    for gate in GATES:
+        if gate not in text:
+            fails.append(f'wiring: {gate} is named in no step of {os.path.basename(path)}')
+            continue
+        # a step that runs it, not only its selftest
+        runs = [l for l in text.splitlines() if gate in l and '--selftest' not in l]
+        if not runs:
+            fails.append(f'wiring: {gate} appears only as a selftest, so nothing runs it '
+                         f'against the app')
+        if f'{gate} --selftest' not in text:
+            fails.append(f'wiring: {gate} has no --selftest in the selftest step, so a '
+                         f'blunted rule reports clean')
+    # the reader must read a log the writer writes
+    m = re.search(r'test_truth\.py\s+--log\s+(\S+)', text)
+    if not m:
+        fails.append('wiring: no step runs test_truth.py against a log')
+    else:
+        log = m.group(1)
+        writers = [l for l in text.splitlines() if 'tee' in l and log in l]
+        if not writers:
+            fails.append(f'wiring: test_truth reads {log} and no step writes it, so the '
+                         f'reader would pass on a file that does not exist')
+        else:
+            notes.append(f'test_truth reads {log}, written by {len(writers)} step(s)')
+    if not re.search(r'path:\s*\.shared-guard', text):
+        fails.append('wiring: no step checks the guard out at .shared-guard, so the gate '
+                     'scripts are not in the tree when their steps run')
+    notes.append(f'{len(GATES)} gate(s) expected, {len(GATES) - len([f for f in fails if "no step" in f or "named in no step" in f])} wired')
+    return fails, notes
+
+
+def check_caller(app_root):
+    """Does this app call the reusable check workflow at all?"""
+    wfs = glob.glob(os.path.join(app_root, '.github/workflows/*.yml')) + \
+          glob.glob(os.path.join(app_root, '.github/workflows/*.yaml'))
+    for p in wfs:
+        if REUSABLE in read(p):
+            return [], [f'caller: {os.path.relpath(p, app_root)} calls the check workflow']
+    return [f'caller: no workflow under .github/workflows in {os.path.basename(app_root)} '
+            f'calls {REUSABLE} - none of the gates run for this app'], []
+
+
+# --- self-test -------------------------------------------------------------
+
+GOOD = """jobs:
+  check:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: .shared-guard
+          sparse-checkout: .github/scripts
+      - name: Test
+        run: |
+          set -o pipefail
+          flutter test 2>&1 | tee /tmp/flutter-test.log
+      - name: The report says what actually ran
+        run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
+      - name: Guards
+        run: |
+          python3 .shared-guard/.github/scripts/store_compliance.py --selftest
+          python3 .shared-guard/.github/scripts/seed_ids.py --selftest
+          python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
+          python3 .shared-guard/.github/scripts/test_truth.py --selftest
+      - name: Scans
+        run: |
+          python3 .shared-guard/.github/scripts/store_compliance.py .
+          python3 .shared-guard/.github/scripts/seed_ids.py . --mode=block
+          python3 .shared-guard/.github/scripts/bank_manifest.py .
+"""
+
+
+def selftest():
+    fails = []
+    tmp = tempfile.mkdtemp()
+
+    def put(name, text):
+        p = os.path.join(tmp, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, 'w', encoding='utf-8').write(text)
+        return p
+
+    def expect(label, cond, detail=''):
+        if not cond:
+            fails.append(f'{label}{": " + detail if detail else ""}')
+
+    good = put('good/flutter-check.yml', GOOD)
+    f, _ = check_workflow(good)
+    expect('a fully wired workflow passes', not f, str(f))
+
+    missing_step = GOOD.replace(
+        '      - name: The report says what actually ran\n'
+        '        run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log\n', '')
+    f, _ = check_workflow(put('nostep/flutter-check.yml', missing_step))
+    expect('a removed gate step fails', any('test_truth' in x for x in f), str(f))
+
+    no_tee = GOOD.replace('flutter test 2>&1 | tee /tmp/flutter-test.log', 'flutter test')
+    f, _ = check_workflow(put('notee/flutter-check.yml', no_tee))
+    expect('a reader with no writer fails', any('no step writes it' in x for x in f), str(f))
+
+    no_guard = GOOD.replace('      - uses: actions/checkout@v4\n        with:\n'
+                            '          path: .shared-guard\n'
+                            '          sparse-checkout: .github/scripts\n', '')
+    f, _ = check_workflow(put('noguard/flutter-check.yml', no_guard))
+    expect('a missing guard checkout fails', any('checks the guard out' in x for x in f), str(f))
+
+    only_selftest = GOOD.replace('          python3 .shared-guard/.github/scripts/seed_ids.py . --mode=block\n', '')
+    f, _ = check_workflow(put('selftest-only/flutter-check.yml', only_selftest))
+    expect('a gate that only self-tests fails', any('only as a selftest' in x for x in f), str(f))
+
+    app_ok = os.path.join(tmp, 'app_ok')
+    put('app_ok/.github/workflows/check.yml', 'jobs:\n  c:\n    uses: ' + REUSABLE + 'main\n')
+    f, _ = check_caller(app_ok)
+    expect('an app that calls the workflow passes', not f, str(f))
+
+    app_none = os.path.join(tmp, 'app_none')
+    put('app_none/.github/workflows/check.yml', 'jobs:\n  c:\n    steps: []\n')
+    f, _ = check_caller(app_none)
+    expect('an app with no caller fails', bool(f), str(f))
+
+    if fails:
+        for x in fails:
+            print(f'::error::gate wiring self-test failed: {x}')
+        return 1
+    print('gate wiring self-test: a removed step, a reader with no writer, a missing guard '
+          'checkout, a selftest-only gate and a missing caller all go red')
+    return 0
+
+
+def main(argv):
+    if '--selftest' in argv:
+        return selftest()
+    workflow = '.github/workflows/flutter-check.yml'
+    app = None
+    i = 0
+    while i < len(argv):
+        if argv[i] == '--workflow' and i + 1 < len(argv):
+            workflow = argv[i + 1]; i += 2; continue
+        if argv[i] == '--app' and i + 1 < len(argv):
+            app = argv[i + 1]; i += 2; continue
+        i += 1
+    fails, notes = check_workflow(workflow)
+    for n in notes:
+        print(f'note: {n}')
+    if app:
+        f2, n2 = check_caller(app)
+        fails += f2
+        for n in n2:
+            print(f'note: {n}')
+    if not fails:
+        print('gate wiring: every gate is wired and reads something real')
+        return 0
+    for x in fails:
+        print(f'::error::{x}')
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
