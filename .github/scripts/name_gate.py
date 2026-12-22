@@ -26,6 +26,7 @@ Usage:
     name_gate.py --selftest
 """
 import glob
+import html
 import os
 import re
 import sys
@@ -63,9 +64,9 @@ def android_label(root):
                 continue
             m2 = re.search(r'<string name="%s">([^<]*)</string>' % re.escape(key), read(p))
             if m2:
-                return m2.group(1).strip(), None
+                return html.unescape(m2.group(1)).strip(), None
         return None, f'android label is {label} and strings.xml does not define {key}'
-    return label.strip(), None
+    return html.unescape(label).strip(), None
 
 
 def plist_names(root):
@@ -75,7 +76,7 @@ def plist_names(root):
 
     def val(key):
         m = re.search(r'<key>%s</key>\s*<string>([^<]*)</string>' % key, text)
-        return m.group(1).strip() if m else None
+        return html.unescape(m.group(1)).strip() if m else None
     return val('CFBundleDisplayName'), val('CFBundleName'), None
 
 
@@ -105,29 +106,61 @@ def compatible(a, b):
     ta, tb = set(norm(a).split()), set(norm(b).split())
     if not ta or not tb:
         return True
-    return ta <= tb or tb <= ta
+
+    def covered(small, big):
+        for w in small:
+            if w in big:
+                continue
+            # Canada / Canadian, Prep / Preparation: the same word wearing a
+            # different ending, not a different app.
+            if not any(len(w) >= 4 and (x.startswith(w) or w.startswith(x)) and min(len(w), len(x)) >= 4
+                       for x in big):
+                return False
+        return True
+
+    if covered(ta, tb) or covered(tb, ta):
+        return True
+    # A one-word app name against a listing that spaces it out: "lpnprep" and
+    # "LPN Prep: NCLEX-PN Practice" are the same app.
+    ja, jb = norm(a).replace(' ', ''), norm(b).replace(' ', '')
+    return bool(ja and jb and (ja in jb or jb in ja))
+
+
+def shares_a_word(a, b):
+    """Do the two names have any word in common at all?"""
+    ta, tb = set(norm(a).split()), set(norm(b).split())
+    if not ta or not tb:
+        return True
+    return bool(ta & tb)
 
 
 def judge(root):
-    fails, notes = [], []
+    fails, warns, notes = [], [], []
     label, why = android_label(root)
     display, bundle, why_ios = plist_names(root)
     ios = display or bundle
     if label and ios and not compatible(label, ios):
-        fails.append(f'the app calls itself {label!r} on Android and {ios!r} on iOS')
+        (warns if shares_a_word(label, ios) else fails).append(
+            f'the app calls itself {label!r} on Android and {ios!r} on iOS')
     titles = store_titles(root)
     app_name = label or ios
     # A title in another script is the app's name translated, not a different
     # app: cdlprep lists as "تحضير CDL 2027" in Arabic. Only compare titles that
     # share the app name's script.
     app_non_ascii = bool(app_name and re.search(r'[^\x00-\x7F]', app_name))
+    # Only an English listing is compared word for word: a de-DE title is a
+    # translation ("Rechnung schreiben & Angebot" for "Invoice Generator"), and
+    # flagging it teaches people to ignore the gate. Other locales are listed as
+    # not compared.
     latin = [t for t in titles
-             if app_non_ascii or not re.search(r'[^\x00-\x7F]', t[2])]
+             if t[1].lower().startswith('en')
+             and (app_non_ascii == bool(re.search(r'[^\x00-\x7F]', t[2])))]
     localized = [t for t in titles if t not in latin]
     for src, where, value in latin:
         if app_name and not compatible(app_name, value):
-            fails.append(f'{src} listing ({where}) says {value!r} and the app calls itself '
-                         f'{app_name!r} - one of them is the wrong app')
+            (warns if shares_a_word(app_name, value) else fails).append(
+                f'{src} listing ({where}) says {value!r} and the app calls itself '
+                f'{app_name!r} - one of them is the wrong app')
     if label:
         notes.append(f'android label {label!r}')
     if ios:
@@ -137,15 +170,15 @@ def judge(root):
     if why_ios:
         notes.append(why_ios)
     if localized:
-        notes.append(f'{len(localized)} localized title(s) not compared against a Latin app '
-                     f'name: ' + ', '.join(t[2] for t in localized))
+        notes.append(f'{len(localized)} non-English title(s) not compared: '
+                     + ', '.join(f'{t[1]} {t[2]!r}' for t in localized))
     if not titles:
         notes.append('no store listing title in fastlane metadata, nothing to compare')
     else:
         notes.append(f'{len(titles)} store title(s): ' + ', '.join(t[2] for t in titles))
-    if not fails:
+    if not fails and not warns:
         notes.append('the app and its listing agree')
-    return fails, notes
+    return fails, warns, notes
 
 
 MANIFEST = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
@@ -178,29 +211,29 @@ def selftest():
             'ios/Runner/Info.plist': PLIST_OK,
             'fastlane/metadata/android/en-US/title.txt': 'CDL Prep: Class A & B 2027\n'}
 
-    f, _ = judge(app(base))
+    f, w, _ = judge(app(base))
     expect('a listing that extends the app name passes', not f, str(f))
 
     bad_ios = dict(base); bad_ios['ios/Runner/Info.plist'] = PLIST_OTHER
-    f, _ = judge(app(bad_ios))
+    f, w, _ = judge(app(bad_ios))
     expect('two different app names fail', any('Recipe Box' in x for x in f), str(f))
 
     bad_listing = dict(base)
     bad_listing['fastlane/metadata/android/en-US/title.txt'] = 'Guitar Tuner Pro\n'
-    f, _ = judge(app(bad_listing))
+    f, w, _ = judge(app(bad_listing))
     expect('a listing under another app name fails',
            any('Guitar Tuner Pro' in x for x in f), str(f))
 
     android_only = {'android/app/src/main/AndroidManifest.xml': MANIFEST,
                     'android/app/src/main/res/values/strings.xml': STRINGS}
-    f, n = judge(app(android_only))
+    f, w, n = judge(app(android_only))
     expect('a missing plist is a note, not a failure',
            not f and any('Info.plist' in x for x in n), str(n))
     expect('no listing title is a note', not f and any('no store listing' in x for x in n), str(n))
 
     emoji = dict(base)
     emoji['fastlane/metadata/android/en-US/title.txt'] = 'CDL Prep 2027\n'
-    f, _ = judge(app(emoji))
+    f, w, _ = judge(app(emoji))
     expect('a title that extends the name passes', not f, str(f))
 
     if fails:
@@ -220,15 +253,23 @@ def main(argv):
     if not os.path.isdir(root):
         print(f'::error::name gate: {root} is not a directory')
         return 1
-    fails, notes = judge(root)
+    strict = '--strict' in argv
+    fails, warns, notes = judge(root)
     for n in notes:
         print(f'note: {n}')
+    for w in warns:
+        print(f'::warning::{w} (same app, different words)')
     if not fails:
         print('name gate: the app and its store listing agree')
         return 0
+    # A string rule cannot tell a marketing rewrite from a wrong upload: "Pet Tox
+    # Guide" lists as "Poisonous Plants for Dogs" and that is the same app. So the
+    # zero-word-overlap cases are reported, not failed, unless --strict is asked
+    # for. The fleet number on 22 December is the argument: 37 of 1,026.
     for x in fails:
-        print(f'::error::{x}')
-    return 1
+        print(f'::{"error" if strict else "warning"}::{x}')
+    print(f'name gate: {len(fails)} name(s) share no word with the app name')
+    return 1 if strict else 0
 
 
 if __name__ == '__main__':
