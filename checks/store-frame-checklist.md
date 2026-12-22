@@ -28,6 +28,38 @@ worth more than three that come back rejected.
 13. **Header and search:** both phones fully inside the image, nothing cut at the
     edge.
 
+## Export sizes
+
+Read from the stores' own pages. A frame that is not one of these sizes is not a
+store asset, however good it looks.
+
+**Google Play, phones**
+- 9:16 or 16:9 only. 2 to 8 screenshots.
+- Each side 320 to 3840 px, file under 8 MB.
+
+**Google Play, tablet and Chromebook**
+- At least 4 screenshots. 1080 to 7680 px per side. 9:16 or 16:9.
+
+**Google Play, shared assets**
+- Feature graphic 1024x500.
+- Icon 512x512 PNG.
+
+**Apple, iPhone**
+- 1320x2868 portrait. 1260x2736 and 1290x2796 are also accepted.
+- No alpha channel.
+
+**Apple, iPad 13-inch**
+- 2064x2752 portrait.
+
+**The rule when a canvas does not fit:** recompose the canvas at the size the
+store wants and extend the background sideways. Never stretch the frame and never
+crop the app to make it fit. A capture that is 9:20 (1080x2400, for example) is
+not a Play asset as it stands: rebuild the canvas at 1350x2400 with the
+background extended, and render Apple at 1320x2868 from the same capture.
+
+Check it per file, not per repo: one canvas size in the harness does not prove
+every PNG in the set is that size, and a hand-placed frame can differ.
+
 ## How this sits next to the other checks
 
 - `store-art-findings-2026-12-21.md` section 10 is the crop standard: nothing may be
