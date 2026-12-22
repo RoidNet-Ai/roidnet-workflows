@@ -74,6 +74,17 @@ on:
     secrets:
       RC_ANDROID_KEY:
         required: false
+      # Defines that used to come from the caller's own copy of this workflow.
+      # A secret cannot be interpolated into a reusable workflow's `with:`, so an
+      # app that passed one of these through --dart-define lost it the moment it
+      # moved here - silently, and for the banner id that means shipping with no
+      # ads. They are declared here instead and injected below when they are set.
+      AD_BANNER_ANDROID:
+        required: false
+      ADMOB_APP_ID:
+        required: false
+      RC_IOS_KEY:
+        required: false
       KEYSTORE_BASE64:
         required: false
       KEYSTORE_STORE_PASSWORD:
@@ -310,12 +321,18 @@ jobs:
         if: ${{ inputs.build_type == 'aab' || inputs.build_type == 'both' }}
         env:
           RC_ANDROID_KEY: ${{ secrets.RC_ANDROID_KEY }}
+          AD_BANNER_ANDROID: ${{ secrets.AD_BANNER_ANDROID }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          RC_IOS_KEY: ${{ secrets.RC_IOS_KEY }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
           set -eu
           ARGS=()
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
+          if [ -n "${AD_BANNER_ANDROID:-}" ]; then ARGS+=(--dart-define=AD_BANNER_ANDROID="$AD_BANNER_ANDROID"); fi
+          if [ -n "${ADMOB_APP_ID:-}" ]; then ARGS+=(--dart-define=ADMOB_APP_ID="$ADMOB_APP_ID"); fi
+          if [ -n "${RC_IOS_KEY:-}" ]; then ARGS+=(--dart-define=RC_IOS_KEY="$RC_IOS_KEY"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
           flutter build appbundle --release --no-pub "${ARGS[@]}"
 
@@ -323,12 +340,18 @@ jobs:
         if: ${{ inputs.build_type == 'apk' || inputs.build_type == 'both' }}
         env:
           RC_ANDROID_KEY: ${{ secrets.RC_ANDROID_KEY }}
+          AD_BANNER_ANDROID: ${{ secrets.AD_BANNER_ANDROID }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          RC_IOS_KEY: ${{ secrets.RC_IOS_KEY }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
           set -eu
           ARGS=(--target-platform android-arm64)
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
+          if [ -n "${AD_BANNER_ANDROID:-}" ]; then ARGS+=(--dart-define=AD_BANNER_ANDROID="$AD_BANNER_ANDROID"); fi
+          if [ -n "${ADMOB_APP_ID:-}" ]; then ARGS+=(--dart-define=ADMOB_APP_ID="$ADMOB_APP_ID"); fi
+          if [ -n "${RC_IOS_KEY:-}" ]; then ARGS+=(--dart-define=RC_IOS_KEY="$RC_IOS_KEY"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
           flutter build apk --release --no-pub "${ARGS[@]}"
 
