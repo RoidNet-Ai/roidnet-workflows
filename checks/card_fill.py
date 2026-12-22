@@ -82,14 +82,27 @@ def card_rows(a, x0, x1):
     band = a[:, x0:x1]
     ramp = a[:, max(0, x0 - 16)]
     frac = (np.abs(band - ramp[:, None, :]).sum(axis=2) > INK_TOL).mean(axis=1)
+    # A row or two inside the card can come back close to the gradient's colour -
+    # a shadowed divider, a dark pill - and split the card into fragments. Bridging
+    # a gap of a few rows keeps the card whole; on pregnancy's google-play ar/02
+    # the unbridged runs were 95, 156, 216, 105, 105, 205 and 260 rows of one
+    # 1152-row card, and the 260-row fragment was then measured as the card.
     best, start = None, None
+    GAP = 8
+    gap = 0
     for i, v in enumerate(frac > 0.9):
-        if v and start is None:
-            start = i
-        elif not v and start is not None:
-            if best is None or (i - 1 - start) > (best[1] - best[0]):
-                best = (start, i - 1)
-            start = None
+        if v:
+            if start is None:
+                start = i
+            gap = 0
+        elif start is not None:
+            gap += 1
+            if gap > GAP:
+                end = i - gap
+                if best is None or (end - start) > (best[1] - best[0]):
+                    best = (start, end)
+                start = None
+                gap = 0
     if start is not None and (best is None or len(frac) - 1 - start > best[1] - best[0]):
         best = (start, len(frac) - 1)
     return best
