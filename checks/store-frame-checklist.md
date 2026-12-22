@@ -51,6 +51,16 @@ worth more than three that come back rejected.
     renovationledger and weddingledger carried "not linked: no" directly above that
     list of nine. A reviewer does not have to prove which answer is wrong; noticing
     that the two disagree is enough.
+17. **Every caption's claim is visible in the frame it sits on.** A caption naming a
+    feature the captured screen does not show is a defect, however clean the crop,
+    correct the text and right the size - it is only wrong against its own words,
+    so no size, colour or banner check can catch it. The claim is checked against
+    the pixels inside the card, not against the app: if the caption promises export
+    and the frame stops above the export card, the frame is wrong, not the caption.
+    Shipped once already: rentledger's Arabic Play settings frame was cut at a band
+    above the Your-data card and carried "دفترك يخرج ملفاً تملكه" (your ledger leaves
+    as a file you own) over a screen showing only language and currency. Caught on
+    the last read of the sixteen, by reading each caption back against its frame.
 
 ## Export sizes
 
