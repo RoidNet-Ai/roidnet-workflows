@@ -1,0 +1,98 @@
+name: App Store review state (read-only)
+
+# Reads an app's App Store Connect state - waiting, in review, rejected, ready for
+# sale - from Apple's own API, so a rejection does not have to wait for someone to
+# open App Store Connect or for an email that may never be configured.
+#
+# The key is the repo's ASC_KEY_P8 secret, which the iOS publishing workflows in
+# this org already sign with. Nothing here reads, prints or moves the key: it goes
+# from GitHub's secret store into the JWT signing call and nowhere else. The token
+# is short-lived and the calls are GETs.
+#
+# Dispatch only: it costs runner minutes, and a run that starts on its own is a run
+# nobody asked for.
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle id, e.g. com.roidnet.anxietytoolkit'
+        required: true
+      platform:
+        description: 'IOS or MAC_OS'
+        required: false
+        default: 'IOS'
+
+permissions:
+  contents: read
+
+jobs:
+  state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Read the state
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: XNCL6YSP92
+          ASC_ISSUER_ID: b2ce6a35-e81a-49bf-8d70-71266b8ae739
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -eu
+          test -n "${ASC_KEY_P8:-}" || { echo "::error::ASC_KEY_P8 is not set for this repo"; exit 1; }
+          pip install --quiet "pyjwt[crypto]"
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.parse, urllib.error
+          import jwt
+
+          def get(path, **params):
+              url = "https://api.appstoreconnect.apple.com" + path
+              if params:
+                  url += "?" + urllib.parse.urlencode(params, doseq=True)
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      return r.status, json.loads(r.read().decode())
+              except urllib.error.HTTPError as e:
+                  return e.code, json.loads(e.read().decode() or "{}")
+
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 900,
+               "aud": "appstoreconnect-v1"},
+              os.environ["ASC_KEY_P8"], algorithm="ES256",
+              headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+
+          bundle = os.environ["BUNDLE_ID"]
+          status, body = get("/v1/apps", **{"filter[bundleId]": bundle, "limit": "5"})
+          print("apps:", status, "count:", len(body.get("data", [])))
+          if status != 200 or not body.get("data"):
+              print(json.dumps(body)[:600])
+              raise SystemExit(1)
+          app = body["data"][0]
+          app_id = app["id"]
+          print("app:", app_id, app["attributes"].get("name"), app["attributes"].get("bundleId"),
+                "primaryLocale:", app["attributes"].get("primaryLocale"))
+
+          status, body = get(f"/v1/apps/{app_id}/appStoreVersions", limit="10")
+          print("versions:", status, "count:", len(body.get("data", [])))
+          for v in body.get("data", []):
+              a = v["attributes"]
+              print("  version", a.get("versionString"), a.get("platform"),
+                    "state:", a.get("appStoreState"),
+                    "created:", a.get("createdDate"),
+                    "id:", v["id"])
+
+          versions = [v for v in body.get("data", [])
+                      if v["attributes"].get("platform") == os.environ.get("PLATFORM", "IOS")]
+          if versions:
+              latest = versions[0]
+              vid = latest["id"]
+              for rel in ("appStoreVersionSubmission", "build", "appStoreReviewDetail"):
+                  s, b = get(f"/v1/appStoreVersions/{vid}/{rel}")
+                  print(rel + ":", s, json.dumps(b.get("data", b))[:400])
+              s, b = get("/v1/reviewSubmissions", **{"filter[app]": app_id, "limit": "3"})
+              print("reviewSubmissions:", s, json.dumps([{"state": x["attributes"].get("state"),
+                    "submitted": x["attributes"].get("submittedDate"),
+                    "platform": x["attributes"].get("platform")} for x in b.get("data", [])])[:600])
+          PY
