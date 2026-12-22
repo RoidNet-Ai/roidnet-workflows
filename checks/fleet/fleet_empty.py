@@ -17,6 +17,7 @@ import io
 import json
 import os
 import sys
+import socket
 import tarfile
 import threading
 import time
@@ -24,6 +25,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+socket.setdefaulttimeout(25)
 TOKEN = open("/home/sandbox/.vault/github-token-roidnet-ai-bcab37/password").read().strip()
 OWNER = "RoidNet-Ai"
 OUT = "/workspace/empty_audit.jsonl"
@@ -66,7 +68,7 @@ def tarball(repo, dest):
     req = urllib.request.Request(
         "https://api.github.com/repos/%s/%s/tarball/HEAD" % (OWNER, repo),
         headers={"Authorization": "Bearer " + TOKEN, "User-Agent": "empty-audit"})
-    with urllib.request.urlopen(req, timeout=90) as fh:
+    with urllib.request.urlopen(req, timeout=25) as fh:
         data = fh.read()
     tf = tarfile.open(fileobj=io.BytesIO(data))
     os.makedirs(dest, exist_ok=True)
@@ -96,7 +98,7 @@ def one(repo):
     try:
         tarball(repo, dest)
         findings, notes = es.analyse(dest)
-        stats = {"walked": 0, "resolved": 0}
+        stats = {"walked": 0, "resolved": 0, "drawn": 0}
         for n in notes:
             if n.startswith("stats: "):
                 for part in n[7:].split():
@@ -109,6 +111,8 @@ def one(repo):
             rec["verdict"] = "fail"
         elif stats["walked"] == 0:
             rec["verdict"] = "no-home"
+        elif stats["drawn"] == 0:
+            rec["verdict"] = "no-list-page"
         elif stats["resolved"] == 0:
             rec["verdict"] = "unresolved"
         else:

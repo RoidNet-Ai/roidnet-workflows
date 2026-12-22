@@ -421,6 +421,7 @@ def analyse(root, verbose=False):
     findings = []
     walked = 0
     resolved = 0
+    drawn_pages = 0
     while queue:
         cls, how = queue.pop(0)
         rel = page_file(lib, cls)
@@ -473,6 +474,8 @@ def analyse(root, verbose=False):
         alias = shape["aliases"]
         resolved += sum(1 for e in shape["exprs"]
                         if resolve(e, values, alias) is not None)
+        if shape["exprs"]:
+            drawn_pages += 1
         empty = [(e, kinds) for e, kinds in shape["exprs"].items()
                  if resolve(e, values, alias) == "empty"]
         if not empty:
@@ -528,7 +531,9 @@ def analyse(root, verbose=False):
         empty = [e for e in shape["exprs"] if resolve(e, values) == "empty"]
         if not empty:
             continue
-        if not (shape["affordance"] or shape["list"] or shape["chart"] or shape["counts"]):
+        drawn = any(kinds & {"list", "count", "filter", "each"}
+                    for kinds in shape["exprs"].values())
+        if not (shape["affordance"] or shape["chart"] or drawn):
             continue
         if deliberate(shape) and not shape["affordance"]:
             continue
@@ -549,7 +554,7 @@ def analyse(root, verbose=False):
         })
 
     notes.append("%d page(s) walked from %s" % (walked, home))
-    notes.append("stats: walked=%d resolved=%d" % (walked, resolved))
+    notes.append("stats: walked=%d resolved=%d drawn=%d" % (walked, resolved, drawn_pages))
     return findings, notes
 
 
@@ -591,7 +596,18 @@ def main(argv):
     verbose = "--verbose" in argv
     args = [a for a in argv if not a.startswith("-")]
     root = args[0] if args else "."
-    findings, notes = analyse(root, verbose=verbose)
+    try:
+        findings, notes = analyse(root, verbose=verbose)
+    except Exception as exc:
+        # A check that crashes is not a check that found something. In audit it
+        # says so and passes, because a new gate that reds an app on its first
+        # day gets switched off; in block it fails, because a scan that cannot
+        # read the tree must not report it clean either.
+        print("::%s::empty state could not read this tree (%s: %s) - %s" % (
+            "error" if mode == "block" else "warning",
+            type(exc).__name__, exc, "blocked" if mode == "block" else "audit only"))
+        print("empty state: not judged (%s)" % type(exc).__name__)
+        return 1 if mode == "block" else 0
     for n in notes:
         print("note: %s" % n)
     seen = set()
@@ -806,6 +822,29 @@ def selftest():
             "spec.foods", "state.records")}))
     if any(x["route"] == "home" for x in f):
         fails.append("an unresolved data set was called a defect: %s" % f)
+
+    # 8. audit mode never fails a build, even when the tree makes it throw
+    import contextlib
+    import io as _io
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, "broken")
+        build(root, tree(HOME_UNGUARDED, SPEC_EMPTY))
+        original = globals()["analyse"]
+
+        def boom(*_a, **_k):
+            raise KeyError("list")
+        globals()["analyse"] = boom
+        try:
+            for mode in ("audit", "block"):
+                buf = _io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    code = main([root, "--mode=" + mode])
+                if mode == "audit" and code != 0:
+                    fails.append("audit mode exited %d on a tree it could not read" % code)
+                if mode == "block" and code == 0:
+                    fails.append("block mode passed a tree it could not read")
+        finally:
+            globals()["analyse"] = original
 
     if fails:
         for x in fails:
