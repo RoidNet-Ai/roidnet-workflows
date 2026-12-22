@@ -23,7 +23,13 @@ PATTERN = re.compile(r"\.shared-guard/([A-Za-z0-9_./-]+\.[A-Za-z0-9]+)")
 
 
 def referenced(root: pathlib.Path) -> list[str]:
-    text = (root / WORKFLOW).read_text(encoding="utf-8")
+    path = root / WORKFLOW
+    if not path.exists():
+        raise SystemExit(
+            f"guard paths: {WORKFLOW} is not in the guard checkout at {root}. The "
+            f"sparse checkout must carry .github/workflows, or this check cannot "
+            f"read the workflow it is checking.")
+    text = path.read_text(encoding="utf-8")
     return sorted(set(PATTERN.findall(text)))
 
 
@@ -50,7 +56,10 @@ def main(argv: list[str]) -> int:
                   "is caught, a present one is not")
             return 0
 
-    root = pathlib.Path.cwd()
+    # The guard checkout, not the caller's tree: this script runs as
+    # .shared-guard/.github/scripts/guard_paths.py from the app's working
+    # directory, and the workflow it reads lives beside it in the guard.
+    root = pathlib.Path(__file__).resolve().parents[2]
     gone = missing(root)
     if gone:
         for p in gone:
