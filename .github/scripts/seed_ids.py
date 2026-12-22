@@ -29,8 +29,15 @@ import tempfile
 
 SEED_NAME = re.compile(r"(shot|screenshot|seed)", re.I)
 ID_NAME = re.compile(r"(attempt|correct|missed|answer|seen|done|^ids$|_ids$|ids$)", re.I)
-# A key that looks like content: one separator and at least one digit.
-ID_SHAPE = re.compile(r"^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*[-_]\d+[a-z0-9]*$|^[a-z]{1,5}-\d+$")
+# A key that looks like content: a separator and a digit, or a short letter run
+# and a two-digit number. The second shape is not decoration: accuplacer, actprep,
+# mdcat, tabc, kafaatteacher, polisakademisi and urdugrammar number their banks
+# q001 / a001 / e001, and a rule that only knew the dashed shape would have called
+# every one of them clean while their seeds named ids none of them hold.
+ID_SHAPE = re.compile(
+    r"^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*[-_]\d+[a-z0-9]*$"
+    r"|^[a-z]{1,5}-\d+$"
+    r"|^[a-z]{1,6}\d{2,}$")
 
 ASSIGN = re.compile(
     r"(?:final|var|const)?\s*(\w+)\s*=\s*(?:<[^>]*>)?\{([^{}]*)\}", re.S)
@@ -142,6 +149,14 @@ OFFENCE = {
 
 # Shapes that must keep passing: a prefs key with a digit, a frame name, a
 # locale code, and a field key that is not an id at all.
+UNDASHED = {
+    "test/screenshot_test.dart": (
+        "void main() {\n"
+        "  final demoAttempts = <String, int>{'q001': 1, 'q900': 1};\n"
+        "  SharedPreferences.setMockInitialValues({'attempts': demoAttempts});\n"
+        "}\n"),
+}
+
 PASSING = {
     "a prefs key with a digit is not a content id": {
         "test/store_shots_test.dart": (
@@ -153,6 +168,15 @@ PASSING = {
         "test/store_shots_test.dart": (
             "void main() {\n"
             "  final frames = ['store-01-home', 'store-02-plan'];\n"
+            "}\n"),
+    },
+    "an undashed id that exists passes": {
+        "assets/questions/bank.json": (
+            '{"questions": [{"id": "gk-001"}, {"id": "gk-020"}, '
+            '{"id": "q001"}, {"id": "q002"}]}'),
+        "test/store_shots_test.dart": (
+            "void main() {\n"
+            "  final demoAttempts = <String, int>{'q001': 1};\n"
             "}\n"),
     },
     "a seeded id that exists passes": {
@@ -189,6 +213,16 @@ def selftest():
         off, _ = scan(root)
         if not off:
             failures.append("NOT CAUGHT: a seed naming an id the app does not have")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, "undashed")
+        files = dict(CLEAN)
+        files["assets/questions/bank.json"] = '{"questions": [{"id": "q001"}, {"id": "q002"}]}'
+        files.update(UNDASHED)
+        build_tree(root, files)
+        off, _ = scan(root)
+        if not off:
+            failures.append("NOT CAUGHT: an undashed invented id (q900)")
 
     for name, extra in PASSING.items():
         with tempfile.TemporaryDirectory() as tmp:
