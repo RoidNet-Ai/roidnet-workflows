@@ -33,6 +33,11 @@ worth more than three that come back rejected.
     state-and-noun or uses a form that carries no gender.
 14. **Header and search:** both phones fully inside the image, nothing cut at the
     edge.
+15. **The card is never shorter than the crop it holds.** A frame's card height is
+    the crop's own height, `phone_h = max(crop_height, shared_bottom - phone_top)`,
+    never a shared bottom line that overrides it. A shared value that wins over the
+    thing it was meant to hold clips the last row of the screen, which reads as a
+    card cut at the frame edge.
 
 ## Export sizes
 
