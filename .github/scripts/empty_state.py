@@ -26,6 +26,14 @@ one-off finding.
    the check is audit-only for it; guessing would be the gate that teaches
    everyone to ignore gates.
 
+An asset name is a guess until a person has looked at the page. The resolver
+below binds a page's set to a list the app declares in its spec or ships at the
+top level of an asset file; it does not bind a name that merely appears
+somewhere in assets, because a name that matches the wrong list is a green run
+over a page nobody read. The same lesson as the whole gate, one layer down: a
+check that matches a name instead of an invocation stays green when the
+invocation is deleted.
+
 A limit worth stating where the gate lives: it reads source, not pixels. A
 committed frame drawn from a page the source no longer has is invisible to it -
 the frame still ships, and this check cannot see it. menopausetracker's frame is
@@ -214,7 +222,12 @@ ASSET_SKIP = (".git", "build", ".dart_tool", "Pods", "node_modules", "ios", "and
 # user is in, and the question is only whether the page says so. So a runtime set
 # is judged by the page's empty state, not by whether it has rows.
 RUNTIME_ROOT = re.compile(
-    r"^(?:app|store|db|state|ctrl|controller|prefs|widget\.state|c|ref|_\w+)\s*\.")
+    r"^(?:app|store|db|state|ctrl|controller|prefs|widget\.state|ref|_\w+)\s*\.")
+
+# A registry of the app's own tool stores is not a set a person reads: it holds
+# the stores themselves, and a page that draws zero of them draws zero pages, not
+# an empty list. The utility lineage shares this one name across ten apps.
+REGISTRY = {"extraStores"}
 
 
 def asset_sets(root):
@@ -264,6 +277,8 @@ def from_assets(expr, assets):
 def resolve(expr, values, alias=None, depth=0, assets=None):
     """'empty' | 'full' | None for a collection expression the app itself declares."""
     expr = expr.strip()
+    if re.split(r"[.]", expr)[-1] in REGISTRY:
+        return None
     if alias and expr in alias and depth < 3:
         return resolve(alias[expr], values, alias, depth + 1, assets)
     m = re.match(r"(?:c\.)?spec\.(\w+)$", expr)
