@@ -221,6 +221,7 @@ jobs:
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
           python3 .shared-guard/.github/scripts/gate_wiring.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
+          python3 .shared-guard/.github/scripts/name_gate.py --selftest
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
@@ -247,6 +248,13 @@ jobs:
       # frame renders, the numbers are plausible, and the card meant to name the
       # weakest area comes out empty. Audit by default; one variable flips the
       # fleet to blocking when the seeds are fixed.
+      # The app calls itself one thing in its manifest and its plist, and the
+      # listing calls it another: a copy-paste from the last app, invisible until
+      # a store page shows the wrong title. Three files, three formats, edited at
+      # different times.
+      - name: The app and its store listing use the same name
+        run: python3 .shared-guard/.github/scripts/name_gate.py .
+
       # Apple rejected pinkwallpaper under 2.3.7 for screenshots that said
       # "Free", and the same wording sat in a dozen other apps. The rule existed
       # and ran only inside the renderer, so committed copy that predates it kept

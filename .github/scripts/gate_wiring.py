@@ -32,7 +32,7 @@ import sys
 import tempfile
 
 GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.py',
-         'price_gate.py')
+         'price_gate.py', 'name_gate.py')
 REUSABLE = 'RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-check.yml@'
 
 
@@ -113,11 +113,15 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/seed_ids.py --selftest
           python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
+          python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
+          python3 .shared-guard/.github/scripts/name_gate.py --selftest
       - name: Scans
         run: |
           python3 .shared-guard/.github/scripts/store_compliance.py .
           python3 .shared-guard/.github/scripts/seed_ids.py . --mode=block
           python3 .shared-guard/.github/scripts/bank_manifest.py .
+          python3 .shared-guard/store-sheet/checks/price_gate.py .
+          python3 .shared-guard/.github/scripts/name_gate.py .
 """
 
 
