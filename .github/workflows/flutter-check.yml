@@ -220,6 +220,7 @@ jobs:
           python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
           python3 .shared-guard/.github/scripts/gate_wiring.py --selftest
+          python3 .shared-guard/.github/scripts/zero_seed.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
 
@@ -268,6 +269,16 @@ jobs:
         env:
           SEED_IDS: ${{ vars.SEED_IDS || 'audit' }}
         run: python3 .shared-guard/.github/scripts/seed_ids.py . --mode=$SEED_IDS
+
+      # The other half of the same defect: a seed whose progress is all zero
+      # draws a first-run user, and the frame then sells an app nobody has used.
+      # Reads seeds under test/ only, never runtime defaults - an app whose
+      # first-run state is zero is correct, an app whose store frame is drawn
+      # from it is not. Audit by default; ZERO_SEED=block flips it.
+      - name: No store frame is drawn from an all-zero seed
+        env:
+          ZERO_SEED: ${{ vars.ZERO_SEED || 'audit' }}
+        run: python3 .shared-guard/.github/scripts/zero_seed.py . --mode=$ZERO_SEED
 
       # An app that ships a question bank its manifest never declares has
       # content in the APK no user can reach: it ships, it costs size, and it is
