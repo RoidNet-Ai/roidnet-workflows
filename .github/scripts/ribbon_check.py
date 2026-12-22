@@ -156,12 +156,14 @@ def ribbon_in_rows(width, rows):
         stack = [start_idx]
         seen[start_idx] = 1
         cells = 0
+        pts = []
         minx = maxx = start_idx % grid_w
         miny = maxy = start_idx // grid_w
         while stack:
             idx = stack.pop()
             cells += 1
             x, y = idx % grid_w, idx // grid_w
+            pts.append((x, y))
             if x < minx: minx = x
             if x > maxx: maxx = x
             if y < miny: miny = y
@@ -184,7 +186,21 @@ def ribbon_in_rows(width, rows):
         if not (1500 <= area <= 12000):
             continue
         fill = area / float(bw * bh)
-        if fill > 0.45:
+        # The banner is a thin band across the corner: it fills almost none of
+        # its box, and its pixels lie along one diagonal. Measured: fill 0.07,
+        # and the spread along x+y is 2.8 to 3.9 times the spread along x-y.
+        # A connected Arabic word in the app's own red fills 0.43 of its box and
+        # spreads 1.4 to 1.6 times, which is how mealplangrocerylist's "جاهز"
+        # was separated from the real banner.
+        if fill > 0.20:
+            continue
+        n = cells
+        mx = sum(px + py for px, py in pts) / n
+        my = sum(px - py for px, py in pts) / n
+        sp = (sum(((px + py) - mx) ** 2 for px, py in pts) / n) ** 0.5
+        sm = (sum(((px - py) - my) ** 2 for px, py in pts) / n) ** 0.5
+        thin = max(sp, sm) / max(min(sp, sm), 0.01)
+        if thin < 2.5:
             continue
         whites = 0
         for y in range(miny, maxy + 1):
