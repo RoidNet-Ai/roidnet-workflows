@@ -74,6 +74,14 @@ jobs:
           flutter-version: ${{ inputs.flutter_version }}
           cache: true
 
+      # A capture draws its frames in Noto Sans merged with Noto Sans Arabic,
+      # built from the runner's own copies at capture time because the test
+      # renderer resolves one face per family and two files cannot cover two
+      # scripts. That merge needs fontTools; without it the run stops and names
+      # the dependency, which is honest and still a capture nobody got.
+      - name: Capture font dependencies
+        run: pip install --quiet fonttools
+
       - name: Dependencies
         run: flutter pub get
 
