@@ -465,6 +465,12 @@ jobs:
           ADMOB_APP_OPEN_ANDROID: ${{ secrets.ADMOB_APP_OPEN_ANDROID }}
           ADMOB_APP_OPEN_IOS: ${{ secrets.ADMOB_APP_OPEN_IOS }}
           DART_DEFINES: ${{ secrets.DART_DEFINES }}
+          # The AdMob app id is not a dart-define: the app's gradle reads it from
+          # the environment to fill the manifest placeholder, and a release whose
+          # placeholder is Google's test id is refused by the app's own guard.
+          # kpssales' build failed exactly there on 22 December, with the defines
+          # line above it showing ADMOB_APP_ID_ANDROID had arrived as a define.
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID_ANDROID }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
@@ -514,6 +520,12 @@ jobs:
           ADMOB_APP_OPEN_ANDROID: ${{ secrets.ADMOB_APP_OPEN_ANDROID }}
           ADMOB_APP_OPEN_IOS: ${{ secrets.ADMOB_APP_OPEN_IOS }}
           DART_DEFINES: ${{ secrets.DART_DEFINES }}
+          # The AdMob app id is not a dart-define: the app's gradle reads it from
+          # the environment to fill the manifest placeholder, and a release whose
+          # placeholder is Google's test id is refused by the app's own guard.
+          # kpssales' build failed exactly there on 22 December, with the defines
+          # line above it showing ADMOB_APP_ID_ANDROID had arrived as a define.
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID_ANDROID }}
           USE_DEFINE: ${{ needs.preflight.outputs.use_define }}
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
