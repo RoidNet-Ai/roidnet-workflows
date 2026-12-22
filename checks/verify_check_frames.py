@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
-"""Fail when any repo's copy of check_frames.py differs from the canonical one.
+"""Fail when any repo's copy of check_frames.py differs from the canonical one,
+and when a repo that ships a store set has no copy at all.
 
 The render has to work offline, so every app keeps its own copy of the banner
 check under store/screenshots/tools/. Copies drift: someone fixes a false
 positive in one repo, or edits a copy directly, and then a check that passes
 means nothing. This verifier compares bytes against checks/check_frames.py in
 this repo.
+
+A repo with a set and no copy used to read as clean, because the caller asked
+"is there a copy?" and skipped when there was none. That is absence reported as
+a pass, which is the failure mode this verifier exists to prevent: five of the
+eight app repos had drifted copies and three had none, and every one of them was
+running a check that looked like the canonical one or looked like nothing.
+
+So a set with no copy is MISSING and fails. A repo with no set at all is NOSET
+and is a note - there is nothing for the check to guard.
 
 Usage:
   verify_check_frames.py <repo-root> [<repo-root> ...]
@@ -19,6 +29,26 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CANON = os.path.join(HERE, "check_frames.py")
 RELPATH = os.path.join("store", "screenshots", "tools", "check_frames.py")
 
+# Where a set lives, in the shapes this fleet uses: rendered frames under
+# store/screenshots/<slot>/<lang>/ and captures under store/captures/.
+SET_SLOTS = ("app-store", "google-play", "graphics", "ipad", "search-ads")
+SET_DIRS = (os.path.join("store", "captures"),
+            os.path.join("test", "goldens"),
+            os.path.join("test", "screenshots"))
+
+
+def has_store_set(root):
+    """True when this repo ships frames or captures, wherever they live."""
+    for slot in SET_SLOTS:
+        d = os.path.join(root, "store", "screenshots", slot)
+        if os.path.isdir(d) and any(f.endswith(".png") for _, _, fs in os.walk(d) for f in fs):
+            return True
+    for rel in SET_DIRS:
+        d = os.path.join(root, rel)
+        if os.path.isdir(d) and any(f.endswith(".png") for f in os.listdir(d)):
+            return True
+    return False
+
 
 def digest(path):
     with open(path, "rb") as f:
@@ -28,7 +58,7 @@ def digest(path):
 def check_repo(root):
     local = os.path.join(root, RELPATH)
     if not os.path.exists(local):
-        return "missing"
+        return "missing" if has_store_set(root) else "noset"
     if digest(local) == digest(CANON):
         return "ok"
     return "drifted"
@@ -43,17 +73,25 @@ def main(argv):
         base = argv[1]
         for name in sorted(os.listdir(base)):
             p = os.path.join(base, name)
-            if os.path.isdir(os.path.join(p, "store", "screenshots", "tools")):
+            # Any repo with a store/ is a candidate: one that ships frames but no
+            # tools directory is exactly the case that used to be skipped.
+            if os.path.isdir(os.path.join(p, "store")):
                 repos.append(p)
     else:
         repos = argv
     bad = 0
+    noset = 0
     for r in repos:
         state = check_repo(r)
+        if state == "noset":
+            noset += 1
+            print("note: no store set, nothing to guard: %s" % r)
+            continue
         if state != "ok":
             bad += 1
             print("%s %s" % (state.upper(), r))
-    print("check_frames copies: %d repos, %d not identical to the canonical file" % (len(repos), bad))
+    print("check_frames copies: %d repos, %d not identical or missing, %d with no set"
+          % (len(repos), bad, noset))
     return 1 if bad else 0
 
 
