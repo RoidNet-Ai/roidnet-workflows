@@ -176,6 +176,7 @@ jobs:
         run: |
           python3 .shared-guard/.github/scripts/store_compliance.py --selftest
           python3 .shared-guard/.github/scripts/seed_ids.py --selftest
+          python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
@@ -196,6 +197,15 @@ jobs:
         env:
           SEED_IDS: ${{ vars.SEED_IDS || 'audit' }}
         run: python3 .shared-guard/.github/scripts/seed_ids.py . --mode=$SEED_IDS
+
+      # An app that ships a question bank its manifest never declares has
+      # content in the APK no user can reach: it ships, it costs size, and it is
+      # invisible from inside the app. Same family as a seed naming an id that
+      # does not exist - something in the repo that does not agree with the
+      # thing that reads it. Warns rather than fails; fleet count on 22 December
+      # was 2 apps and 10 files.
+      - name: No question bank the manifest never declares
+        run: python3 .shared-guard/.github/scripts/bank_manifest.py .
 
       # A future made inside build() is a future started again on every rebuild:
       # a theme change, a rotation, a keyboard opening or a parent's setState all
