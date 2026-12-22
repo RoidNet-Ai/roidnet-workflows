@@ -243,7 +243,11 @@ jobs:
             echo "This app has no screenshot job; the release carries no store set."
             exit 0
           fi
-          info=$(gh run list --workflow "store screenshots" --commit "$GITHUB_SHA" \
+          # Look the run up by the workflow's file, not its display name: the
+          # apps call this file "Screenshots (render + optional Telegram send)",
+          # so a lookup for the name "store screenshots" found nothing and every
+          # release stopped here. Found on kpssales, 22 December.
+          info=$(gh run list --workflow "screenshots.yml" --commit "$GITHUB_SHA" \
                    --limit 1 --json databaseId,status,conclusion)
           id=$(printf '%s' "$info" | python3 -c \
                  "import json,sys; d=json.load(sys.stdin); print(d[0]['databaseId'] if d else '')")
