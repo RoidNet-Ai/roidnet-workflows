@@ -207,15 +207,15 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .shared-guard
-          # store-sheet/checks carries the price gate, which the self-test below runs
-          # by path. With only .github/scripts here the file was never checked out,
-          # so every caller's compliance job died on "can't open
-          # .shared-guard/store-sheet/checks/price_gate.py" - a red that said nothing
-          # about the app it was judging.
-          sparse-checkout: |
-            .github/scripts
-            .github/workflows
-            store-sheet/checks
+          # No sparse checkout. It carried .github/scripts only, while the
+          # self-test ran store-sheet/checks/price_gate.py by path - so the file
+          # was never there and every caller's compliance job died on a missing
+          # file instead of judging the app. Widening it to name the checks only
+          # moved the failure one step along: the price gate imports a sibling
+          # module that was still outside the sparse paths, and the job died on
+          # "No module named 'sheet'". A list of paths a guard needs is a list
+          # somebody has to keep complete; the guard repository is small, so the
+          # checkout carries all of it and there is no list to get wrong.
           persist-credentials: false
 
       # Before it judges the app, it proves it still catches what it is for:
