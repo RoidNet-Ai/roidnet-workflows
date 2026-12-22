@@ -16,6 +16,12 @@ An app with committed store frames and no sheet_config.py cannot be read at all,
 and silence there looks exactly like a pass. Those apps are named as unverified
 rather than skipped; they are a list to migrate, not a red.
 
+An app whose sheet_config.py nothing imports is the mirror case: the copy exists
+and no frame is drawn from it, so it gets a note rather than a red. This step
+runs from the guard commit the app's workflow names, so a change here reaches an
+app on its next run only if that workflow calls the guard at a ref that already
+contains it - a pin at a tag or a SHA has to be moved, a pin at main does not.
+
 Usage:
     price_gate.py APP_ROOT
     price_gate.py --selftest
