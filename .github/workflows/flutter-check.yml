@@ -207,7 +207,14 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .shared-guard
-          sparse-checkout: .github/scripts
+          # store-sheet/checks carries the price gate, which the self-test below runs
+          # by path. With only .github/scripts here the file was never checked out,
+          # so every caller's compliance job died on "can't open
+          # .shared-guard/store-sheet/checks/price_gate.py" - a red that said nothing
+          # about the app it was judging.
+          sparse-checkout: |
+            .github/scripts
+            store-sheet/checks
           persist-credentials: false
 
       # Before it judges the app, it proves it still catches what it is for:
