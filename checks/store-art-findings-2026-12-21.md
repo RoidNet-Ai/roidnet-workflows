@@ -283,3 +283,44 @@ Two ends to close, in order of cheapness:
 2. **The app.** A choice value that does not resolve should render nothing, not the raw
    key. Not changed yet; it is a display decision and belongs to a person, not to a
    store frame. Named here so it is not lost.
+
+## 13. The capture harness silently shoots nothing, and the clock pin that makes it reproducible
+
+Two faults found in renewalguard on 22 December 2026 while shooting at a pinned
+instant. Both live in the copy of the capture harness every app carries, so both
+will hit every app the first time it is re-shot. Fix them where the harness is
+copied from, not once per repo.
+
+**`_shoot` skips a frame whose file already exists.** It returns early when the
+target path is present, which means a re-shoot into a populated capture directory
+writes nothing at all - and then the run fails at teardown with "an animation is
+still running even after the widget tree was disposed", which points at the widget
+tree and not at the empty directory. The tell is that no capture's mtime moves.
+The rule is therefore not tidiness: delete `store/captures` (and
+`store/captures_play`) before every shoot. If the skip is kept, it must be loud -
+name the files it skipped and fail, rather than returning quietly.
+
+**The engine's system-fonts message is a race at teardown.** It arrives on an
+async turn, and when nothing wrote a frame in between it is still pending when the
+tree is disposed, so the run dies with the same animation message. Two changes
+make it stop: pump and settle before the test body returns, and pump the next
+tree straight over the previous one instead of through an empty `SizedBox` that
+gives the queued relayout nowhere to run.
+
+**And the pin that makes a re-shoot reproducible.** A capture that prints dates
+asserts the day it was shot: renewalguard's four captures shot on a different day
+differed from the committed ones in 281 rows out of 2532, every one of them in the
+countdown band, with no commit to blame. The fix, already in petrecords,
+kneerehab and menopausetracker and missing from the other ten:
+
+- `lib/` reads time through `clock.now()` (`package:clock` as a direct
+  dependency), never `DateTime.now()`;
+- `store_shots_test.dart` freezes `kShotAt` with `withClock(Clock.fixed(kShotAt))`;
+- `test/clock_seam_test.dart` fails on a new `DateTime.now()` **and** fails if the
+  capture test stops pinning. A pin without the second half decays: someone adds a
+  read six months later and the captures move for no visible reason.
+
+Proven on renewalguard rather than asserted: two runs at the pin are byte-identical
+across all ten captures; moving the pin eight days changes 1295 rows of the
+signature capture and 1462 of the home capture and leaves the library screen, which
+carries no dates, byte-identical.
