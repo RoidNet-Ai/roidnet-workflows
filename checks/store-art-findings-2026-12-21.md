@@ -306,6 +306,14 @@ The rule is therefore not tidiness: delete `store/captures` (and
 `store/captures_play`) before every shoot. If the skip is kept, it must be loud -
 name the files it skipped and fail, rather than returning quietly.
 
+**A capture test gated behind a define compounds with that skip.** movingday's
+shoot runs only with `--dart-define=CAPTURE_MODE=true`; without it the test
+*skips*, and `_shoot` then writes nothing because the files exist. A plain
+`flutter test` therefore reports success and leaves the old captures in place, so
+the frames are re-rendered from yesterday's data and nothing says so. Whenever a
+harness is gated by a define, the note belongs on the define, and the check before
+believing a run is that the capture mtimes moved.
+
 **The engine's system-fonts message is a race at teardown.** It arrives on an
 async turn, and when nothing wrote a frame in between it is still pending when the
 tree is disposed, so the run dies with the same animation message. Two changes
