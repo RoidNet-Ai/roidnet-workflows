@@ -127,6 +127,20 @@ def walk_tests(root):
     return out
 
 
+def page_index(lib):
+    """class name -> the file that declares it, built once per tree.
+
+    Scanning every file for every candidate class is quadratic on a repo with a
+    thousand Dart files, and a sweep that takes a minute per app is a sweep
+    nobody runs.
+    """
+    idx = {}
+    for rel, text in lib.items():
+        for m in re.finditer(r"class\s+(\w+)\s+extends", text):
+            idx.setdefault(m.group(1), rel)
+    return idx
+
+
 def page_file(lib, cls):
     """The file that declares this widget class."""
     for rel, text in lib.items():
@@ -409,6 +423,7 @@ def analyse(root, verbose=False):
 
     values = spec_values(lib)
     assets = asset_sets(root)
+    index = page_index(lib)
 
     # route table, when the app uses one
     routes = {}
@@ -446,7 +461,7 @@ def analyse(root, verbose=False):
             r"runApp\(\s*(?:const\s+)?(\w+)\s*\(", home_src)
         root_cls = m.group(1) if m else None
         if root_cls:
-            rel = page_file(lib, root_cls)
+            rel = index.get(root_cls)
             if rel:
                 m = re.search(r"home:\s*(\w+)\s*[(,)]", lib[rel])
                 if m:
@@ -463,16 +478,16 @@ def analyse(root, verbose=False):
             if not m:
                 continue
             expr = m.group(1)
-            if page_file(lib, expr):
+            if expr in index:
                 home = expr
                 break
             # home: store.onboarded - the widget is whichever screen the branch
             # builds, and a person lands on one of them, so all of them are seeds
             tail = text[m.end():m.end() + 400]
-            seeds = [c for c in CONST_PAGE.findall(tail) if page_file(lib, c)]
+            seeds = [c for c in CONST_PAGE.findall(tail) if c in index]
             if not seeds:
                 seeds = [c for c in re.findall(r"(?:const\s+)?(\w+)\s*\(", tail)
-                         if page_file(lib, c)]
+                         if c in index]
             if seeds:
                 home = seeds[0]
                 break
@@ -522,7 +537,7 @@ def analyse(root, verbose=False):
     drawn_pages = 0
     while queue:
         cls, how = queue.pop(0)
-        rel = page_file(lib, cls)
+        rel = index.get(cls)
         if rel is None:
             continue
         walked += 1
