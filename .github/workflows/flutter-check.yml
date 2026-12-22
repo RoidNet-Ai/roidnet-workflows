@@ -157,9 +157,14 @@ jobs:
       # eight golden failures behind QA_SHOTS=1; yds runs its thirty-six files
       # one at a time, so "every file green" has stood in for a suite no single
       # command has ever seen. This fails on the first and names the second.
+      #
+      # Lands in audit, and the number is why: a scan of 1,039 apps found 581
+      # whose tests carry a skip, so blocking on the day it lands would red more
+      # than half the fleet at once and bury whatever else was red. TEST_TRUTH=block
+      # flips it for the whole fleet, or for one repo, with no edit here.
       - name: The report says what actually ran
         env:
-          TEST_TRUTH: ${{ vars.TEST_TRUTH || 'block' }}
+          TEST_TRUTH: ${{ vars.TEST_TRUTH || 'audit' }}
         run: |
           if [ "$TEST_TRUTH" = "audit" ]; then
             python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log || \
