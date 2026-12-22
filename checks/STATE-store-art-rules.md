@@ -17,6 +17,17 @@ Branch `checks/store-art-rules`. Started 2026-12-22.
 - The verifier has been shown to fail: one line appended by hand to citation's copy made it report
   DRIFTED and exit 1; restoring the copy made it report clean.
 
+## The copies, and the one that would not go in
+Ten of the eleven copies are pushed to their repo's main. homevault's is committed locally
+(`72e9e2d`) but the push was rejected and merging origin/main hit an add/add conflict in
+`store/screenshots/tools/set_config.py` - origin/main now carries its own copy of that file - so the
+merge was aborted rather than resolved in a hurry. Resolve it by diffing the two set_config.py files
+against the frames the merged tree renders, then push. Re-run
+`python3 checks/verify_rules.py --fleet /tmp/repos` to see where the fleet stands: it also reports
+MISSING for the repos that have no copy yet (asvabprep, collage.arabic, ehliyetsinav, ibsdiary,
+kneerehab, menopausetracker, petrecords). Three of those are another agent's sets; collage.arabic is
+mine and its copy is still to add.
+
 ## Not done
 3. The frame-count rule in `check_frames.py`: read `store/screenshots/tools/set_config.py`, count
    the frames it declares per store per language, compare with the files present, and fail with the
