@@ -38,6 +38,19 @@ worth more than three that come back rejected.
     never a shared bottom line that overrides it. A shared value that wins over the
     thing it was meant to hold clips the last row of the screen, which reads as a
     card cut at the frame edge.
+16. **Every privacy answer appears twice, and the two agree.** The sheet carries the
+    answer as prose and again in the paste-ready block, written at different times
+    from the same facts, so the two are compared row by row, in both languages,
+    before a package is called finished - not skimmed, compared. The dashboard's
+    dated line ("Checked 2026-12-19: Tracking 0, Linked 0, Not Linked 9") is the
+    authority; the prose is what gets corrected to match it. It has shipped once
+    already: attendance, citation, ibsdiary, kneerehab, medicationreminder,
+    menopausetracker, postpartumrecovery and the three ledgers each said, in Arabic,
+    that device identifiers and purchases are linked to the user, against a paste
+    block ticking zero linked boxes and nine not linked; petrecords,
+    renovationledger and weddingledger carried "not linked: no" directly above that
+    list of nine. A reviewer does not have to prove which answer is wrong; noticing
+    that the two disagree is enough.
 
 ## Export sizes
 
