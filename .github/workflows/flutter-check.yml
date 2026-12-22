@@ -238,6 +238,7 @@ jobs:
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
           python3 .shared-guard/.github/scripts/clock_seam.py --selftest
+          python3 .shared-guard/.github/scripts/no_manual_release.py --selftest
 
       # A golden is a picture of a particular day, and nothing said so. On 22
       # December lessonplanner's week-grid shot drew the real Monday, so a
@@ -271,6 +272,17 @@ jobs:
         env:
           BANNER_GUARD: ${{ vars.BANNER_GUARD || 'audit' }}
         run: python3 .shared-guard/.github/scripts/store_compliance.py .
+
+      # A releaseType of MANUAL is approved and then waits for a developer
+      # release nobody performs, and nothing announces it. This is a static
+      # scan, not a gate before a step, because 54 scripts in 25 repos wrote
+      # the value themselves: a check that ran before the submit step read
+      # AFTER_APPROVAL, passed, and then the script created the stuck state.
+      # A script written next month carries no gate at all, and cannot miss
+      # this. Nothing is exempt: a line that needs the string carries
+      # `# no-manual-allow: <reason>` and the exception shows up in the diff.
+      - name: No file writes a releaseType of MANUAL
+        run: python3 .shared-guard/.github/scripts/no_manual_release.py .
 
       # The gates above are only gates while they are wired. A deleted step, a
       # reader pointed at a log nothing writes, a guard checkout that went
