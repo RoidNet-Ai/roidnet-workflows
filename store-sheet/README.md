@@ -115,7 +115,7 @@ it. Three rules, each paid for by a defect that shipped or nearly did:
 
 ## What the kit refuses to do
 
-Four gates, each one paid for by a defect that shipped or nearly did:
+Five gates, each one paid for by a defect that shipped or nearly did:
 
 1. **Palette.** Colours are read from the named constants in the app's own theme
    file. A name that is missing stops the render. A sheet cannot wear another
@@ -129,6 +129,11 @@ Four gates, each one paid for by a defect that shipped or nearly did:
 4. **Prices.** A frame that shows a price must record where it came from in
    `store/seeded.json`, with what has to be re-verified before submission. A
    store screenshot showing a price the app does not charge is a false listing.
+5. **Privacy answers.** Every privacy answer exists twice, as prose in the sheet
+   and again in the paste-ready block, and the kit refuses a package whose two
+   answers disagree when they are compared row by row in both languages. The
+   wording of the rule is `checks/store-frame-checklist.md` item 16; this line is
+   the pointer to it, not a second copy of it.
 
 ## Right-to-left screens
 
