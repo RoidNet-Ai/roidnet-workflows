@@ -278,6 +278,20 @@ jobs:
       - name: No price and no free claim in the store set's copy
         run: python3 .shared-guard/store-sheet/checks/price_gate.py .
 
+      # The render has to work offline, so every app keeps its own copy of the
+      # banner check under store/screenshots/tools/. Copies drift - a fix landed
+      # in one repo, or a copy edited in place - and then a passing check means
+      # nothing. A verifier nobody runs is the same as no verifier, so it runs
+      # here on every app. An app with no store set has no copy to compare and
+      # says so rather than going red.
+      - name: Every copy of the frame check matches the canonical one
+        run: |
+          if [ -f store/screenshots/tools/check_frames.py ]; then
+            python3 .shared-guard/checks/verify_check_frames.py .
+          else
+            echo "no store set in this repo: no check_frames copy to verify"
+          fi
+
       - name: A seed names only ids this app has
         env:
           SEED_IDS: ${{ vars.SEED_IDS || 'audit' }}
