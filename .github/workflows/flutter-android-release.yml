@@ -260,6 +260,26 @@ jobs:
           sed -i "s/^version: .*/version: ${{ inputs.version_name }}+${{ inputs.version_code }}/" pubspec.yaml
           echo "Build version: ${{ inputs.version_name }}+${{ inputs.version_code }}"
 
+      # The private kit, for an app that consumes it instead of copying it.
+      #
+      # A consuming app's pubspec names https://github.com/RoidNet-Ai/engine.git
+      # as a dependency, and the engine stays private: it is the factory, and a
+      # public factory is a public account of how every app in the fleet is made.
+      # The rewrite below puts a token into that URL for the length of this build.
+      # Without it a consuming app renders its screenshots fine and fails HERE, at
+      # pub get - a failure discovered by the one person whose app it is.
+      #
+      # Gated on the secret, and the gate is the point: with no KIT_TOKEN the step
+      # is skipped, which is every app in the fleet today. An insteadOf carrying an
+      # empty token would rewrite every github URL in the build to one that cannot
+      # authenticate, so the gate is what makes this a no-op for an app that does
+      # not consume the kit rather than a new way for every release to fail.
+      - name: Resolve the private kit
+        env:
+          KIT_TOKEN: ${{ secrets.KIT_TOKEN }}
+        if: env.KIT_TOKEN != ''
+        run: git config --global url."https://x-access-token:${KIT_TOKEN}@github.com/".insteadOf "https://github.com/"
+
       - name: Install Dependencies
         run: |
           flutter clean
