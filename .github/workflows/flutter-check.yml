@@ -234,6 +234,7 @@ jobs:
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
           python3 .shared-guard/.github/scripts/gate_wiring.py --selftest
           python3 .shared-guard/.github/scripts/zero_seed.py --selftest
+          python3 .shared-guard/.github/scripts/empty_state.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
 
@@ -306,6 +307,21 @@ jobs:
         env:
           ZERO_SEED: ${{ vars.ZERO_SEED || 'audit' }}
         run: python3 .shared-guard/.github/scripts/zero_seed.py . --mode=$ZERO_SEED
+
+      # A page that draws a list, a chart or a count with nothing in it sells an
+      # app nobody can use: menopausetracker's committed frame
+      # store/captures/en_foods.png reads "0 foods: six FODMAP groups and the
+      # low-FODMAP list" over an empty list, with a search box inviting a search
+      # for nothing. It is drawn by a harness that pumps FoodsPage directly, so
+      # the gate walks from home and follows the tiles a person can tap - a page
+      # behind a false guard is not a route - and it reads the data set from the
+      # app's own spec, never from a fixture. A deliberate first-run empty state
+      # ("Nothing yet. Add your first entry.") is not the defect. Audit by
+      # default; EMPTY_STATE=block flips it for the fleet or one repo.
+      - name: No page draws an empty list, chart or count
+        env:
+          EMPTY_STATE: ${{ vars.EMPTY_STATE || 'audit' }}
+        run: python3 .shared-guard/.github/scripts/empty_state.py . --mode=$EMPTY_STATE
 
       # An app that ships a question bank its manifest never declares has
       # content in the APK no user can reach: it ships, it costs size, and it is

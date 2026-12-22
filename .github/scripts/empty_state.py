@@ -1,0 +1,780 @@
+#!/usr/bin/env python3
+"""Fail when a page shows a list, a chart or a count whose data set is empty.
+
+A store frame exists to show a live app. A page that renders "0 foods: six
+FODMAP groups and the low-FODMAP list" over an empty list, with a search box and
+filter chips inviting a search for nothing, is not a live app - and nothing
+fails: the page builds, the capture succeeds, the pixels are real. Found on 22
+December: menopausetracker's committed frame store/captures/en_foods.png shows
+exactly that, drawn by a harness that pumps FoodsPage directly.
+
+Two rules decide what counts, and they are the reason this is a class and not a
+one-off finding.
+
+1. A screen reached by pumping it directly is not evidence about a screen a
+   person can open. So the walk starts at the home screen and follows the taps a
+   person can make, and it reads the guard on each tile: `if (spec.foods
+   .isNotEmpty)` is a route a user does not have when foods is empty. A page
+   pumped only by a harness is reported as a store-frame defect, never as a
+   route - and a page pumped only by a test that writes no committed frame is
+   not reported at all.
+
+2. A probe that skips the app's own gate is measuring a different app. So the
+   data set is read from the app's own spec - the same const the app imports -
+   never from a test fixture and never from a default in the kit. Where the set
+   cannot be resolved from the app's own tree, the page is named unresolved and
+   the check is audit-only for it; guessing would be the gate that teaches
+   everyone to ignore gates.
+
+What it does NOT call a defect: an empty state that is deliberate. A journal
+that says "Nothing yet. Add your first entry." with a button is a first-run
+screen, not a page selling nothing. The discriminator is the page's own shape: a
+search box or filter chips over an empty set, or a list/count drawn with no
+empty branch at all. An empty branch whose only message is "Nothing found. Try
+another word." is a search result, not a first-run state, and it does not rescue
+the page.
+
+Usage:
+    empty_state.py [ROOT]                 scan an app tree (default: .)
+    empty_state.py --selftest             prove the rule still fires
+    empty_state.py --mode=audit|block     default audit
+    empty_state.py --verbose              name every page it resolved, not only the failures
+"""
+import glob
+import json
+import os
+import re
+import sys
+
+# --- route graph -----------------------------------------------------------
+
+PAGE_CLASS = re.compile(r"class\s+(\w+)\s+extends\s+(?:Stateful|Stateless)Widget")
+INLINE_ROUTE = re.compile(
+    r"MaterialPageRoute(?:<[^>]*>)?\s*\(\s*builder:\s*\([^)]*\)\s*=>\s*(\w+)\s*\(")
+PAGE_BUILD = re.compile(r"\b(\w+Page)\s*\(")
+GOROUTE = re.compile(
+    r"GoRoute\(\s*path:\s*'([^']+)'[^;]{0,400}?builder:\s*\([^)]*\)\s*=>\s*(\w+)\s*\(",
+    re.S)
+NAMED_GO = re.compile(
+    r"(?:context\.(?:go|push|replace|pushReplacement)|"
+    r"Navigator\.(?:of\(context\)\.)?pushNamed|GoRouter\.of\(context\)\.(?:go|push))"
+    r"\s*\(\s*(?:context\s*,\s*)?'([^']+)'")
+OPENER_CALL = re.compile(r"\b(open[A-Z]\w*)\s*!?\s*\(\s*context\s*\)")
+IF_GUARD = re.compile(r"^(\s*)if\s*\((.*)\)\s*\{?\s*$")
+TILE_AFTER_IF = re.compile(
+    r"^\s*(?:ListTile|Card|Padding|InkWell|GestureDetector|TextButton|"
+    r"ElevatedButton|FilledButton|OutlinedButton|SectionLabel)\b")
+
+# --- data set --------------------------------------------------------------
+
+SPEC_DECL = re.compile(r"(?:const\s+)?AppSpec\s+spec\s*=\s*AppSpec\s*\(", re.S)
+ARG_LIST = re.compile(r"(\w+)\s*:\s*\[")
+ARG_BOOL = re.compile(r"(\w+)\s*:\s*(true|false)\b")
+DEFAULT_LIST = re.compile(r"this\.(\w+)\s*=\s*const\s*\[\s*\]")
+DEFAULT_BOOL = re.compile(r"this\.(\w+)\s*=\s*(true|false)\b")
+
+# --- what a page draws -----------------------------------------------------
+
+FOR_IN = re.compile(r"for\s*\(\s*final\s+\w+\s+in\s+([\w.]+(?:\s*\.\s*where\([^)]*\))?)")
+ITEM_COUNT = re.compile(r"itemCount:\s*([\w.]+)")
+LIST_WIDGET = re.compile(r"\b(?:ListView|GridView|SliverList|SliverGrid)\b")
+CHART_WIDGET = re.compile(
+    r"\b(?:PieChart|BarChart|LineChart|CustomPaint|Sparkline|FlChart|"
+    r"CircularProgressIndicator|LinearProgressIndicator)\s*\(")
+COUNT_TEXT = re.compile(r"'([^'\n]*\$\{[^}]*\.length[^}]*\}[^'\n]*)'")
+AFFORDANCE = re.compile(r"\b(?:TextField|SearchBar|SearchAnchor|FilterChip|ChoiceChip)\s*\(")
+EMPTY_BRANCH = re.compile(r"if\s*\(\s*([\w.]+)\s*\.\s*isEmpty\s*\)")
+FILTERED = re.compile(r"([\w.]+)\s*\.\s*where\(")
+LENGTH_OF = re.compile(r"([\w.]+)\s*\.\s*length\b")
+ALIAS = re.compile(r"(?:final|var|const)\s+(\w+)\s*=\s*([\w.]+)(?:\.\s*(?:where|toList|map|toSet)|\s*;|\s*\))")
+CTA = re.compile(
+    r"\b(?:ElevatedButton|FilledButton|TextButton|OutlinedButton|IconButton|"
+    r"FloatingActionButton)\b")
+SEARCH_RESULT_TEXT = re.compile(r"try another|no result|nothing found|لا نتيجة|جرّب", re.I)
+
+# --- files -----------------------------------------------------------------
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def walk_lib(root):
+    out = {}
+    for p in glob.glob(os.path.join(root, "lib", "**", "*.dart"), recursive=True):
+        out[os.path.relpath(p, root)] = read(p)
+    return out
+
+
+def walk_tests(root):
+    out = {}
+    for p in glob.glob(os.path.join(root, "test", "**", "*.dart"), recursive=True):
+        out[os.path.relpath(p, root)] = read(p)
+    return out
+
+
+def page_file(lib, cls):
+    """The file that declares this widget class."""
+    for rel, text in lib.items():
+        if re.search(r"class\s+%s\s+extends" % re.escape(cls), text):
+            return rel
+    return None
+
+
+# --- the app's own data ----------------------------------------------------
+
+
+def spec_values(lib):
+    """Named list/bool arguments of the app's own AppSpec, plus the class defaults.
+
+    Returns {field: 'empty'|'full'|True|False}. A field the app does not pass
+    takes the class default, which is how the app itself sees it.
+    """
+    values = {}
+    defaults = {}
+    for rel, text in lib.items():
+        m = SPEC_DECL.search(text)
+        if m:
+            start = m.end()
+            depth, i = 1, start
+            while i < len(text) and depth:
+                if text[i] == "(":
+                    depth += 1
+                elif text[i] == ")":
+                    depth -= 1
+                i += 1
+            body = text[start:i]
+            for name, _ in ARG_BOOL.findall(body):
+                pass
+            for name, val in ARG_BOOL.findall(body):
+                values[name] = val == "true"
+            for m2 in ARG_LIST.finditer(body):
+                name = m2.group(1)
+                j = m2.end() - 1
+                d = 0
+                while j < len(body):
+                    if body[j] == "[":
+                        d += 1
+                    elif body[j] == "]":
+                        d -= 1
+                        if d == 0:
+                            break
+                    j += 1
+                inner = body[m2.end():j].strip()
+                values[name] = "full" if inner else "empty"
+        for name in DEFAULT_LIST.findall(text):
+            defaults.setdefault(name, "empty")
+        for name, val in DEFAULT_BOOL.findall(text):
+            defaults.setdefault(name, val == "true")
+    for name, val in defaults.items():
+        values.setdefault(name, val)
+    return values
+
+
+def aliases(text):
+    """Local names a page gives to a collection: `final foods = spec.foods.where(...)`."""
+    out = {}
+    for name, source in ALIAS.findall(text):
+        out[name] = source.strip()
+    return out
+
+
+def resolve(expr, values, alias=None, depth=0):
+    """'empty' | 'full' | None for a collection expression the app itself declares."""
+    expr = expr.strip()
+    if alias and expr in alias and depth < 3:
+        return resolve(alias[expr], values, alias, depth + 1)
+    m = re.match(r"(?:c\.)?spec\.(\w+)$", expr)
+    if m:
+        v = values.get(m.group(1))
+        if v in ("empty", "full"):
+            return v
+        if v is True:
+            return "full"
+        return None
+    return None
+
+
+# --- guards ----------------------------------------------------------------
+
+
+def guard_for(lines, idx):
+    """The nearest `if (...)` that governs the line at idx, or ''."""
+    indent = len(lines[idx]) - len(lines[idx].lstrip())
+    for j in range(idx - 1, max(-1, idx - 30), -1):
+        line = lines[j]
+        if not line.strip():
+            continue
+        m = IF_GUARD.match(line)
+        if m and len(m.group(1)) < indent:
+            # a bare `if (cond)` whose body follows, or an if with a brace
+            if m.group(2).strip():
+                return m.group(2).strip()
+    return ""
+
+
+def eval_guard(cond, values, openers):
+    """True / False / None (unknown) for a tile's condition."""
+    if not cond:
+        return True
+    cond = cond.strip()
+    if "||" in cond:
+        parts = [eval_guard(p, values, openers) for p in cond.split("||")]
+        if True in parts:
+            return True
+        return None if None in parts else False
+    if "&&" in cond:
+        parts = [eval_guard(p, values, openers) for p in cond.split("&&")]
+        if False in parts:
+            return False
+        return None if None in parts else True
+    m = re.match(r"^(?:c\.)?spec\.(\w+)\.isNotEmpty$", cond)
+    if m:
+        v = values.get(m.group(1))
+        return None if v is None else v == "full"
+    m = re.match(r"^(?:c\.)?spec\.(\w+)\.isEmpty$", cond)
+    if m:
+        v = values.get(m.group(1))
+        return None if v is None else v == "empty"
+    m = re.match(r"^(?:c\.)?spec\.(\w+)$", cond)
+    if m:
+        v = values.get(m.group(1))
+        return v if isinstance(v, bool) else None
+    m = re.match(r"^(\w+)\s*!=\s*null$", cond)
+    if m:
+        return True if m.group(1) in openers else None
+    if re.match(r"^(\w+)\s*==\s*null$", cond):
+        return None
+    return None
+
+
+# --- what one page renders -------------------------------------------------
+
+
+def page_shape(text):
+    """Each data set a page draws, with how it draws it.
+
+    Evidence, per set: 'list' (a for-in or an itemCount over it), 'count' (its
+    length printed in a sentence), 'filter' (it is the set a search narrows),
+    'branch' (only named in an isEmpty test). A set that is empty and drawn as a
+    list is a blank box; a set that is empty and printed as a count is "0
+    foods"; a set that is empty and narrowed by a search box is the finding.
+    """
+    ev = {}
+
+    def add(expr, kind):
+        expr = re.sub(r"\.\s*length$", "", expr.strip())
+        ev.setdefault(expr, set()).add(kind)
+
+    for m in FOR_IN.finditer(text):
+        add(m.group(1), "each")
+    for m in ITEM_COUNT.finditer(text):
+        add(m.group(1), "list")
+    for m in EMPTY_BRANCH.finditer(text):
+        add(m.group(1), "branch")
+    for m in FILTERED.finditer(text):
+        add(m.group(1), "filter")
+    counts = [m.group(1) for m in COUNT_TEXT.finditer(text)]
+    for c in counts:
+        for m in re.finditer(r"([\w.]+)\s*\.\s*length", c):
+            add(m.group(1), "count")
+    return {
+        "exprs": ev,
+        "aliases": aliases(text),
+        "chart": bool(CHART_WIDGET.search(text)),
+        "counts": counts,
+        "affordance": bool(AFFORDANCE.search(text)),
+        "cta": bool(CTA.search(text)),
+        "empty_branches": [(m.group(1), branch_text(text, m.end()))
+                           for m in EMPTY_BRANCH.finditer(text)],
+    }
+
+
+def render_count(literal):
+    """The sentence as it reads with an empty set: ${x.length} becomes 0."""
+    out = re.sub(r"\$\{[^}]*\.length[^}]*\}", "0", literal)
+    out = re.sub(r"\$\{[^}]*\}", "", out)
+    return out.strip()
+
+
+def branch_text(text, start, span=400):
+    """The words the empty branch shows, near enough to read."""
+    tail = text[start:start + span]
+    found = re.findall(r"'([^'\n]{3,120})'", tail)
+    return found[0] if found else ""
+
+
+def deliberate(shape):
+    """An empty state a person is meant to see, rather than a search with no hits."""
+    if not shape["empty_branches"]:
+        return False
+    for _expr, words in shape["empty_branches"]:
+        if words and not SEARCH_RESULT_TEXT.search(words):
+            if shape["cta"] or re.search(
+                    r"first|add|start|begin|nothing yet|no entries|empty|أضف|ابدأ|لا يوجد",
+                    words, re.I):
+                return True
+    return False
+
+
+# --- the walk --------------------------------------------------------------
+
+
+def analyse(root, verbose=False):
+    """Return (findings, notes). A finding is a dict; notes are counters and text."""
+    lib = walk_lib(root)
+    notes = []
+    if not lib:
+        return [], ["no lib/*.dart in this tree: not a Flutter app, nothing to walk"]
+
+    values = spec_values(lib)
+
+    # route table, when the app uses one
+    routes = {}
+    for rel, text in lib.items():
+        for path, cls in GOROUTE.findall(text):
+            routes[path] = cls
+
+    # home: the widget a person lands on
+    home = None
+    home_src = ""
+    for rel in ("lib/main.dart", "lib/app.dart"):
+        text = lib.get(rel, "")
+        if not text:
+            continue
+        home_src += text
+        m = re.search(r"home:\s*(\w+)\s*\(", text)
+        if m and not home:
+            home = m.group(1)
+        m = re.search(r"initialLocation:\s*'([^']+)'", text)
+        if m and m.group(1) in routes and not home:
+            home = routes[m.group(1)]
+        m = re.search(r"GoRoute\(\s*path:\s*'/'\s*,\s*builder:\s*\([^)]*\)\s*=>\s*(\w+)", text)
+        if m and not home:
+            home = m.group(1)
+        if not home:
+            # the first branch of a shell: the tab a user lands on
+            m = re.search(r"StatefulShellBranch\(\s*routes:\s*\[\s*GoRoute\("
+                          r"\s*path:\s*'[^']+'[^)]*?=>\s*(\w+)", text, re.S)
+            if m:
+                home = m.group(1)
+    if not home:
+        for rel in ("lib/features/home/home_page.dart", "lib/ui/home_page.dart"):
+            if rel in lib:
+                m = PAGE_CLASS.search(lib[rel])
+                if m:
+                    home = m.group(1)
+                    break
+    if not home:
+        return [], ["no home screen found: not walked (named, not skipped)"]
+
+    # opener callbacks the app passes into its home page
+    openers = set()
+    for rel, text in lib.items():
+        for m in re.finditer(r"(open[A-Z]\w*)\s*:", text):
+            openers.add(m.group(1))
+
+    # breadth-first walk
+    seen = {home}
+    queue = [(home, "home")]
+    findings = []
+    walked = 0
+    while queue:
+        cls, how = queue.pop(0)
+        rel = page_file(lib, cls)
+        if rel is None:
+            continue
+        walked += 1
+        text = lib[rel]
+        lines = text.splitlines()
+        shape = page_shape(text)
+
+        # edges this page offers: a page it builds, and a page it navigates to
+        for m in PAGE_BUILD.finditer(text):
+            target = m.group(1)
+            if target == cls:
+                continue
+            idx = text[:m.start()].count("\n")
+            cond = guard_for(lines, idx)
+            verdict = eval_guard(cond, values, openers)
+            if verdict is False:
+                continue
+            if target not in seen:
+                seen.add(target)
+                queue.append((target, "home" if verdict else "home?"))
+
+        for m in INLINE_ROUTE.finditer(text):
+            target = m.group(1)
+            idx = text[:m.start()].count("\n")
+            cond = guard_for(lines, idx)
+            verdict = eval_guard(cond, values, openers)
+            if verdict is False:
+                continue  # the tile is not drawn for this app
+            if target not in seen:
+                seen.add(target)
+                queue.append((target, "home" if verdict else "home?"))
+
+        for path in NAMED_GO.findall(text):
+            target = routes.get(path)
+            if not target:
+                continue
+            idx = text[:text.find(path)].count("\n")
+            cond = guard_for(lines, idx)
+            verdict = eval_guard(cond, values, openers)
+            if verdict is False:
+                continue
+            if target not in seen:
+                seen.add(target)
+                queue.append((target, "home" if verdict else "home?"))
+
+        # judge the page's own data sets
+        alias = shape["aliases"]
+        empty = [(e, kinds) for e, kinds in shape["exprs"].items()
+                 if resolve(e, values, alias) == "empty"]
+        if not empty:
+            if verbose:
+                unknown = [e for e in shape["exprs"]
+                           if resolve(e, values, alias) is None]
+                if unknown:
+                    notes.append("%s (%s): nothing resolved from the app's own spec (%s)"
+                                 % (cls, rel, ", ".join(unknown[:3])))
+            continue
+
+        for expr, kinds in sorted(empty):
+            drawn = kinds & {"list", "count", "filter", "each"}
+            if shape["affordance"] and drawn:
+                verdict = "empty-set-with-search"
+            elif "count" in kinds:
+                verdict = "empty-set-count"
+            elif deliberate(shape):
+                if verbose:
+                    notes.append("%s: empty %s behind a deliberate empty state"
+                                 % (cls, expr))
+                continue
+            elif "list" in kinds:
+                verdict = "empty-set-drawn"
+            else:
+                if verbose:
+                    notes.append("%s: %s is empty but the page draws nothing from it"
+                                 % (cls, expr))
+                continue
+            says = ""
+            if shape["counts"]:
+                english = [c for c in shape["counts"]
+                           if not re.search(r"[\u0600-\u06ff]", c)]
+                says = render_count((english or shape["counts"])[0])
+            elif shape["empty_branches"]:
+                says = shape["empty_branches"][0][1]
+            findings.append({
+                "page": cls,
+                "file": rel,
+                "route": how,
+                "set": expr,
+                "verdict": verdict,
+                "says": says[:160],
+                "chart": shape["chart"],
+            })
+
+    # pages pumped by a harness, which no tap reaches
+    tests = walk_tests(root)
+    harness = harness_pages(tests, lib, seen, values, root)
+    for cls, rel, frame in harness:
+        text = lib[rel]
+        shape = page_shape(text)
+        empty = [e for e in shape["exprs"] if resolve(e, values) == "empty"]
+        if not empty:
+            continue
+        if not (shape["affordance"] or shape["list"] or shape["chart"] or shape["counts"]):
+            continue
+        if deliberate(shape) and not shape["affordance"]:
+            continue
+        says = ""
+        if shape["counts"]:
+            english = [c for c in shape["counts"]
+                       if not re.search(r"[\u0600-\u06ff]", c)]
+            says = render_count((english or shape["counts"])[0])
+        findings.append({
+            "page": cls,
+            "file": rel,
+            "route": "store-frame" if frame else "test-only",
+            "set": empty[0],
+            "verdict": "empty-set-in-store-frame" if frame else "empty-set-pumped-by-test",
+            "says": says[:160],
+            "chart": shape["chart"],
+            "frame": frame,
+        })
+
+    notes.append("%d page(s) walked from %s" % (walked, home))
+    return findings, notes
+
+
+def harness_pages(tests, lib, reached, values, tests_root="."):
+    """(class, file, frame) for pages a test pumps directly, with the frame it writes."""
+    frames = committed_frames(tests_root)
+    out = []
+    for rel, text in tests.items():
+        shots = [(m.start(), m.group(1)) for m in
+                 re.finditer(r"shot\(\s*'([^']+)'", text)]
+        for m in re.finditer(r"(\w+Page)\s*\(", text):
+            cls = m.group(1)
+            if cls in reached:
+                continue
+            target = page_file(lib, cls)
+            if target is None:
+                continue
+            frame = ""
+            after = [name for at, name in shots if at > m.start()]
+            if after and any(after[0] in f for f in frames):
+                frame = after[0]
+            out.append((cls, target, frame))
+    return out
+
+
+def committed_frames(root):
+    """PNG names committed under store/: a frame that ships, not a name in a test."""
+    return [os.path.relpath(p, root) for p in
+            glob.glob(os.path.join(root, "store", "**", "*.png"), recursive=True)]
+
+
+def main(argv):
+    if "--selftest" in argv:
+        return selftest()
+    mode = "audit"
+    for a in argv:
+        if a.startswith("--mode="):
+            mode = a.split("=", 1)[1]
+    verbose = "--verbose" in argv
+    args = [a for a in argv if not a.startswith("-")]
+    root = args[0] if args else "."
+    findings, notes = analyse(root, verbose=verbose)
+    for n in notes:
+        print("note: %s" % n)
+    seen = set()
+    unique = []
+    for f in findings:
+        key = (f["page"], f["file"], f["set"], f["verdict"], f.get("frame", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(f)
+    findings = unique
+    fails = [f for f in findings if f["route"] in ("home", "store-frame")]
+    rest = [f for f in findings if f not in fails]
+    for f in fails:
+        where = f["file"] if f["route"] == "home" else (
+            "store frame %s" % f.get("frame") if f.get("frame") else f["file"])
+        print("::%s file=%s::%s draws %s with nothing in it (%s)%s" % (
+            "error" if mode == "block" else "warning", where, f["page"], f["set"],
+            f["verdict"], (': "%s"' % f["says"]) if f["says"] else ""))
+    for f in rest:
+        print("note: %s (%s) draws %s with nothing in it, reached by %s - audit only" % (
+            f["page"], f["file"], f["set"], f["route"]))
+    if not fails:
+        print("empty state: no page a person can open draws an empty data set")
+        return 0
+    print("empty state: %d page(s) draw an empty data set" % len(fails))
+    return 1 if mode == "block" else 0
+
+
+# --- self-test -------------------------------------------------------------
+
+HOME_UNGUARDED = """import 'package:material_ui/material_ui.dart';
+import '../foods/foods_page.dart';
+
+class HomePage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return ListView(children: [
+      ListTile(
+        title: Text('Foods'),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => FoodsPage(state: state)),
+        ),
+      ),
+    ]);
+  }
+}
+"""
+
+HOME_GUARDED = HOME_UNGUARDED.replace(
+    "      ListTile(\n        title: Text('Foods'),",
+    "      if (spec.foods.isNotEmpty)\n      ListTile(\n        title: Text('Foods'),")
+
+FOODS_PAGE = """import 'package:material_ui/material_ui.dart';
+
+class FoodsPage extends StatefulWidget {
+  const FoodsPage({super.key, required this.state});
+  final AppState state;
+  @override
+  State<FoodsPage> createState() => _FoodsPageState();
+}
+
+class _FoodsPageState extends State<FoodsPage> {
+  String _query = '';
+  @override
+  Widget build(BuildContext context) {
+    final foods = spec.foods.where((f) => f.nameEn.contains(_query)).toList();
+    return Scaffold(
+      body: Column(children: [
+        TextField(onChanged: (v) => setState(() => _query = v)),
+        FilterChip(label: Text('All'), selected: true, onSelected: (_) {}),
+        Text('${spec.foods.length} foods: six FODMAP groups and the low-FODMAP list'),
+        Expanded(
+          child: foods.isEmpty
+              ? Center(child: Text('Nothing found. Try another word.'))
+              : ListView.builder(itemCount: foods.length, itemBuilder: (c, i) => Text('')),
+        ),
+      ]),
+    );
+  }
+}
+"""
+
+JOURNAL_PAGE = """import 'package:material_ui/material_ui.dart';
+
+class LogPage extends StatelessWidget {
+  const LogPage({super.key, required this.state});
+  final AppState state;
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: state.entries.isEmpty
+          ? Center(child: Column(children: [
+              Text('Nothing yet. Add your first entry.'),
+              FilledButton(onPressed: () {}, child: Text('Add entry')),
+            ]))
+          : ListView.builder(itemCount: state.entries.length, itemBuilder: (c, i) => Text('')),
+    );
+  }
+}
+"""
+
+HOME_JOURNAL = HOME_UNGUARDED.replace("FoodsPage", "LogPage").replace(
+    "import '../foods/foods_page.dart';", "import '../log/log_page.dart';")
+
+SPEC_EMPTY = """import 'package:material_ui/material_ui.dart';
+import '../spec.dart';
+
+const AppSpec spec = AppSpec(
+  id: 'demo',
+  nameEn: 'Demo',
+  hasSound: false,
+  proBenefitsEn: ['a'],
+);
+"""
+SPEC_FULL = SPEC_EMPTY.replace("hasSound: false,", "hasSound: false,\n  foods: [\n    FoodEntry(nameEn: 'x'),\n  ],")
+
+SPEC_CLASS = """class AppSpec {
+  const AppSpec({this.foods = const [], this.hasSound = false});
+  final List<FoodEntry> foods;
+  final bool hasSound;
+}
+"""
+
+STORE_HARNESS = """import 'package:flutter_test/flutter_test.dart';
+import '../lib/features/foods/foods_page.dart';
+
+void main() {
+  testWidgets('shots', (tester) async {
+    await pumpPage(FoodsPage(state: state));
+    await shot('foods');
+  });
+}
+"""
+
+PLAIN_TEST = STORE_HARNESS.replace("await shot('foods');", "")
+
+
+def build(base, files):
+    for rel, text in files.items():
+        p = os.path.join(base, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if isinstance(text, bytes):
+            with open(p, "wb") as fh:
+                fh.write(text)
+        else:
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(text)
+
+
+def tree(home, spec, extra=None):
+    files = {
+        "lib/features/home/home_page.dart": home,
+        "lib/data/app_spec.dart": spec,
+        "lib/spec.dart": SPEC_CLASS,
+        "lib/features/foods/foods_page.dart": FOODS_PAGE,
+        "lib/features/log/log_page.dart": JOURNAL_PAGE,
+    }
+    files.update(extra or {})
+    return files
+
+
+def selftest():
+    import tempfile
+    fails = []
+
+    def run(name, files):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, name)
+            build(root, files)
+            return analyse(root)
+
+    # 1. the finding: home routes an empty foods page that offers a search
+    f, _ = run("unguarded", tree(HOME_UNGUARDED, SPEC_EMPTY))
+    if not any(x["verdict"] == "empty-set-with-search" for x in f):
+        fails.append("NOT CAUGHT: a home tile that opens an empty list with a search box")
+
+    # 2. the same page behind a guard that is false for this app: not a route
+    f, _ = run("guarded", tree(HOME_GUARDED, SPEC_EMPTY))
+    if any(x["route"] == "home" for x in f):
+        fails.append("a guarded tile with an empty set was called a route a person has")
+
+    # 3. the same guard with the data present: the route exists, the page is full
+    f, _ = run("guarded-full", tree(HOME_GUARDED, SPEC_FULL))
+    if f:
+        fails.append("a full list behind a true guard was flagged: %s" % f)
+
+    # 4. a journal's first-run empty state is not the defect
+    f, _ = run("journal", tree(HOME_JOURNAL, SPEC_EMPTY))
+    if f:
+        fails.append("a deliberate empty state with a call to action was flagged: %s" % f)
+
+    # 5. a page pumped by a harness that writes a committed frame is a store frame
+    f, _ = run("frame", tree(HOME_GUARDED, SPEC_EMPTY,
+                             {"test/store_shots_test.dart": STORE_HARNESS,
+                              "store/captures/en_foods.png": b"\x89PNG\r\n\x1a\n"}))
+    if not any(x["verdict"] == "empty-set-in-store-frame" for x in f):
+        fails.append("NOT CAUGHT: a store frame drawn from a page nobody can open")
+
+    # 6. the same pump with no frame is a test, not a store defect
+    f, _ = run("plain-test", tree(HOME_GUARDED, SPEC_EMPTY,
+                                  {"test/foods_test.dart": PLAIN_TEST,
+                                   "store/captures/en_foods.png": b"\x89PNG\r\n\x1a\n"}))
+    if [x for x in f if x["route"] in ("home", "store-frame")]:
+        fails.append("a test that writes no frame was reported as a defect: %s" % f)
+
+    # 7. a data set the app does not declare is unresolved, not a finding
+    f, notes = run("unresolved", tree(
+        HOME_UNGUARDED.replace("FoodsPage", "MysteryPage"),
+        SPEC_EMPTY,
+        {"lib/features/foods/foods_page.dart": FOODS_PAGE.replace(
+            "spec.foods", "state.records")}))
+    if any(x["route"] == "home" for x in f):
+        fails.append("an unresolved data set was called a defect: %s" % f)
+
+    if fails:
+        for x in fails:
+            print("::error::empty state self-test failed: %s" % x)
+        return 1
+    print("empty state self-test: an empty list with a search box is caught, a store "
+          "frame drawn from an unreachable page is caught, a guarded tile, a full "
+          "list, a first-run empty state, a plain test and an unresolved set are not")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
