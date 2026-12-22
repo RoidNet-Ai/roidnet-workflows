@@ -89,3 +89,40 @@ Check it per file, on the rendered PNG, not on the harness source.
   captures reproduce at.
 - This list is what a person sees. The other two are what a program can prove. A
   set needs both, and passing the program does not excuse failing the eye.
+
+## The crop starts above the first heading, not under the brand line
+
+Every frame crops the capture at a row so the card opens on the page's own heading
+with nothing sliced above it. The rule is not "just under the brand line" - that is
+only what it looks like on a page that carries the brand line, where the heading is
+the second band of ink.
+
+Read the capture's ink bands before choosing the row. The bands are the groups of
+rows that carry ink, in order, and the crop goes in the gap above the first band that
+belongs to the page's content:
+
+- A page with the brand line: band 1 is the brand line, band 2 is the heading. Crop
+  in the gap between them, a few pixels under the brand line's last row.
+- A page with no brand line - a settings page whose own title replaces the app bar is
+  the common one: band 1 *is* the heading. Crop above it, or the card edge lands
+  inside the title or inside the first row under it, and the frame opens on a sliced
+  word.
+
+Measure the bands in the capture's own pixels, per language. Arabic rows are a
+different height, so one language's number lands inside a row in the other. Scaling
+a phone offset up for the tablet canvas does not work either: the tablet layout puts
+the heading and the caption at different rows, so the scaled value lands between them.
+
+Then look at the card's top edge at 3x before calling it done. A heading sitting 13 px
+inside the edge is fine and reads as the approved phone sets do; a heading whose top
+row is missing is not, and a downscaled thumbnail cannot tell the two apart.
+
+## A frame does not sell
+
+A settings page usually carries the app's purchase card - an unlock button, the
+one-payment line, a privacy paragraph that names the unlock. Store frames carry no
+purchase, free-tier or limitation language, so a frame that would show that section
+stops before it: crop the card's bottom edge into the blank band above the purchase
+card, and let the page read as continuing below the frame. Choose a frame whose
+caption is carried by what remains - export and backup rows under "your budget leaves
+as a file you own" - rather than one that needs the selling card to make sense.
