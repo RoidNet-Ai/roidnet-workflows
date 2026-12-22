@@ -189,11 +189,58 @@ def aliases(text):
     return out
 
 
-def resolve(expr, values, alias=None, depth=0):
+ASSET_SKIP = (".git", "build", ".dart_tool", "Pods", "node_modules", "ios", "android")
+
+
+def asset_sets(root):
+    """{name: 'empty'|'full'|'mixed'} for every list the app ships in assets/.
+
+    Half the fleet declares its content as JSON rather than as a const spec: a
+    question bank, a chapter list, a tool list. The page draws `questions` or
+    `bank.sections`; the asset is the only place that says whether there is
+    anything in it. A name that appears as both an empty and a filled list is
+    mixed and resolves to nothing, because a rule that guesses is the gate that
+    teaches everyone to ignore gates.
+    """
+    seen = {}
+    for path in glob.glob(os.path.join(root, "assets", "**", "*.json"), recursive=True):
+        try:
+            if os.path.getsize(path) > 8 * 1024 * 1024:
+                continue
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        stack = [data]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, dict):
+                for key, val in node.items():
+                    if isinstance(val, list):
+                        seen.setdefault(key, set()).add(bool(val))
+                    elif isinstance(val, (dict, list)):
+                        stack.append(val)
+            elif isinstance(node, list):
+                stack.extend(node)
+    out = {}
+    for key, flags in seen.items():
+        out[key] = "full" if flags == {True} else ("empty" if flags == {False} else "mixed")
+    return out
+
+
+def from_assets(expr, assets):
+    """The set a page names, if the app's own assets declare a list by that name."""
+    name = re.split(r"[.]", expr.strip())[-1]
+    name = re.sub(r"\(.*$", "", name)
+    verdict = assets.get(name)
+    return None if verdict in (None, "mixed") else verdict
+
+
+def resolve(expr, values, alias=None, depth=0, assets=None):
     """'empty' | 'full' | None for a collection expression the app itself declares."""
     expr = expr.strip()
     if alias and expr in alias and depth < 3:
-        return resolve(alias[expr], values, alias, depth + 1)
+        return resolve(alias[expr], values, alias, depth + 1, assets)
     m = re.match(r"(?:c\.)?spec\.(\w+)$", expr)
     if m:
         v = values.get(m.group(1))
@@ -202,6 +249,8 @@ def resolve(expr, values, alias=None, depth=0):
         if v is True:
             return "full"
         return None
+    if assets:
+        return from_assets(expr, assets)
     return None
 
 
@@ -338,6 +387,7 @@ def analyse(root, verbose=False):
         return [], ["no lib/*.dart in this tree: not a Flutter app, nothing to walk"]
 
     values = spec_values(lib)
+    assets = asset_sets(root)
 
     # route table, when the app uses one
     routes = {}
@@ -473,15 +523,15 @@ def analyse(root, verbose=False):
         # judge the page's own data sets
         alias = shape["aliases"]
         resolved += sum(1 for e in shape["exprs"]
-                        if resolve(e, values, alias) is not None)
+                        if resolve(e, values, alias, assets=assets) is not None)
         if shape["exprs"]:
             drawn_pages += 1
         empty = [(e, kinds) for e, kinds in shape["exprs"].items()
-                 if resolve(e, values, alias) == "empty"]
+                 if resolve(e, values, alias, assets=assets) == "empty"]
         if not empty:
             if verbose:
                 unknown = [e for e in shape["exprs"]
-                           if resolve(e, values, alias) is None]
+                           if resolve(e, values, alias, assets=assets) is None]
                 if unknown:
                     notes.append("%s (%s): nothing resolved from the app's own spec (%s)"
                                  % (cls, rel, ", ".join(unknown[:3])))
@@ -528,7 +578,8 @@ def analyse(root, verbose=False):
     for cls, rel, frame in harness:
         text = lib[rel]
         shape = page_shape(text)
-        empty = [e for e in shape["exprs"] if resolve(e, values) == "empty"]
+        empty = [e for e in shape["exprs"]
+                 if resolve(e, values, assets=assets) == "empty"]
         if not empty:
             continue
         drawn = any(kinds & {"list", "count", "filter", "each"}
