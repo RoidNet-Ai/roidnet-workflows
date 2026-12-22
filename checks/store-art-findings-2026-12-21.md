@@ -265,3 +265,21 @@ than discovered.
 <captures_commit>..HEAD -- lib pubspec.yaml pubspec.lock assets store/captures`
 must print 0. "Reproduced once" is a proof at a moment; that number is the proof at
 upload.
+
+## 12. Fallbacks to make honest
+
+A fallback that renders a database key as if it were a label is worse than one that
+renders nothing: the frame looks right and says something the app never says. Found
+on petrecords, where a fixture value that was not a spec id printed `groom` in a list
+of capitalised categories while the app itself was correct.
+
+Two ends to close, in order of cheapness:
+
+1. **The capture harness.** Done on petrecords: `test/fixture_ids_test.dart` reads the
+   spec's choice ids and every `'<field>': '<value>'` in the `*shots_test.dart` files
+   and fails if a value is not an id. It reads the same files the capture reads, so it
+   cannot drift from them. Copy it into the other seven when their capture harness is
+   next touched.
+2. **The app.** A choice value that does not resolve should render nothing, not the raw
+   key. Not changed yet; it is a display decision and belongs to a person, not to a
+   store frame. Named here so it is not lost.
