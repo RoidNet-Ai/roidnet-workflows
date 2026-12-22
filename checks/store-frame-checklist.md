@@ -60,6 +60,26 @@ background extended, and render Apple at 1320x2868 from the same capture.
 Check it per file, not per repo: one canvas size in the harness does not prove
 every PNG in the set is that size, and a hand-placed frame can differ.
 
+## No debug banner, and a check that proves it
+
+Flutter draws a debug banner in a debug build: a red-bordered white ribbon across
+a top corner, with the word DEBUG on it, rotated 45 degrees and half covered by
+its own ribbon. It is not part of the app and it must never be in a store frame.
+It is the first thing a reviewer sees and it marks the image as unfinished.
+
+- The app usually turns it off. `MaterialApp(debugShowCheckedModeBanner: false)`
+  in `lib/app.dart` is the app's job.
+- A capture harness that builds its own `MaterialApp` has to set the same flag.
+  A harness that forgets it produces frames that are correct in every other way
+  and fatal in this one. It only shows on a frame that starts at the app's row 0,
+  which is usually the home frame, so a set can look clean and still carry one.
+- A flag can be dropped again by the next person, so the render checks pixels:
+  `store/screenshots/tools/check_frames.py <out dir>` fails when it finds the
+  ribbon's border, a thin line of saturated red at 45 degrees at least 140 px
+  long. The render calls it and refuses to finish when it flags a frame.
+
+Check it per file, on the rendered PNG, not on the harness source.
+
 ## How this sits next to the other checks
 
 - `store-art-findings-2026-12-21.md` section 10 is the crop standard: nothing may be
