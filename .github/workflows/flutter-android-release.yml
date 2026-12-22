@@ -304,7 +304,15 @@ jobs:
             if [ -f "$f" ]; then shots_wf="$f"; break; fi
           done
           if [ -z "$shots_wf" ]; then
-            shots_wf="$(grep -rl 'actions/upload-artifact' .github/workflows/*.yml 2>/dev/null | head -1 || true)"
+            # A workflow is a screenshot job only if it says so. Taking the first
+            # file that uploads an artifact found ios-build.yml on
+            # agecalculator.hijri and made the guard look for a store set in an
+            # IPA upload.
+            for f in .github/workflows/*.yml; do
+              case "$(basename "$f")" in
+                *screenshot*) shots_wf="$f"; break ;;
+              esac
+            done
           fi
           if [ -z "$shots_wf" ]; then
             echo "This app has no screenshot job; the release carries no store set."
