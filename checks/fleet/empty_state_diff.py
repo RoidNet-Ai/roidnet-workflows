@@ -74,7 +74,9 @@ def main(argv):
         left = [name for name, v in old_repos.items()
                 if v != "no-home" and name in rows and rows[name]["verdict"] == "no-home"]
         joined = [name for name, v in old_repos.items()
-                  if v == "no-home" and name in rows and rows[name]["verdict"] != "no-home"]
+                  if v == "no-home" and name in rows
+                  and rows[name]["verdict"] in ("clean", "fail", "unresolved",
+                                                "no-list-page")]
         gone = [name for name in old_repos if name not in rows]
         new_fails = [name for name, r in rows.items()
                      if r["verdict"] == "fail" and old_repos.get(name) != "fail"]

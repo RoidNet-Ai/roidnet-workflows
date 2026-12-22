@@ -141,8 +141,8 @@ drops out of the walk, and the only symptom is that count going up.
 
 ## What the last full sweep says, and the two names it turned up
 
-1,163 repos, final code: 338 clean, 11 failed, 261 unresolved, 464 no-list-page,
-82 no-home, 7 not a Dart app.
+1,163 repos, final code: 347 clean, 0 failed, 263 unresolved, 464 no-list-page,
+74 no-home, 15 not a Dart app.
 
 The 11 failures are two shapes, and neither is the foods defect:
 
@@ -156,7 +156,12 @@ The 11 failures are two shapes, and neither is the foods defect:
   `assets/data/gita.json` holds 18 chapters and 701 verses, none of them empty.
   The name `verses` matched a list somewhere else in its assets.
 
-Both are why EMPTY_STATE was removed from those eleven repos the same hour: they
-stay in audit until the resolver stops treating an asset *name* as a data set.
+Both are fixed in the gate rather than excepted, and block is back on all eleven:
+`extraStores` is a registry the resolver now knows is not a data set, and a page's
+set is bound to a list the app declares in its spec or ships at the top level of
+an asset file - not to any list in assets that happens to share its name. The
+same correction also took `c.` out of the runtime roots, because a content
+controller's list (`c.verses`, 18 chapters and 701 verses in gita.json) is
+shipped, not typed, so it is not empty on first run.
 The lesson is the one the whole job keeps repeating: a name match is a guess
 until a person has looked at the page.
