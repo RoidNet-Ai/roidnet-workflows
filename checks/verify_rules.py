@@ -7,9 +7,9 @@ that app's own geometry notes instead of in a repo they do not have open. A copy
 that drifts is a rule that no longer says what the canonical one says, which is
 how the check_frames copies drifted before this verifier existed.
 
-Each repo carries the copy at store/screenshots/RULES.md, or at store/RULES.md
-for a repo whose store set lives under fastlane/ and whose geometry notes are in
-store/MEASUREMENTS.md.
+Each repo carries the copy at RULES.md inside whatever directory its set lives
+in - store/screenshots/, store/art/, store/artwork/, fastlane/screenshots/, or
+store/ itself.
 
 Usage:
   verify_rules.py <repo-root> [<repo-root> ...]
@@ -21,10 +21,17 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CANON = os.path.join(HERE, "store-art-rules.md")
-RELPATHS = (
-    os.path.join("store", "screenshots", "RULES.md"),
-    os.path.join("store", "RULES.md"),
+# Where a repo's set actually lives, so a repo that keeps its art somewhere else
+# does not have to move files to be checkable. Each candidate is a set root that
+# may hold the copy.
+SET_ROOTS = (
+    os.path.join("store", "screenshots"),
+    os.path.join("store", "art"),
+    os.path.join("store", "artwork"),
+    os.path.join("fastlane", "screenshots"),
+    "store",
 )
+RELPATHS = tuple(os.path.join(root, "RULES.md") for root in SET_ROOTS)
 
 
 def digest(path):
