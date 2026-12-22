@@ -271,7 +271,17 @@ about to receive the commit. Three things:
    open, premium content unlocked. This is the third variant of one problem: a rule
    lands, the code it governs is not brought into line, and the repo goes red or ships
    the state the rule exists to prevent.
-5. **A commit that deletes far more than it adds is refused** (over 20 lines, and more
+5. **A capture harness that returns early when the frame already exists is refused.**
+   `if (File(path).existsSync()) return;` at the top of `_shoot` makes a capture run
+   write nothing and still go green: the committed set stays at whatever age it was,
+   and byte-identical output then reads as a set that is current. The check after a
+   capture run is that the capture files changed, never that the run was green. The
+   checker is `checks/capture_guard.py`; it fires only on a positive existence test
+   whose body is a bare `return;`, so the inverses that are correct code stay quiet (a
+   font that is not there is not loaded, the capture directory chosen by existence).
+   `python3 checks/capture_guard.py --selftest` proves it fires, stays quiet, and fails
+   if this gate stops calling it.
+6. **A commit that deletes far more than it adds is refused** (over 20 lines, and more
    gone than gained), because that is the shape of a whole-file rewrite rather than an
    edit. The cause it was written for: a sparse checkout keeps a tracked file out of
    the working tree, so writing what looks like a new file silently deletes the real

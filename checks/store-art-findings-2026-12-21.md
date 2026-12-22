@@ -293,9 +293,27 @@ copied from, not once per repo.
 
 And be plain about the weak link: there is no shared copy of the capture test, so
 this file is the only carrier. A repo whose owner never reads it never gets the
-fix - the fault survives in thirteen places because reading is voluntary. Whoever
-next copies a harness into a new repo carries these three changes with the copy,
-and whoever touches a repo that has a harness checks for them by hand.
+fix. Measured on 22 December 2026, not remembered: nine repos carried the skip,
+all nine are fixed, none remains. The four found that day are citation 9532375,
+coparenting a1096d4, renewalguard 4773240 and rentledger 0fa172e; the five found
+before them are petrecords ccd4cab, weddingledger eff7cc5, ibsdiary be60e0c and
+the two that were fixed without a separate commit of their own.
+
+The count is checkable, and how it was checked belongs here, because a rule that
+says "we swept the fleet" without saying how is a rule nobody can check. Code
+search is not available for this org: it returns zero even on a known file in a
+public repo (`repo:RoidNet-Ai/petrecords filename:store_shots_test.dart` ->
+total_count 0), so an hour can be lost proving that. The sweep instead enumerated
+the org over REST (1,164 repos), pulled every repo's recursive git tree (1,164 of
+1,164, no failures), and scanned every .dart file under test/, tool/,
+integration_test/, bin/ and scripts/ - 9,147 files in 1,063 repos. Run it the same
+way and you should get the same nothing.
+
+Since 22 December the copy is guarded at push time instead of by reading:
+`checks/capture_guard.py` refuses a capture harness whose body returns early on a
+positive existence test, and `checks/prepush_gate.sh` runs it on the staged
+harness as step 3c. A repo that adds the guard now fails its own push, which is
+the difference between stopping the next copy and finding the last one.
 
 **`_shoot` skips a frame whose file already exists.** It returns early when the
 target path is present, which means a re-shoot into a populated capture directory

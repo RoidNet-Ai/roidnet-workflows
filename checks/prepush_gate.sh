@@ -126,6 +126,36 @@ if [ -n "$touched_lib" ]; then
   fi
 fi
 
+# 3c. a capture harness that returns early when the frame already exists. The guard
+#     makes a capture run write nothing and still go green: the committed set stays
+#     at whatever age it already was, and byte-identical output then reads as a set
+#     that is current. Nine repos carried it on 22 December 2026; this stops the next
+#     copy instead of finding the last one.
+# The candidate test is a staged test/ or tool/ file that draws a widget tree to an
+# image. The checker decides: it fires only on a positive existence test whose body
+# is a bare `return;`, so the inverses that are correct code stay quiet (a font that
+# is not there is not loaded, the capture directory is chosen by existence).
+if [ -n "$touched" ]; then
+  harness=$(printf '%s\n' "$touched" | grep -E '(^|/)(test|tool|integration_test)/.*\.dart$' | xargs -r grep -l 'toImage(' 2>/dev/null || true)
+  if [ -n "$harness" ]; then
+    checker="$(cd "$(dirname "$0")" && pwd)/capture_guard.py"
+    [ -f "$checker" ] || checker=checks/capture_guard.py
+    if [ ! -f "$checker" ]; then
+      say "REFUSED: a capture harness is staged and capture_guard.py is not in this repo"
+      say "  copy checks/capture_guard.py beside prepush_gate.sh: without it this gate"
+      say "  cannot tell a helper that writes from one that silently skips."
+      fail=1
+    elif ! python3 "$checker" $harness; then
+      say "REFUSED: a capture helper returns early when the output already exists"
+      say "  delete the guard: the helper must always write, or throw when it cannot."
+      say "  a skip leaves the set stale and the run green, and the log cannot tell them apart."
+      fail=1
+    else
+      say "capture guard ok ($(echo "$harness" | wc -l | tr -d ' ') harness file(s))"
+    fi
+  fi
+fi
+
 # 4. a commit that deletes far more than it adds is a rewrite, not an edit. A sparse
 #    checkout keeps a tracked file out of the working tree, so writing "a new" file is
 #    really a whole-file deletion: that is how a 167-line README became a 6-line one and
