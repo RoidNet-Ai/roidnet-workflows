@@ -1,0 +1,126 @@
+name: Store capture
+
+# The one place a capture runs, so the check that says it wrote something has
+# somewhere to run. Before this, capture jobs lived in each app: cdlprep had
+# screenshots.yml, budgetplanner store_images.yml, and movingday had none at all
+# - its capture was run by hand, which is why a run that wrote nothing went
+# unseen for as long as it did. A gate in CI cannot see a capture CI never runs.
+#
+# Call it from an app:
+#
+#   jobs:
+#     capture:
+#       uses: RoidNet-Ai/roidnet-workflows/.github/workflows/store-capture.yml@main
+#       with:
+#         capture_command: flutter test test/store_shots_test.dart --update-goldens
+#         artifact_dirs: store/frames
+#
+# What it guarantees, in order: the capture runs; then the frames it owes are
+# compared against the ones the repo holds. A run that wrote nothing fails. A
+# committed frame it did not rewrite fails, named. A frame the repo does not hold
+# fails unless it is named in allow_new, because an uncommitted frame is a frame
+# nobody has looked at.
+#
+# What it does not do: decide that the frames are good. Pixels are a human's
+# question - ribbon_check.py and the capture check own the parts of it that can
+# be mechanised.
+
+on:
+  workflow_call:
+    inputs:
+      capture_command:
+        description: The command that writes the captures (run from the repo root)
+        required: true
+        type: string
+      artifact_dirs:
+        description: Space-separated directories the capture writes
+        required: false
+        type: string
+        default: 'store/frames'
+      allow_new:
+        description: Comma-separated frame paths this run is allowed to add
+        required: false
+        type: string
+        default: ''
+      dart_defines:
+        description: Extra --dart-define pairs for the capture command
+        required: false
+        type: string
+        default: ''
+      flutter_version:
+        description: Flutter SDK version
+        required: false
+        type: string
+        default: '3.50.3'
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # lfs: true is not optional. Every size and provenance check in the fleet
+      # passes a 131-byte LFS pointer, and only a capture that decodes pixels
+      # notices - one missing flag was the actual bug behind seven apps.
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ inputs.flutter_version }}
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      # The marker is what makes "wrote nothing" different from "wrote the same
+      # bytes": a file older than the marker was not written by this run.
+      - name: Mark the start
+        run: touch /tmp/capture-start
+
+      - name: Capture
+        env:
+          DART_DEFINES: ${{ inputs.dart_defines }}
+        run: |
+          set -o pipefail
+          if [ -n "$DART_DEFINES" ]; then
+            export FLUTTER_TEST_ARGS=""
+            for d in $DART_DEFINES; do export FLUTTER_TEST_ARGS="$FLUTTER_TEST_ARGS --dart-define=$d"; done
+          fi
+          ${{ inputs.capture_command }}
+
+      - name: Check out the guard from this workflow's own commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-guard
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      # The gate that would have caught movingday: a capture gated behind a
+      # define, and a helper that skips when its output already exists, together
+      # producing a confident green over a directory that was never written.
+      - name: The capture wrote what it owes
+        run: |
+          args=""
+          for d in ${{ inputs.artifact_dirs }}; do
+            args="$args --artifacts $d"
+          done
+          if [ -n "${{ inputs.allow_new }}" ]; then
+            args="$args --allow-extra ${{ inputs.allow_new }}"
+          fi
+          python3 .shared-guard/.github/scripts/test_truth.py $args --newer-than /tmp/capture-start
+
+      - name: Keep the frames this run wrote
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures
+          path: |
+            ${{ inputs.artifact_dirs }}
+          if-no-files-found: error

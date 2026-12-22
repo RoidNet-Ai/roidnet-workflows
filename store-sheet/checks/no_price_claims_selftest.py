@@ -36,6 +36,9 @@ CASES = [
     ('ar search new', 'pass', lambda: G.no_price_claims_in_brand({'search': {'ar': '728 سؤالًا للتدريب عبر غرف المرضى'}})),
     ('currency', 'fire', lambda: G.no_price_claims_in_brand({'search': {'en': 'From $2.99 a month'}})),
     ('score is not a claim', 'pass', lambda: G.no_price_claims_in_brand({'search': {'en': '80% to pass · 74% accuracy'}})),
+    ('eyes-free is not a claim', 'pass', lambda: G.no_price_claims([{'capture': 'c', 'pill': 'EYES-FREE SESSION', 'lines': [[('A tone, a buzz,', False)]]}], 'en')),
+    ('hands-free is not a claim', 'pass', lambda: G.no_price_claims_in_brand({'brand': {'en': ('Trainer', 'Tag', ['hands-free sessions'])}})),
+    ('a free trial still fires', 'fire', lambda: G.no_price_claims([{'capture': 'c', 'pill': 'NO ACCOUNT', 'lines': [[('Two weeks free,', False)]]}], 'en')),
 ]
 
 bad = 0

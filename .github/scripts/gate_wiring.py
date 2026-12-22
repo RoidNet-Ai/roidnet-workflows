@@ -187,16 +187,28 @@ def main(argv):
         return selftest()
     workflow = '.github/workflows/flutter-check.yml'
     app = None
+    capture = None
     i = 0
     while i < len(argv):
         if argv[i] == '--workflow' and i + 1 < len(argv):
             workflow = argv[i + 1]; i += 2; continue
         if argv[i] == '--app' and i + 1 < len(argv):
             app = argv[i + 1]; i += 2; continue
+        if argv[i] == '--capture-workflow' and i + 1 < len(argv):
+            capture = argv[i + 1]; i += 2; continue
         i += 1
     fails, notes = check_workflow(workflow)
     for n in notes:
         print(f'note: {n}')
+    if capture:
+        text = read(capture)
+        if 'test_truth.py' not in text:
+            fails.append(f'wiring: {os.path.basename(capture)} does not call the artifact '
+                         f'half of test_truth, so a capture that wrote nothing passes')
+        elif 'touch /tmp/capture-start' not in text and 'capture-start' not in text:
+            fails.append(f'wiring: {os.path.basename(capture)} reads a marker nothing touches')
+        else:
+            print('note: capture workflow calls the artifact half and marks its own start')
     if app:
         f2, n2 = check_caller(app)
         fails += f2

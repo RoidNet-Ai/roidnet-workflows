@@ -128,6 +128,13 @@ _CLAIM = re.compile(
     re.I)
 
 
+# "eyes-free", "hands-free", "vape-free" describe what a screen asks of you, not
+# what it costs. pelvicfloortrainer's "EYES-FREE SESSION" and quitvaping's own
+# name are that shape, and a rule that reads them as price claims is a rule that
+# refuses correct copy.
+_COMPOUND_FREE = re.compile(r'\b[\w]+-free\b|\bfree-[\w]+\b', re.I)
+
+
 def _caption_text(frame):
     return ' '.join([frame.get('pill') or '', frame.get('sub') or '',
                      frame.get('line') or ''] +
@@ -138,7 +145,7 @@ def no_price_claims(frames, lang=''):
     """A caption says what the app gives, never what it costs or that part is free."""
     bad = []
     for index, frame in enumerate(frames, start=1):
-        text = _caption_text(frame)
+        text = _COMPOUND_FREE.sub(' ', _caption_text(frame))
         hit = _CLAIM.search(text)
         if hit:
             bad.append(f'frame {index} ({lang}): "{hit.group(0)}" in "{text.strip()[:70]}"')
@@ -163,7 +170,7 @@ def no_price_claims_in_brand(config):
             pairs = ([('brand name', name), ('tagline', tagline)] + pairs +
                      [(f'chip {i}', c) for i, c in enumerate(chips or [], start=1)])
         for label, text in pairs:
-            hit = _CLAIM.search(text or '')
+            hit = _CLAIM.search(_COMPOUND_FREE.sub(' ', text or ''))
             if hit:
                 bad.append(f'{lang} {label}: "{hit.group(0)}" in "{text}"')
     if bad:

@@ -82,7 +82,7 @@ def read(path):
         return ""
 
 
-def judge(logs, require_single_run=False):
+def judge(logs, require_single_run=False, require_log=True):
     """Return (failures, notes)."""
     fails, notes = [], []
     totals = [0, 0, 0]
@@ -110,7 +110,7 @@ def judge(logs, require_single_run=False):
         if skipped:
             fails.append(f"{path}: {skipped} test(s) skipped - a skipped test is a check "
                          f"that did not happen, and the suite still reads green")
-    if not logs:
+    if not logs and require_log:
         fails.append("no test log was given, so nothing was read")
     if len(logs) > 1:
         msg = (f"grouping: {len(logs)} separate runs, so no single run ever saw the whole "
@@ -307,7 +307,7 @@ def main(argv):
         if a == "--allow-extra" and nxt:
             allow_extra += [x.strip() for x in nxt.split(",") if x.strip()]; i += 2; continue
         i += 1
-    fails, notes = judge(logs, require_single)
+    fails, notes = judge(logs, require_single, require_log=not artifacts)
     for n in notes:
         print(f"note: {n}")
     for d in artifacts:
