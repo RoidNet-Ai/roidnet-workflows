@@ -52,7 +52,16 @@ Usage:
     clock_seam.py [ROOT] --mode=auto|block|audit
     clock_seam.py --selftest                prove the rule still fires
     clock_seam.py --verbose                 name every read, exempt ones included
+
+The self-test never prints an annotation. Its fixtures run the same report() the
+real tree does, and a `::error file=lib/features/home/home_page.dart` line printed
+from a fixture is an annotation GitHub attaches to that path in the app's own
+repository - which is how, on 22 December, a passing guard step put a red
+annotation on a file the app does not even have. The self-test captures the
+report's output, asserts it carries no annotation, and prints a plain line.
 """
+import contextlib
+import io
 import os
 import re
 import sys
@@ -208,7 +217,13 @@ def report(root, mode, verbose=False):
         print("clock seam: %s has %d golden file(s) and no direct date read in lib/"
               % (name, len(goldens)))
         return 0
-    for rel, n, line in live:
+    # GitHub keeps ten annotations of each level per step and drops the rest, so
+    # the first ten are annotated and every further read is a plain line: a list
+    # that stops at ten without saying so is the silence-as-a-pass shape again.
+    for i, (rel, n, line) in enumerate(live):
+        if i >= 10:
+            print("  also %s:%d  %s" % (rel, n, line))
+            continue
         if verdict == "fail":
             print("::error file=%s,line=%d::%s reads DateTime.now directly and %s has %d "
                   "golden file(s): the picture is of the day the test ran. Move the read "
@@ -218,6 +233,9 @@ def report(root, mode, verbose=False):
             print("::warning file=%s,line=%d::%s reads DateTime.now directly and %s has %d "
                   "golden file(s), so a capture on another day moves them. To-do: move "
                   "the read behind a seam and pin the shot." % (rel, n, rel, name, len(goldens)))
+    if len(live) > 10:
+        print("clock seam: %d further read(s) listed above as plain lines, past the ten "
+              "annotations a step can carry" % (len(live) - 10))
     print("clock seam: %s has %d golden file(s) and %d direct date read(s) in lib/ - %s"
           % (name, len(goldens), len(live), "failing" if verdict == "fail" else "warning only"))
     return 1 if verdict == "fail" else 0
@@ -262,6 +280,20 @@ def selftest():
         if not cond:
             fails.append("%s%s" % (label, ": " + str(detail) if detail else ""))
 
+    def quietly(root, mode):
+        """Run the real report against a fixture and keep its annotations out.
+
+        A fixture is a made-up tree with made-up paths, and a printed
+        `::error file=...` line is an annotation GitHub attaches to that path in
+        the app's own repository - a red mark from a passing step. So the report
+        runs with its output captured, and what it would have printed is checked
+        in the buffer instead of in the log.
+        """
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = report(root, mode)
+        return code, buf.getvalue()
+
     plain = tree("plain", {
         "pubspec.yaml": pub("unmigrated"),
         "lib/features/home/home_page.dart": "DateTime build() => DateTime.now();\n",
@@ -271,11 +303,17 @@ def selftest():
     expect("a golden and a direct read in an unmigrated repo warns", v == "warn", v)
     expect("the warning names the file and line", live and live[0][0].endswith("home_page.dart")
            and live[0][1] == 1, live)
-    expect("reporting a warning does not fail the build", report(plain, "auto") == 0)
+    code, out = quietly(plain, "auto")
+    expect("reporting a warning does not fail the build", code == 0, code)
+    expect("the warning was an annotation, kept out of the log",
+           out.splitlines() and out.splitlines()[0].startswith("::warning file="), out[:80])
 
     v, _, _, _, _ = judge(plain, "block")
     expect("the same tree fails under --mode=block", v == "fail", v)
-    expect("reporting a failure exits non-zero", report(plain, "block") == 1)
+    code, out = quietly(plain, "block")
+    expect("reporting a failure exits non-zero", code == 1, code)
+    expect("the failure was an annotation, kept out of the log",
+           out.splitlines() and out.splitlines()[0].startswith("::error file="), out[:80])
 
     v, _, _, _, _ = judge(plain, "audit")
     expect("--mode=audit warns", v == "warn", v)
@@ -287,7 +325,7 @@ def selftest():
     })
     v, _, _, _, _ = judge(migrated, "auto")
     expect("a migrated repo is fatal in auto", v == "fail", v)
-    expect("a migrated repo's failure exits non-zero", report(migrated, "auto") == 1)
+    expect("a migrated repo's failure exits non-zero", quietly(migrated, "auto")[0] == 1)
 
     clean = tree("clean", {
         "pubspec.yaml": pub("seamed"),
@@ -298,7 +336,7 @@ def selftest():
     v, _, exempt, _, _ = judge(clean, "auto")
     expect("the seam file's own read is exempt", v == "clean", v)
     expect("the exempt read is still reported to a verbose run", len(exempt) == 2, exempt)
-    expect("a clean tree exits zero", report(clean, "auto") == 0)
+    expect("a clean tree exits zero", quietly(clean, "auto")[0] == 0)
 
     no_shot = tree("noshot", {
         "pubspec.yaml": pub("noshot"),
@@ -307,7 +345,7 @@ def selftest():
     })
     v, _, _, _, _ = judge(no_shot, "auto")
     expect("a repo with no golden is skipped, not failed", v == "skip", v)
-    expect("a skipped repo exits zero", report(no_shot, "auto") == 0)
+    expect("a skipped repo exits zero", quietly(no_shot, "auto")[0] == 0)
 
     no_shot_block = judge(no_shot, "block")[0]
     expect("a repo with no golden is skipped even under block", no_shot_block == "skip",
@@ -342,6 +380,7 @@ def selftest():
         for x in fails:
             print("::error::clock seam self-test failed: %s" % x)
         return 1
+    print("clock seam self-test: 0 annotations printed by any fixture")
     print("clock seam self-test: a golden plus a direct read warns and, once the repo is "
           "migrated or the mode is block, fails; the seam file's own read, a commented-out "
           "read, a repo with no golden and a repo that already reads through a seam all pass")
