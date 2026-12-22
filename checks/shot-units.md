@@ -81,3 +81,37 @@ The rule, then, is about the instrument and not the eye:
 Measured, not remembered: a 2064-wide frame downscaled to the width of a chat
 pane loses about 55% of its columns, and an Arabic letter joins to its neighbour
 in a way that reads as truncation when the join is simply compressed.
+
+## Two checks, not one: a check against history cannot see the present
+
+`check_captures` compares the working tree against `captures_commit`. That
+catches a capture that was swapped or never committed, because the bytes differ
+from what that commit holds. It cannot catch a lib or harness commit that landed
+after the stamp: the captures still match the commit they came from, because that
+commit is in the past, and the tree that commit names is no longer the tree the
+frames would ship from.
+
+So the two checks are not the same check and neither stands in for the other:
+
+- `check_captures` - provenance of the pixels: are these the bytes that commit
+  holds, in this tree?
+- `check_freshness` - currency of the tree: has anything landed since that stamp
+  on the paths that can move a pixel?
+
+ibsdiary and medicationreminder had the first and not the second, and the first
+looked sufficient for exactly that reason. A check that compares against history
+cannot see the present.
+
+## The pixel-path list names what feeds the frame, not the frame itself
+
+`check_freshness` counts commits after the stamp on a fixed list of paths. The
+list has to name the things that feed a frame - `lib`, `pubspec.yaml`,
+`pubspec.lock`, `assets`, the capture harness - and never the captures
+themselves, because the capture workflow commits the set on top of the head it
+ran on. Counting the captures makes every freshly shot set look stale, and the
+only way past the gate is to bypass it.
+
+The golden-file repos hide the same trap in a new place: their captures live
+under `test/screenshots/`, so a pixel-path list that names `test/` counts the
+frames and refuses the workflow it prescribes. There the harness file has to be
+named on its own and the goldens dir excluded.
