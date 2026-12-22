@@ -161,8 +161,16 @@ jobs:
       JAVA_OPTS: "-Xmx3g"
       FLUTTER_NO_INTERACTIVE: true
     steps:
+      # LFS, because seven apps in the fleet keep their store images in Git LFS
+      # and a checkout without it materialises 131-byte pointer files. Those
+      # pointers pass every count and size check, upload as "a screenshot", and
+      # fail at the store's last step with nothing on screen to say why. Found on
+      # 22 December: six apps whose fastlane sets are pointers end to end, four
+      # of which have the real objects in LFS storage.
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       # A release carries the store set its own build made, not a folder
       # somebody filled by hand. Five sets went out this week that were true
