@@ -14,12 +14,26 @@ name: Store capture
 #       with:
 #         capture_command: flutter test test/store_shots_test.dart --update-goldens
 #         artifact_dirs: store/frames
+#         compose_command: python3 store/make_frames.py google
+#         frame_dirs: store/frames
 #
-# What it guarantees, in order: the capture runs; then the frames it owes are
-# compared against the ones the repo holds. A run that wrote nothing fails. A
-# committed frame it did not rewrite fails, named. A frame the repo does not hold
-# fails unless it is named in allow_new, because an uncommitted frame is a frame
-# nobody has looked at.
+# What it guarantees, in order: the capture runs and its command line is printed;
+# then the run must have written at least one file, whatever the directory's git
+# state; then the frames it owes are compared against the ones the repo holds; then
+# the compositor runs and its frames are uploaded beside the captures.
+#
+# The count of frames this run wrote is checked before anything else can call the
+# run a success. `test_truth.py` fails "wrote nothing" only when the repo holds a
+# committed baseline for the directory - and in the pin batch every capture
+# directory is untracked on purpose, so the baseline is empty and a capture that
+# wrote nothing used to pass. That is the hole this step closes.
+#
+# dart_defines: this input used to be exported as FLUTTER_TEST_ARGS and never
+# appended to the command, so a caller that passed CAPTURE_MODE=true ran the
+# capture without it. A capture gated on a define then skips and exits green:
+# success reported for doing nothing, one level up from the same defect the
+# harness itself had. The command line is now assembled and printed with the
+# defines on it.
 #
 # What it does not do: decide that the frames are good. Pixels are a human's
 # question - ribbon_check.py and the capture check own the parts of it that can
@@ -29,7 +43,7 @@ on:
   workflow_call:
     inputs:
       capture_command:
-        description: The command that writes the captures (run from the repo root)
+        description: The command that writes the captures (run from the repo root under bash -e)
         required: true
         type: string
       artifact_dirs:
@@ -37,13 +51,28 @@ on:
         required: false
         type: string
         default: 'store/frames'
+      compose_command:
+        description: Optional command that composes the store frames from those captures
+        required: false
+        type: string
+        default: ''
+      frame_dirs:
+        description: Space-separated directories the compose writes (uploaded, not guarded)
+        required: false
+        type: string
+        default: ''
+      expected_captures:
+        description: Literal number of PNGs artifact_dirs must hold; empty to skip the check
+        required: false
+        type: string
+        default: ''
       allow_new:
         description: Comma-separated frame paths this run is allowed to add
         required: false
         type: string
         default: ''
       dart_defines:
-        description: Extra --dart-define pairs for the capture command
+        description: Space-separated NAME=VALUE pairs appended to the capture command as --dart-define
         required: false
         type: string
         default: ''
@@ -52,6 +81,16 @@ on:
         required: false
         type: string
         default: '3.50.3'
+      python_packages:
+        description: pip packages the capture or the compose needs
+        required: false
+        type: string
+        default: 'pillow numpy fonttools'
+      apt_packages:
+        description: apt packages the compose needs (a compositor that draws in a system face)
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -59,7 +98,7 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       # lfs: true is not optional. Every size and provenance check in the fleet
       # passes a 131-byte LFS pointer, and only a capture that decodes pixels
@@ -74,13 +113,24 @@ jobs:
           flutter-version: ${{ inputs.flutter_version }}
           cache: true
 
+      # A compositor that draws in a system face needs that face on the runner:
+      # sleepsounds.whitenoise builds its Turkish frames in Noto Sans from
+      # /usr/share/fonts, which ubuntu-latest does not carry.
+      - name: System packages
+        if: inputs.apt_packages != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ${{ inputs.apt_packages }}
+
       # A capture draws its frames in Noto Sans merged with Noto Sans Arabic,
       # built from the runner's own copies at capture time because the test
       # renderer resolves one face per family and two files cannot cover two
       # scripts. That merge needs fontTools; without it the run stops and names
-      # the dependency, which is honest and still a capture nobody got.
-      - name: Capture font dependencies
-        run: pip install --quiet fonttools
+      # the dependency, which is honest and still a capture nobody got. The
+      # compositors need Pillow, and the four that render through canvas2 need
+      # numpy.
+      - name: Python dependencies
+        run: pip install --quiet ${{ inputs.python_packages }}
 
       - name: Dependencies
         run: flutter pub get
@@ -95,11 +145,46 @@ jobs:
           DART_DEFINES: ${{ inputs.dart_defines }}
         run: |
           set -o pipefail
-          if [ -n "$DART_DEFINES" ]; then
-            export FLUTTER_TEST_ARGS=""
-            for d in $DART_DEFINES; do export FLUTTER_TEST_ARGS="$FLUTTER_TEST_ARGS --dart-define=$d"; done
+          ARGS=""
+          for d in $DART_DEFINES; do ARGS="$ARGS --dart-define=$d"; done
+          echo "capture: ${{ inputs.capture_command }}${ARGS}"
+          ${{ inputs.capture_command }} ${ARGS}
+
+      # Unconditional, and before the guard: a capture that wrote nothing is a
+      # green run that captured nothing, and an untracked directory has no
+      # committed baseline for the guard to compare against.
+      - name: The capture wrote something
+        run: |
+          n=0
+          for d in ${{ inputs.artifact_dirs }}; do
+            if [ -d "$d" ]; then
+              c=$(find "$d" -type f -newer /tmp/capture-start | wc -l)
+              n=$((n + c))
+            fi
+          done
+          echo "$n file(s) written by this run under: ${{ inputs.artifact_dirs }}"
+          if [ "$n" -eq 0 ]; then
+            echo "::error::the capture wrote no file newer than the start marker, so this run captured nothing. The command may be gated behind a define or an env var it did not receive, or it may have skipped because its output already existed."
+            exit 1
           fi
-          ${{ inputs.capture_command }}
+
+      - name: The capture wrote every frame it owes
+        if: inputs.expected_captures != ''
+        run: |
+          python3 - ${{ inputs.expected_captures }} ${{ inputs.artifact_dirs }} <<'PY'
+          import os, sys, pathlib
+          expected, dirs = int(sys.argv[1]), sys.argv[2:]
+          # Frames this run wrote, not the directory's contents: a tracked
+          # capture dir holds frames from earlier runs, and counting those makes
+          # the number depend on what the repo happened to hold.
+          floor = os.path.getmtime("/tmp/capture-start")
+          found = sorted(p for d in dirs for p in pathlib.Path(d).rglob("*.png")
+                         if p.stat().st_mtime > floor)
+          if len(found) != expected:
+              sys.exit("capture set shrank: %d of %d frames in %s" %
+                       (len(found), expected, ", ".join(dirs)))
+          print("%d of %d frames present" % (len(found), expected))
+          PY
 
       - name: Check out the guard from this workflow's own commit
         uses: actions/checkout@v4
@@ -124,11 +209,38 @@ jobs:
           fi
           python3 .shared-guard/.github/scripts/test_truth.py $args --newer-than /tmp/capture-start
 
-      - name: Keep the frames this run wrote
+      # After the guard, not before: the guard judges the captures, and every
+      # compositor in the fleet names its own missing capture when one is absent
+      # (Image.open with no try/except, or an explicit SystemExit).
+      - name: Compose the store frames
+        if: inputs.compose_command != ''
+        run: |
+          echo "compose: ${{ inputs.compose_command }}"
+          ${{ inputs.compose_command }}
+
+      # upload-artifact reads `path` as newline-delimited: a single line holding
+      # two space-separated directories is one path that does not exist, and the
+      # run fails at the upload with "no files were found". The inputs are
+      # space-separated, so they are turned into one path per line here.
+      - name: List the paths to keep
+        id: keep
+        if: always()
+        run: |
+          { echo "captures<<CAP_EOF"; for d in ${{ inputs.artifact_dirs }}; do echo "$d"; done; echo "CAP_EOF"; } >> "$GITHUB_OUTPUT"
+          { echo "frames<<FRAME_EOF"; for d in ${{ inputs.frame_dirs }}; do echo "$d"; done; echo "FRAME_EOF"; } >> "$GITHUB_OUTPUT"
+
+      - name: Keep the captures this run wrote
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: captures
-          path: |
-            ${{ inputs.artifact_dirs }}
+          path: ${{ steps.keep.outputs.captures }}
+          if-no-files-found: error
+
+      - name: Keep the frames this run composed
+        if: inputs.compose_command != '' && inputs.frame_dirs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: frames
+          path: ${{ steps.keep.outputs.frames }}
           if-no-files-found: error
