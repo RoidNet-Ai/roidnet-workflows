@@ -94,3 +94,18 @@ leaves the app on a screen the next taps do not match. Match the condition -
 
 A step that leaves a screen must prove it left. "Tap BACK and carry on" is a
 step that cannot fail, which means it cannot tell you it did nothing.
+
+## The screen is the app, not the device
+
+A capture harness hides the device before it shoots: `settings put global
+policy_control immersive.full=*` removes the status bar and the navigation bar.
+Without it the frames carry a clock, and two frames of the same screen that
+disagree about what time it is are a visible defect in a store listing rather
+than a detail. If a status bar is ever wanted deliberately, it is 9:41 with a
+full battery; absent is the default.
+
+What immersive does not hide is the launcher's taskbar on a large display: that
+is the launcher's own window, not a system bar, and neither the settings that
+disable it nor killing the process that owns it reliably removes it. On such an
+AVD, shoot the phone size only, or the frames carry another app's UI across the
+bottom.
