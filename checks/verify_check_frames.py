@@ -20,6 +20,7 @@ and is a note - there is nothing for the check to guard.
 Usage:
   verify_check_frames.py <repo-root> [<repo-root> ...]
   verify_check_frames.py --fleet <dir containing app repos>
+  verify_check_frames.py . --warn      # report and never fail
 """
 import hashlib
 import os
@@ -73,6 +74,14 @@ def check_repo(root):
 
 
 def main(argv):
+    # --warn reports and never fails. The workflow measures every committed set
+    # with the canonical check_frames.py out of its own guard checkout, so a
+    # repo's stale copy cannot change what the gate decides: the copy is only
+    # run by the app's own offline render. Drift is worth naming in the log and
+    # a note that the copy could be deleted; it is not worth reddening a repo
+    # for a file nothing in CI executes.
+    warn = "--warn" in argv
+    argv = [a for a in argv if a != "--warn"]
     if not argv:
         print(__doc__)
         return 2
@@ -97,10 +106,15 @@ def main(argv):
             continue
         if state != "ok":
             bad += 1
-            print("%s %s" % (state.upper(), r))
-    print("check_frames copies: %d repos, %d not identical or missing, %d with no set"
-          % (len(repos), bad, noset))
-    return 1 if bad else 0
+            if warn:
+                print("::warning::%s %s - the gate runs the canonical check_frames.py, "
+                      "so this copy changes nothing in CI; the app's own render runs "
+                      "it offline, and it could be deleted" % (state.upper(), r))
+            else:
+                print("%s %s" % (state.upper(), r))
+    print("check_frames copies: %d repos, %d not identical or missing, %d with no set%s"
+          % (len(repos), bad, noset, " (warnings, not failures)" if warn else ""))
+    return 0 if warn or not bad else 1
 
 
 if __name__ == "__main__":

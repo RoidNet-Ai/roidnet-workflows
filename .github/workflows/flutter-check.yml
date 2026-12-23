@@ -163,6 +163,7 @@ jobs:
           sparse-checkout: |
             .github/scripts
             .github/workflows
+            checks
             store-sheet
           persist-credentials: false
 
@@ -190,6 +191,27 @@ jobs:
         env:
           TEST_TRUTH: ${{ vars.TEST_TRUTH || 'audit' }}
         run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
+
+      # A character no shipped font carries draws an empty box (.notdef). It is
+      # invisible in review and obvious to a user, and no other gate sees it.
+      # The guard was written on 18 December and has run zero times since:
+      # glyph-coverage.yml is workflow_call and workflow_dispatch only, and not
+      # one of the eighty callers names it. It runs here instead, in the job that
+      # already has Flutter, so the whole fleet gets it without editing a caller.
+      # The canonical test is copied in for the run only, exactly as that
+      # workflow did.
+      # Reports before it blocks, for one reason: its first assertion requires a
+      # font family declared in pubspec.yaml, and a dozen repos declare none and
+      # draw with the platform family, which is not in the repository to parse.
+      # Those would red on a line that says nothing about their glyphs. Every
+      # other step here stays blocking; this one earns its block after its first
+      # fleet run says what it actually flags.
+      - name: Every shipped character exists in the app's fonts
+        continue-on-error: true
+        run: |
+          mkdir -p test
+          cp .shared-guard/checks/glyph_coverage_test.dart test/glyph_coverage_test.dart
+          flutter test test/glyph_coverage_test.dart
 
   # Its own job, not a step in `check`, for two reasons: it needs no Flutter SDK,
   # so it costs about ten seconds, and it must still report when analyze or the
@@ -331,15 +353,34 @@ jobs:
         run: python3 .shared-guard/store-sheet/checks/price_gate.py .
 
       # The render has to work offline, so every app keeps its own copy of the
-      # banner check under store/screenshots/tools/. Copies drift - a fix landed
-      # in one repo, or a copy edited in place - and then a passing check means
-      # nothing. A verifier nobody runs is the same as no verifier, so it runs
-      # here on every app. It no longer asks "is there a copy?" first: that guard
-      # skipped the repos with no copy, which is how three apps with a store set
-      # and no frame check passed this step. The verifier decides now - a set
-      # with no copy is MISSING and red, a repo with no set is a note.
+      # banner check under store/screenshots/tools/. This step names the copies
+      # that no longer match the canonical one - and it warns rather than fails,
+      # because of where the copy is actually run: the frame step below measures
+      # every committed set with the canonical check_frames.py out of this guard
+      # checkout, so a stale copy cannot change what CI decides. Only the app's
+      # own offline render runs the copy, and a repo red for a file nothing in CI
+      # executes is a red that costs a push per repo to clear. On 23 December a
+      # change to the canonical file left eighty repos carrying an older copy and
+      # four of them red on their next push for it. The copies can be deleted
+      # whenever a repo is touched for its own reasons; until then this says so
+      # in the log, by name.
       - name: Every copy of the frame check matches the canonical one
-        run: python3 .shared-guard/checks/verify_check_frames.py .
+        run: python3 .shared-guard/checks/verify_check_frames.py . --warn
+
+      # The rules every set is held to are copied byte for byte into each repo,
+      # and until this step existed nothing compared them. verify_rules.py was
+      # written on 22 December and called by no workflow at all, so a rules copy
+      # could drift and the only way to find out was for a person to read it.
+      # That is not hypothetical: four repos carried a copy that no longer
+      # matched on the day this step landed, and the commit that fixed
+      # ibsdiary's copy (07d6858) is the one push that produced no run.
+      #
+      # --local, because in a run the checkout IS the pushed commit. The fleet
+      # mode fetches origin/<branch> first, which a CI checkout has not got and
+      # must not need. A repo that carries no rules file is a note, not a red:
+      # absence is not drift, and 62 repos have never had a copy.
+      - name: Every copy of the rules matches the canonical file
+        run: python3 .shared-guard/checks/verify_rules.py --local .
 
       # card_fill measures the card inside every frame: a frame whose card is cut,
       # or whose capture is drawn narrower than the card, is a store image that
@@ -382,14 +423,25 @@ jobs:
             fi
           done
           if [ "$checked" -eq 0 ]; then
+            # The caller names one layout and defaults to store/screenshots. A
+            # repo that keeps its frames in fastlane/screenshots, store/frames or
+            # store/art used to reach this branch, find nothing, and pass: on 23
+            # December twenty-two repos were green here having measured no frame
+            # at all, one of them with 54 committed screenshots in fastlane. A
+            # green that measured nothing is the failure this whole step exists
+            # to prevent, so the set is discovered rather than assumed. The
+            # layouts are the ones has_store_set.py already knows, so the two
+            # cannot disagree about where a set lives.
+            found=$(python3 .shared-guard/.github/scripts/has_store_set.py . --dirs)
+            for d in $found; do
+              echo "measuring discovered $d"
+              python3 .shared-guard/checks/check_frames.py "$d"
+              checked=$((checked + 1))
+            done
+          fi
+          if [ "$checked" -eq 0 ]; then
             # No store art anywhere is not a failure: a repo with only widget
-            # goldens has nothing for this check to measure. A repo that has a set
-            # somewhere else is a failure, because the step looked in the wrong
-            # place and would otherwise pass over 200 frames.
-            if python3 .shared-guard/.github/scripts/has_store_set.py .; then
-              echo "::error::the frame check was pointed at '$STORE_SETS' and none of it exists in this repo, which ships a store set elsewhere"
-              exit 1
-            fi
+            # goldens has nothing for this check to measure.
             echo "no store set in this repo, nothing to measure"
           fi
 

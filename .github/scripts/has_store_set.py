@@ -17,6 +17,45 @@ SET_DIRS = (os.path.join("store", "captures"),
             os.path.join("test", "screenshots"))
 
 
+# Where committed store frames actually live in this fleet. The slots are what the
+# frame check has always known; the rest are the layouts twenty-two repos were
+# using while the check looked only at store/screenshots and measured nothing.
+# Captures and widget goldens are deliberately absent: they are not store art, and
+# measuring them would red a repo for a picture it never ships.
+FRAME_ROOTS = (os.path.join("store", "screenshots"),
+               os.path.join("store", "frames"),
+               os.path.join("store", "art"),
+               os.path.join("store", "artwork"),
+               os.path.join("store", "apple"),
+               os.path.join("fastlane", "screenshots"))
+
+
+def _pngs(path):
+    for _root, _dirs, names in os.walk(path):
+        if any(n.lower().endswith(".png") for n in names):
+            return True
+    return False
+
+
+def frame_dirs(root):
+    """Every directory under root that holds committed frames, outermost first.
+
+    A parent that carries frames wins over its children, so store/screenshots is
+    emitted once rather than once per slot: check_frames walks a tree, and handing
+    it both a parent and its child would count every frame twice.
+    """
+    found = []
+    for rel in FRAME_ROOTS:
+        d = os.path.join(root, rel)
+        if not os.path.isdir(d) or not _pngs(d):
+            continue
+        if any(d == p or d.startswith(p + os.sep) for p in found):
+            continue
+        found = [p for p in found if not p.startswith(d + os.sep)]
+        found.append(d)
+    return found
+
+
 def has_store_set(root):
     for slot in SET_SLOTS:
         d = os.path.join(root, "store", "screenshots", slot)
@@ -33,4 +72,11 @@ def has_store_set(root):
 
 
 if __name__ == "__main__":
-    sys.exit(0 if has_store_set(sys.argv[1] if len(sys.argv) > 1 else ".") else 1)
+    args = [a for a in sys.argv[1:] if a != "--dirs"]
+    root = args[0] if args else "."
+    if "--dirs" in sys.argv[1:]:
+        # The frame-check step measures these instead of assuming store/screenshots.
+        for d in frame_dirs(root):
+            print(d)
+        sys.exit(0)
+    sys.exit(0 if has_store_set(root) else 1)
