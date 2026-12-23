@@ -17,6 +17,25 @@ graphics/<locale>/ is the feature-graphic slot, and the slot does not read the
 file's name. A 1290x2796 phone frame parked there uploads as the feature graphic.
 The size comes from the PNG header, not from the file's name.
 
+The fourth rule is that no two frames in one set may be the same picture. A set
+that photographs one screen twice, under two different captions, passes every
+other check: the files exist, the sizes are right, the count matches the config.
+The nclexrn Arabic set shipped that way, with two slots built on one capture.
+
+The measure is taken on the middle of the frame, not on all of it, because the
+duplicate carries a different caption: comparing whole frames mixes a changed
+caption into the answer, and a duplicated screen can then look as different as
+two real ones. The middle band (12% in from each side, 20% down from the top, 8%
+up from the bottom) is the app screen in every compositor this fleet uses.
+
+Measured over 2,186 same-size pairs in four repos: the twenty-two pairs that
+turned out to be one screen twice sat at or below 1.97% of differing pixels, and
+the closest pair that shows two different screens sat at 2.08%. The threshold is
+2%, so it is read off the fleet rather than picked. The margin is thin and this
+is a floor, not a proof: a duplicate whose screen differs a little more than a
+caption change would still pass, and the check would rather miss than block a
+good set.
+
 The third rule is the frame count. A harness that dies mid-set leaves something
 that looks like a set: homevault's render stopped after English and before Arabic
 because an optional block was empty, and nothing noticed. So a set is counted
@@ -88,6 +107,22 @@ def analyse(path):
         return best
     return None
 
+
+# A pair of frames in one set is the same picture when this share of the middle
+# of the frame differs by more than SIG_PIXEL. See the module docstring for where
+# 2.0 comes from.
+NEAR_DUP_SHARE = 2.0
+# Audit mode. The rule reports every pair it finds and does not fail the run yet,
+# because a repo that has not been told about a rule reads a red check as noise
+# and switches it off. The flip to blocking is its own commit on this file, once
+# every app repo's copy has been refreshed to this version, so it is a deliberate
+# act and not something that happens by drift.
+NEAR_DUP_BLOCKING = False
+SIG_PIXEL = 24
+SIG_SIZE = (160, 200)
+# Where the app screen sits in a composed frame: in from each side, down from the
+# top, up from the bottom, as fractions of the frame.
+SCREEN_BOX = (0.12, 0.20, 0.88, 0.92)
 
 FEATURE = (1024, 500)
 
@@ -166,6 +201,44 @@ def count_mismatches(roots):
     return bad
 
 
+def _signature(path):
+    """Downscaled middle-of-frame RGB array and the file's real size, or None."""
+    try:
+        with Image.open(path) as im:
+            w, h = im.size
+            box = (int(w * SCREEN_BOX[0]), int(h * SCREEN_BOX[1]),
+                   int(w * SCREEN_BOX[2]), int(h * SCREEN_BOX[3]))
+            small = im.convert('RGB').crop(box).resize(SIG_SIZE)
+    except Exception:
+        return None
+    return np.asarray(small).astype(int), (w, h)
+
+
+def near_duplicates(files):
+    """Pairs of frames in one directory that are the same picture twice."""
+    by_dir = {}
+    for f in files:
+        by_dir.setdefault(os.path.dirname(os.path.abspath(f)), []).append(f)
+    out = []
+    for d, names in sorted(by_dir.items()):
+        if len(names) < 2:
+            continue
+        sigs = {}
+        for n in sorted(names):
+            sig = _signature(n)
+            if sig is not None:
+                sigs[n] = sig
+        for i, a in enumerate(sorted(sigs)):
+            for b in sorted(sigs)[i + 1:]:
+                (A, sa), (B, sb) = sigs[a], sigs[b]
+                if sa != sb or A.shape != B.shape:
+                    continue  # a different size is a different capture
+                share = float((np.abs(A - B).sum(axis=2) > SIG_PIXEL).mean() * 100)
+                if share <= NEAR_DUP_SHARE:
+                    out.append((a, b, share))
+    return out
+
+
 def main(argv):
     files = []
     for d in argv:
@@ -189,6 +262,7 @@ def main(argv):
         if res:
             bad.append((f, 'run=%d thickness=%.1f' % (res[0], res[1])))
     counts = count_mismatches(set_roots(argv))
+    dups = near_duplicates(files)
     for d, want, got, missing in counts:
         print('COUNT %s declares %d frames, holds %d%s' % (
             d, want, got, ('; missing ' + ', '.join(missing)) if missing else ''))
@@ -196,10 +270,15 @@ def main(argv):
         print('BANNER %s (%s)' % (f, why))
     for f, why in misfits:
         print('SIZE %s (%s)' % (f, why))
+    for a, b, share in dups:
+        print('DUP %s and %s are the same picture twice (%.2f%% of the screen area differs)'
+              % (a, b, share))
     print('store-frame check: %d files, %d carrying the banner, %d misfiled in graphics/, '
-          '%d set(s) not matching the frame count their config declares'
-          % (len(files), len(bad), len(misfits), len(counts)))
-    return 1 if (bad or misfits or counts) else 0
+          '%d set(s) not matching the frame count their config declares, '
+          '%d pair(s) showing one screen twice%s'
+          % (len(files), len(bad), len(misfits), len(counts), len(dups),
+             '' if NEAR_DUP_BLOCKING else ' (audit: reported, not failing the run)'))
+    return 1 if (bad or misfits or counts or (dups and NEAR_DUP_BLOCKING)) else 0
 
 
 if __name__ == '__main__':

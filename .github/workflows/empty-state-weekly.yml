@@ -1,0 +1,92 @@
+name: Empty state, weekly
+
+# The gate in flutter-check.yml judges an app when it is pushed. This is the
+# other half: a sweep over every app in the organisation, once a week, so the
+# fleet number exists even in a week when nobody touched the affected apps.
+#
+# Why a schedule and not a habit: the part of the gate that finds an app's home
+# screen is a set of shapes taken from real trees - a router built in any file, a
+# `const` builder, a home behind a conditional getter. An app that changes its
+# home shape drops out of the walk, and the only symptom is a no-home count that
+# went up. A sweep nobody runs never shows it, so this runs itself and prints the
+# diff against last week rather than a table.
+#
+# What it fails on: a new failure, or a repo that was walked last week and is not
+# walked this week. Both are the fleet getting worse in a way a person must
+# decide about; everything else is printed and passes.
+
+on:
+  schedule:
+    # Mondays 04:10 UTC, an hour after the weekly Telegram backup so the two do
+    # not compete for the same API budget.
+    - cron: '10 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: empty-state-weekly
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The guard still catches what it is for
+        run: python3 .github/scripts/empty_state.py --selftest
+
+      # A token that can read the organisation. GITHUB_TOKEN sees this repo only,
+      # so the sweep needs FLEET_TOKEN; KIT_TOKEN is the fallback because it is
+      # already the token this repository uses to read another repository in the
+      # org. A token that cannot list the org fails here by name rather than
+      # producing an empty sweep that reads like a clean fleet.
+      - name: Sweep every Dart repo
+        env:
+          FLEET_TOKEN: ${{ secrets.FLEET_TOKEN || secrets.KIT_TOKEN }}
+          FLEET_OUT: ${{ runner.temp }}/empty_audit.jsonl
+          FLEET_WORK: ${{ runner.temp }}/apps
+          FLEET_WORKERS: '12'
+        run: |
+          set -o pipefail
+          python3 checks/fleet/fleet_empty.py 2>&1 | tee "${{ runner.temp }}/sweep.log" | tail -40
+          rows=$(wc -l < "$FLEET_OUT" 2>/dev/null || echo 0)
+          echo "rows: $rows"
+          if [ "$rows" -lt 100 ]; then
+            echo "::error::the sweep read $rows repos, which is not a fleet - the token cannot see the organisation"
+            exit 1
+          fi
+
+      # A table is a thing nobody reads. This prints what moved, names the apps
+      # that entered or left the walk, and fails when the fleet got worse.
+      - name: What changed since last week
+        run: |
+          python3 checks/fleet/empty_state_diff.py \
+            --audit "${{ runner.temp }}/empty_audit.jsonl" \
+            --snapshot checks/fleet/empty-state-snapshot.json \
+            --write | tee "${{ runner.temp }}/diff.txt"
+          {
+            echo '### Empty state, weekly'
+            echo '```'
+            cat "${{ runner.temp }}/diff.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The snapshot is the only state this workflow keeps, and it is the thing
+      # next week compares against, so it is committed even when the diff failed:
+      # a failure that leaves the baseline behind reports the same failure twice.
+      - name: Keep the snapshot
+        if: always()
+        run: |
+          if git diff --quiet -- checks/fleet/empty-state-snapshot.json; then
+            echo "no change to the snapshot"
+            exit 0
+          fi
+          git config user.name "Instinct"
+          git config user.email "instinct@roidnet.ai"
+          git add checks/fleet/empty-state-snapshot.json
+          git commit -m "checks: the empty-state snapshot for $(date -u +%Y-%m-%d)"
+          git push

@@ -179,6 +179,22 @@ whole frame. A zero on a frame with a mock-up means the caption is clean and
 says nothing about the screen. Those frames get read by eye, and the scan result
 is reported as what it is: the caption band, not the frame.
 
+**A seam that only fires under an undocumented define is not a seam.** seatingplan
+had a date seam before 22 December and it was inert: it took the real day unless
+`CAPTURE_MODE` was defined, and nothing in the repo documented that define, so every
+plain capture run drew the real day and nothing said so. Three of its goldens moved
+the moment the day was pinned, which is how long they had been pictures of the day
+the test ran. The fix is a pin a test can set (`Clock.debugPinNow`), documented
+where the capture pass is written, plus the guard in the repo's own shot test. A
+seam nobody knows to flip is a switch, not a seam.
+
+**The screen most exposed to a drifting date was the one nothing photographed.**
+examcountdown's dial printed a countdown from the real day and had no capture at
+all, so no per-frame check could have seen it. That is why the gate for this class
+(`.github/scripts/clock_seam.py` in roidnet-workflows) reads `lib/` for a direct
+`DateTime.now` instead of comparing goldens: a screen with no picture has nothing
+to compare and everything to drift.
+
 ## Capturing from the device instead of drawing
 
 `store-sheet/capture/emulator_capture.sh` is a reusable capture walk. It takes

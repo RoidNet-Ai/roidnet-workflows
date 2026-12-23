@@ -60,6 +60,22 @@ def read_repo(repo):
         raise SystemExit("no store/screenshots/tools in %s" % repo)
     sys.path.insert(0, tools)
     import canvas2, set_config
+    # The store still accepts the older canvases, and five phone sets ship at
+    # them: 1290x2796 for the App Store and 1080x1920 for Play. The layout is
+    # proportional, so the profile for those sizes is the same composition
+    # scaled down, which is what canvas2._scaled already does. Without this the
+    # check refused those frames with "no profile draws 1290x2796" and a set
+    # could not be measured at the size it ships at.
+    for name, canvas in (("apple", (1290, 2796)), ("play", (1080, 1920))):
+        if name not in canvas2._BASE:
+            continue
+        if any((int(pr["W"]), int(pr["H"])) == canvas for pr in canvas2.PROFILES.values()):
+            continue
+        saved = dict(canvas2.CANVAS)
+        canvas2.CANVAS[name] = canvas
+        canvas2.PROFILES["%s-legacy" % name] = canvas2._scaled(name)
+        canvas2.CANVAS.clear()
+        canvas2.CANVAS.update(saved)
     paper = set_config.APP["palette"]["paper"].lstrip("#")
     return canvas2.PROFILES, tuple(int(paper[i:i + 2], 16) for i in (0, 2, 4))
 

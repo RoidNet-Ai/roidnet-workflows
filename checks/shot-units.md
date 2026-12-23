@@ -155,3 +155,23 @@ So: a set is re-rendered when it is being changed for a real reason - a new
 screen, a fixed defect, a new size the store now requires - and not because the
 renderer's default moved. A size check should ask the store's page, not compare
 the set against `canvas2.PROFILES`.
+
+## An hour's gap cannot see a day boundary
+
+The clock seam was proved on medicationreminder with two runs at different real
+hours, and that proof was then used to clear ibsdiary - which was wrong. A run
+six hours after its captures came back 12 for 12 identical, so the hour did not
+reach its frames. A run the next morning came back 8 for 12: the four patterns
+captures had moved, and the changed region was the day column on the chart's
+axis, 22 December becoming 23 December. The screen renders a relative period, so
+it asserts the day it was shot.
+
+The lesson is about the instrument, not the app: an hour's gap tests the hour.
+Any screen that renders a relative period - a last-N-days axis, a countdown, a
+"prepared on" line, a streak - needs the seam test to cross midnight, not just
+an hour, and the cheap test is the one that answers half a question. Same shape
+as every other check that passed because the thing it could not see did not
+happen during the run.
+
+So: two runs at different hours prove the hour; the day needs a run on the other
+side of midnight, and a set is not called reproducible until both have run.

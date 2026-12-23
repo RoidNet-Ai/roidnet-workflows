@@ -1,7 +1,10 @@
 name: Flutter check
 
 # The check an app should run on every push: analyze, the whole test suite, and
-# the store-compliance scan. It exists because nine in ten repos in the fleet had
+# the store-compliance scan.
+#
+# If a private repo's jobs never start (no runner, zero steps, no log), that is
+# the account's billing, not the code: docs/account-actions-block.md. It exists because nine in ten repos in the fleet had
 # no workflow that ran on push at all, so a broken main was not a failure, it was
 # the normal state.
 #
@@ -234,8 +237,34 @@ jobs:
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
           python3 .shared-guard/.github/scripts/gate_wiring.py --selftest
           python3 .shared-guard/.github/scripts/zero_seed.py --selftest
+          python3 .shared-guard/.github/scripts/empty_state.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
+          python3 .shared-guard/.github/scripts/clock_seam.py --selftest
+          python3 .shared-guard/.github/scripts/no_manual_release.py --selftest
+
+      # A golden is a picture of a particular day, and nothing said so. On 22
+      # December lessonplanner's week-grid shot drew the real Monday, so a
+      # capture on any other day moved every cell in the frame; seatingplan's
+      # three goldens moved the moment its day was pinned, which is how long they
+      # had been a picture of the day the test ran. Five repos were migrated to a
+      # seam and their shots pinned.
+      #
+      # The rule is the intersection, not the union: a repo with a golden at all
+      # (matchesGoldenFile under test/) and a direct DateTime.now under lib/. A
+      # whole-repo ban would red every app that stamps an id and has no picture
+      # to drift, and a gate that reds four hundred apps is a gate people learn
+      # to switch off. The seam file itself is exempt, and where a seam is written
+      # against package:clock the string never appears at all, so the exemption is
+      # empty - that is the shape to prefer.
+      #
+      # auto (the default) fails the repos already migrated and warns everywhere
+      # else, naming the file and line so the warning is a to-do and not noise.
+      # CLOCK_SEAM=block flips the whole fleet, CLOCK_SEAM=audit downgrades it.
+      - name: No date read behind a picture that can drift
+        env:
+          CLOCK_SEAM: ${{ vars.CLOCK_SEAM || 'auto' }}
+        run: python3 .shared-guard/.github/scripts/clock_seam.py . --mode=$CLOCK_SEAM
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
@@ -246,6 +275,17 @@ jobs:
         env:
           BANNER_GUARD: ${{ vars.BANNER_GUARD || 'audit' }}
         run: python3 .shared-guard/.github/scripts/store_compliance.py .
+
+      # A releaseType of MANUAL is approved and then waits for a developer
+      # release nobody performs, and nothing announces it. This is a static
+      # scan, not a gate before a step, because 54 scripts in 25 repos wrote
+      # the value themselves: a check that ran before the submit step read
+      # AFTER_APPROVAL, passed, and then the script created the stuck state.
+      # A script written next month carries no gate at all, and cannot miss
+      # this. Nothing is exempt: a line that needs the string carries
+      # `# no-manual-allow: <reason>` and the exception shows up in the diff.
+      - name: No file writes a releaseType of MANUAL
+        run: python3 .shared-guard/.github/scripts/no_manual_release.py .
 
       # The gates above are only gates while they are wired. A deleted step, a
       # reader pointed at a log nothing writes, a guard checkout that went
@@ -282,15 +322,12 @@ jobs:
       # banner check under store/screenshots/tools/. Copies drift - a fix landed
       # in one repo, or a copy edited in place - and then a passing check means
       # nothing. A verifier nobody runs is the same as no verifier, so it runs
-      # here on every app. An app with no store set has no copy to compare and
-      # says so rather than going red.
+      # here on every app. It no longer asks "is there a copy?" first: that guard
+      # skipped the repos with no copy, which is how three apps with a store set
+      # and no frame check passed this step. The verifier decides now - a set
+      # with no copy is MISSING and red, a repo with no set is a note.
       - name: Every copy of the frame check matches the canonical one
-        run: |
-          if [ -f store/screenshots/tools/check_frames.py ]; then
-            python3 .shared-guard/checks/verify_check_frames.py .
-          else
-            echo "no store set in this repo: no check_frames copy to verify"
-          fi
+        run: python3 .shared-guard/checks/verify_check_frames.py .
 
       - name: A seed names only ids this app has
         env:
@@ -306,6 +343,21 @@ jobs:
         env:
           ZERO_SEED: ${{ vars.ZERO_SEED || 'audit' }}
         run: python3 .shared-guard/.github/scripts/zero_seed.py . --mode=$ZERO_SEED
+
+      # A page that draws a list, a chart or a count with nothing in it sells an
+      # app nobody can use: menopausetracker's committed frame
+      # store/captures/en_foods.png reads "0 foods: six FODMAP groups and the
+      # low-FODMAP list" over an empty list, with a search box inviting a search
+      # for nothing. It is drawn by a harness that pumps FoodsPage directly, so
+      # the gate walks from home and follows the tiles a person can tap - a page
+      # behind a false guard is not a route - and it reads the data set from the
+      # app's own spec, never from a fixture. A deliberate first-run empty state
+      # ("Nothing yet. Add your first entry.") is not the defect. Audit by
+      # default; EMPTY_STATE=block flips it for the fleet or one repo.
+      - name: No page draws an empty list, chart or count
+        env:
+          EMPTY_STATE: ${{ vars.EMPTY_STATE || 'audit' }}
+        run: python3 .shared-guard/.github/scripts/empty_state.py . --mode=$EMPTY_STATE
 
       # An app that ships a question bank its manifest never declares has
       # content in the APK no user can reach: it ships, it costs size, and it is
