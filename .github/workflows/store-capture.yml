@@ -158,9 +158,14 @@ jobs:
         if: inputs.expected_captures != ''
         run: |
           python3 - ${{ inputs.expected_captures }} ${{ inputs.artifact_dirs }} <<'PY'
-          import sys, pathlib
+          import os, sys, pathlib
           expected, dirs = int(sys.argv[1]), sys.argv[2:]
-          found = sorted(p for d in dirs for p in pathlib.Path(d).rglob("*.png"))
+          # Frames this run wrote, not the directory's contents: a tracked
+          # capture dir holds frames from earlier runs, and counting those makes
+          # the number depend on what the repo happened to hold.
+          floor = os.path.getmtime("/tmp/capture-start")
+          found = sorted(p for d in dirs for p in pathlib.Path(d).rglob("*.png")
+                         if p.stat().st_mtime > floor)
           if len(found) != expected:
               sys.exit("capture set shrank: %d of %d frames in %s" %
                        (len(found), expected, ", ".join(dirs)))
