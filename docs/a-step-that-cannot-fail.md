@@ -17,6 +17,30 @@ one frame, in audits that failed while reporting the fleet clean, in a simulator
 build that failed and left the next step screenshotting whatever was on disk, and
 in a weekly sweep that compared nothing.
 
+## The worked example
+
+canadacitizenshiptest, workflow_dispatch of screenshots.yml, run 51341715870 on
+sha a8488c8. The step "Capture and frame every language" pipes its test into tee,
+and the frame build comes after it in the same block:
+
+    ✅ store screenshots light
+    store shots: lang=en frames=12 dir=/tmp/storeshots
+    🎉 1 test passed.
+    ##[group]frame en
+    Traceback (most recent call last):
+      File ".../tools/build_frames.py", line 7, in <module>
+        from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    ModuleNotFoundError: No module named 'PIL'
+    ##[error]Process completed with exit code 1
+
+The test passed and wrote twelve captures; the frame builder then died on a
+missing dependency. Before `set -o pipefail`, that pipeline exited with tee's
+status and the step reported success. It was also the only run of that workflow
+in the repo's recent history: the lane had never run, and if it had run it would
+have said it worked.
+
+Two classes in one place - a step that cannot fail, and a lane nobody triggers.
+
 ## The funnel
 
 Do not sweep. Narrow, and write the numbers down at each step so somebody else
