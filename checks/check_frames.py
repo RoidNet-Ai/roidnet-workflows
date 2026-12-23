@@ -112,6 +112,12 @@ def analyse(path):
 # of the frame differs by more than SIG_PIXEL. See the module docstring for where
 # 2.0 comes from.
 NEAR_DUP_SHARE = 2.0
+# Audit mode. The rule reports every pair it finds and does not fail the run yet,
+# because a repo that has not been told about a rule reads a red check as noise
+# and switches it off. The flip to blocking is its own commit on this file, once
+# every app repo's copy has been refreshed to this version, so it is a deliberate
+# act and not something that happens by drift.
+NEAR_DUP_BLOCKING = False
 SIG_PIXEL = 24
 SIG_SIZE = (160, 200)
 # Where the app screen sits in a composed frame: in from each side, down from the
@@ -269,9 +275,10 @@ def main(argv):
               % (a, b, share))
     print('store-frame check: %d files, %d carrying the banner, %d misfiled in graphics/, '
           '%d set(s) not matching the frame count their config declares, '
-          '%d pair(s) showing one screen twice'
-          % (len(files), len(bad), len(misfits), len(counts), len(dups)))
-    return 1 if (bad or misfits or counts or dups) else 0
+          '%d pair(s) showing one screen twice%s'
+          % (len(files), len(bad), len(misfits), len(counts), len(dups),
+             '' if NEAR_DUP_BLOCKING else ' (audit: reported, not failing the run)'))
+    return 1 if (bad or misfits or counts or (dups and NEAR_DUP_BLOCKING)) else 0
 
 
 if __name__ == '__main__':
