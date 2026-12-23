@@ -239,3 +239,15 @@ stops before it: crop the card's bottom edge into the blank band above the purch
 card, and let the page read as continuing below the frame. Choose a frame whose
 caption is carried by what remains - export and backup rows under "your budget leaves
 as a file you own" - rather than one that needs the selling card to make sense.
+
+## The edge rule cannot see what the edge sits on
+
+The bottom-edge rule asks whether the screen area's last row lands on a boundary
+rather than through content. On 2026-12-23 it passed thirty composed frames whose
+boundary was below the Android taskbar: the canvas began cleanly, just not under
+the app. A frame can satisfy every edge rule we own and still carry a launcher,
+because the rules measure where the picture stops and not what the picture is of.
+That is the capture's job, and it is now a pixel probe in the lane
+(budgetplanner's tool/bar_probe.py) rather than an inference from dumpsys - the
+immersive setting read back correctly for thirty-two captures while the taskbar
+was drawn in every one of them.
