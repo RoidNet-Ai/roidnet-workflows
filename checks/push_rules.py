@@ -135,9 +135,25 @@ def apply_one(fleet, name, rel, token):
     else:
         git(repo, "-c", "user.name=Instinct", "-c", "user.email=instinct@roidnet.ai",
             "commit", "-q", "-m", COMMIT_MSG)
-    pushed = git(repo, "-c", "credential.helper=", "push", "-q", url,
-                 "HEAD:refs/heads/%s" % branch)
-    return pushed.returncode == 0, (pushed.stderr or "").strip().splitlines()[-1:] 
+    for attempt in (1, 2):
+        pushed = git(repo, "-c", "credential.helper=", "push", "-q", url,
+                     "HEAD:refs/heads/%s" % branch)
+        if pushed.returncode == 0:
+            return True, []
+        # A rejected push is the case that used to leave a correct copy in the
+        # checkout and a stale one in the repo: fetch, take the remote's history,
+        # and try once more. Past that it is reported as not pushed, and the
+        # verifier reads the repo rather than the checkout, so it cannot go green.
+        if attempt == 1:
+            git(repo, "fetch", "-q", url, branch)
+            merged = git(repo, "merge", "--no-edit", "FETCH_HEAD")
+            if merged.returncode != 0:
+                with open(path, "wb") as f:
+                    f.write(data)
+                git(repo, "add", rel)
+                git(repo, "-c", "user.name=Instinct", "-c", "user.email=instinct@roidnet.ai",
+                    "commit", "-q", "-m", CONFLICT_MSG)
+    return False, (pushed.stderr or "").strip().splitlines()[-1:]
 
 
 def main(argv):
@@ -166,7 +182,7 @@ def main(argv):
     failed = 0
     for name, state, rel in todo:
         ok, err = apply_one(args.fleet, name, rel, token)
-        print("%s %s" % ("pushed" if ok else "FAILED", name))
+        print("%s %s" % ("pushed" if ok else "NOT PUSHED", name))
         if not ok:
             failed += 1
             for line in err:
