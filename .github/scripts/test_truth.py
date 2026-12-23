@@ -312,8 +312,15 @@ def judge_artifacts(directory, marker, baseline=None, allow_extra=()):
                 f"written {directory}"], notes
     base = baseline if baseline is not None else baseline_from_git(directory)
     got = {os.path.relpath(p, directory) for p in produced}
-    want = {os.path.relpath(os.path.join(directory, b) if not os.path.isabs(b) else b, directory)
-            for b in base}
+    # baseline_from_git already returns repo-relative paths, so joining them to
+    # the directory again doubled the prefix ("test/screenshots/test/screenshots/
+    # ar/1.png") and every committed frame read as both missing and unheld.
+    want = set()
+    for b in base:
+        if os.path.isabs(b) or b.startswith(directory.rstrip("/") + "/"):
+            want.add(os.path.relpath(b, directory))
+        else:
+            want.add(b)
     notes.append(f"artifacts {directory}: {len(got)} written by this run, {len(want)} committed")
     if want and not got:
         fails.append(f"artifacts {directory}: the run wrote nothing. Either the step that "
