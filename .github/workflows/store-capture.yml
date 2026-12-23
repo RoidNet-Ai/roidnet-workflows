@@ -86,6 +86,14 @@ on:
         required: false
         type: string
         default: 'pillow numpy fonttools'
+      kit_checkout:
+        description: >
+          Optional "owner/repo" checked out into .shared-kit before the compose,
+          for a compositor that imports the shared store kit (store-sheet). The
+          compose gets STORE_SHEET_PATH pointing at it.
+        required: false
+        type: string
+        default: ''
       apt_packages:
         description: apt packages the compose needs (a compositor that draws in a system face)
         required: false
@@ -209,11 +217,25 @@ jobs:
           fi
           python3 .shared-guard/.github/scripts/test_truth.py $args --newer-than /tmp/capture-start
 
+      # A compositor that imports the shared kit (store-sheet) needs it beside
+      # the workspace. actions/checkout cannot write outside GITHUB_WORKSPACE, so
+      # it lands in .shared-kit and STORE_SHEET_PATH points the compose at it -
+      # the env var smallbusinessdeductions' store/art.py already reads.
+      - name: Check out the shared kit
+        if: inputs.kit_checkout != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.kit_checkout }}
+          path: .shared-kit
+          persist-credentials: false
+
       # After the guard, not before: the guard judges the captures, and every
       # compositor in the fleet names its own missing capture when one is absent
       # (Image.open with no try/except, or an explicit SystemExit).
       - name: Compose the store frames
         if: inputs.compose_command != ''
+        env:
+          STORE_SHEET_PATH: ${{ github.workspace }}/.shared-kit/store-sheet
         run: |
           echo "compose: ${{ inputs.compose_command }}"
           ${{ inputs.compose_command }}

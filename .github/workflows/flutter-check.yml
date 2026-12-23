@@ -206,8 +206,17 @@ jobs:
       # Those would red on a line that says nothing about their glyphs. Every
       # other step here stays blocking; this one earns its block after its first
       # fleet run says what it actually flags.
+      # BLOCKING since 23 December, after the guard was read from two real logs:
+      # medicationreminder (no fonts declared) reports SKIPPED with the reason and
+      # the step passes, and ibsdiary (five font files) runs both tests and
+      # reports "2 tests passed". Before that the step carried continue-on-error,
+      # and the reason it must not go back is not that it was noisy: the API
+      # cannot distinguish a failed continue-on-error step from a passed one, so
+      # while it is on, the glyph result is unreadable to every agent that counts
+      # reds from the API. If this reds an app, the log names the string and the
+      # code point; a guard that reds an app for a character it does not draw is
+      # the guard's bug and is fixed in checks/glyph_coverage_test.dart.
       - name: Every shipped character exists in the app's fonts
-        continue-on-error: true
         run: |
           mkdir -p test
           cp .shared-guard/checks/glyph_coverage_test.dart test/glyph_coverage_test.dart
@@ -299,6 +308,23 @@ jobs:
         env:
           CLOCK_SEAM: ${{ vars.CLOCK_SEAM || 'auto' }}
         run: python3 .shared-guard/.github/scripts/clock_seam.py . --mode=$CLOCK_SEAM
+
+      # A directory whose test comment says "excluded from git" while the files are
+      # tracked is how 747 PNGs stayed committed in 61 repos: nobody looked, because
+      # the code said there was nothing to look at. Compares against git ls-files,
+      # not .gitignore, because a tracked file is tracked whatever the rule says.
+      # Every repo in the fleet is clean as of 23 December 2026, so this starts
+      # blocking rather than in audit.
+      - name: No directory claims to be ignored while it is tracked
+        run: python3 .shared-guard/.github/scripts/ignored_but_tracked.py .
+
+      # A composed frame can change without a red, and then it ships: awscloudpractitioner's
+      # feature graphic still said 1,107 questions against a bank of 1,247 while the
+      # generator's output was current, and no text gate could see paint. The manifest is
+      # the sha256 of every shipping graphic; --check fails naming the path. A repo with no
+      # manifest passes with a note, because this verifies a claim and does not invent one.
+      - name: No shipping graphic changed without the manifest
+        run: python3 .shared-guard/.github/scripts/art_manifest.py --check .
 
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the

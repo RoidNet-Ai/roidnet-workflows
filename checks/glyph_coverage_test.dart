@@ -17,8 +17,10 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// Copy this file into an app's `test/` directory. It has no app-specific
 /// paths: it discovers the fonts from `pubspec.yaml`, the families from the
-/// theme in `lib/`, the strings from the ARB files, the bundled JSON, the store
-/// listing text and the code itself.
+/// theme in `lib/`, the strings from the ARB files, the bundled JSON and the
+/// code itself. Store copy is deliberately not read: fastlane metadata and
+/// store/listing.md are drawn by the store in the store's own fonts, so a
+/// character there says nothing about what the app can draw.
 void main() {
   final fonts = _declaredFonts();
   if (fonts.isEmpty) {
@@ -85,14 +87,11 @@ void main() {
   test('every shipped string is drawable in the fonts the app ships', () {
     final missing = <String, Set<int>>{};
 
-    void check(String source, String text, {bool storeText = false}) {
+    void check(String source, String text) {
       for (final rune in text.runes) {
         if (rune < 0x20 || rune == 0x0A || rune == 0x09) continue;
         if (_isFormat(rune)) continue;
-        // Store listing text is drawn by the store in the store's own fonts, so
-        // an emoji there is the store's business. Everywhere else the app draws
-        // the characters and they have to exist in the app's fonts.
-        if (storeText && _isPictograph(rune)) continue;
+        if (_platformDraws.contains(rune)) continue;
         if (drawable.contains(rune)) continue;
         missing.putIfAbsent(source, () => <int>{}).add(rune);
       }
@@ -126,26 +125,6 @@ void main() {
       }
     }
 
-    // Store listing text, both stores, both languages.
-    for (final dir in ['fastlane/metadata/ios', 'fastlane/metadata/android']) {
-      final root = Directory(dir);
-      if (!root.existsSync()) continue;
-      for (final file in root.listSync(recursive: true).whereType<File>()) {
-        if (!file.path.endsWith('.txt')) continue;
-        check(file.path, file.readAsStringSync(), storeText: true);
-      }
-    }
-
-    // Store art copy, where the app draws its own screenshots and banners.
-    for (final path in ['store/sheet_config.py', 'store/listing.md']) {
-      final file = File(path);
-      if (!file.existsSync()) continue;
-      for (final line in file.readAsLinesSync()) {
-        if (line.trimLeft().startsWith('#')) continue;
-        check(path, line);
-      }
-    }
-
     // Code: any non-ASCII character outside a comment is drawn somewhere, and a
     // separator chosen in code is exactly how the arrow got in.
     for (final file in Directory('lib')
@@ -163,6 +142,35 @@ void main() {
     );
   });
 }
+
+/// Characters the platform font draws when the app's own fonts do not.
+///
+/// Flutter falls back to the system font for a glyph the app's fonts lack, and
+/// Android (Roboto plus the Noto fallbacks) and iOS (San Francisco) both carry
+/// everything below. An app that ships a Latin-only face and writes Turkish
+/// would otherwise be red for a character every phone draws.
+///
+/// The guard's question is whether a reader sees a box, not whether the app's
+/// font files are complete. Everything outside this set still fails - which is
+/// the case this guard was written for, an arrow that shipped as a box.
+///
+/// Left out on purpose, because the fallback cannot be vouched for without a
+/// device: arrows (U+2190, U+2192 - the founding defect is an arrow), the
+/// superscript and subscript blocks (U+2070-207F, U+2080-208F), the maths
+/// operators U+221A U+2229 U+222A U+2282 U+2248 U+21D2, Latin Extended
+/// Additional (U+1E0D U+1E25 U+1E63 U+1E6D U+1E93), the modifier letters
+/// U+02BE U+02BF, U+1D50 and U+FF3F. An exemption that cannot be defended is
+/// worse than a red somebody has to look at.
+const Set<int> _platformDraws = {
+  // Latin Extended-A: the macron vowels a transliteration writes.
+  0x0101, 0x0113, 0x012B, 0x014D, 0x016B,
+  // Turkish.
+  0x011E, 0x011F, 0x0130, 0x0131, 0x015E, 0x015F,
+  // Greek and Cyrillic: both platforms ship these scripts.
+  0x03C0, 0x0435,
+  // Symbols both platforms draw.
+  0x2260, 0x2713, 0x2717,
+};
 
 String _codePoints(Set<int> runes) {
   final sorted = runes.toList()..sort();
@@ -250,18 +258,6 @@ Set<int> _wholeFamily(Map<String, Set<int>> files) {
 
 /// Emoji and pictographs: drawn by the store's UI in store text, never by the
 /// app's own fonts.
-bool _isPictograph(int rune) =>
-    (rune >= 0x1F000 && rune <= 0x1FAFF) ||
-    (rune >= 0x2600 && rune <= 0x27BF) ||
-    (rune >= 0x2B00 && rune <= 0x2BFF) ||
-    // The clock and information signs a store listing uses as bullets: below
-    // the emoji block, but drawn by the store, not by the app.
-    (rune >= 0x2300 && rune <= 0x23FF) ||
-    rune == 0x2139 ||
-    rune == 0x2049 ||
-    rune == 0x203C ||
-    rune == 0xFE0F ||
-    rune == 0x200D;
 
 /// Format characters: no width, nothing drawn, so a font without a glyph for
 /// one is not a defect. An Arabic right-to-left mark (U+200F) keeping a formula
