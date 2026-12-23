@@ -149,16 +149,47 @@ def check_repo(repo):
     return bad, checked
 
 
+def has_store_frames(repo):
+    """Any committed store frame at all, wherever this repo keeps them."""
+    for root, dirs, files in os.walk(repo):
+        dirs[:] = [d for d in dirs if d not in ('.git', 'build', '.dart_tool')]
+        if not any(f.lower().endswith('.png') for f in files):
+            continue
+        if ('Screenshots' in root or os.sep + 'app-store' in root
+                or os.sep + 'google-play' in root):
+            return True
+    return False
+
+
 def main(argv):
-    allbad, total = [], 0
+    allbad, total, unmeasured = [], 0, []
     for repo in argv:
         bad, checked = check_repo(repo)
         total += checked
         allbad.extend(bad)
+        # Zero rows on a repo that ships frames is not "nothing to check", it is
+        # "this repo was never measured": check_repo reads tools/set_config.py and
+        # silently returns nothing when there is none. budgetplanner has no config,
+        # so this checker printed "0 cut row(s) checked ... 0 landing on ink" over
+        # 30 composed frames and read as a pass.
+        if checked == 0 and has_store_frames(repo):
+            unmeasured.append(repo)
     for line in allbad:
         print('CUT ' + line)
-    print('store-cut check: %d cut row(s) checked across %d repos, %d landing on ink'
-          % (total, len(argv), len(allbad)))
+    for repo in unmeasured:
+        print('CUT-NOT-MEASURED %s: store frames are committed but tools/set_config.py '
+              'is missing or declares no FRAMES, so no row was checked here'
+              % os.path.basename(os.path.abspath(repo)))
+    if total:
+        note = ''
+    elif unmeasured:
+        note = ' - NOT A PASS: nothing was measured'
+    else:
+        note = ' (no store frames in these repos, nothing to measure)'
+    print('store-cut check: %d cut row(s) checked across %d repos, %d landing on ink%s'
+          % (total, len(argv), len(allbad), note))
+    if unmeasured:
+        return 2
     return 1 if allbad else 0
 
 
