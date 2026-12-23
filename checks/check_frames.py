@@ -67,6 +67,56 @@ MIN_RUN = 140
 MAX_THICK = 12
 
 
+def _components(ys, xs):
+    """Connected red regions, 8-connected, as (y0, y1, x0, x1) boxes.
+
+    A union-find over the red pixels rather than a scan of the image: the red
+    in a frame is a few thousand pixels, and a full label pass over a 1350x2400
+    canvas for every frame in every set is the slow part of a wave.
+    """
+    parent = {}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    pts = set(zip(ys.tolist(), xs.tolist()))
+    for (y, x) in pts:
+        parent.setdefault((y, x), (y, x))
+    for (y, x) in pts:
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if (dy or dx) and (y + dy, x + dx) in pts:
+                    union((y, x), (y + dy, x + dx))
+    boxes = {}
+    for (y, x) in pts:
+        r = find((y, x))
+        b = boxes.get(r)
+        if b is None:
+            boxes[r] = [y, y, x, x]
+        else:
+            b[0] = min(b[0], y); b[1] = max(b[1], y)
+            b[2] = min(b[2], x); b[3] = max(b[3], x)
+    return [tuple(b) for b in boxes.values()]
+
+
+# The framework's debug ribbon is a rotated band across a corner: it is as wide
+# as it is tall, and it is thick. A chart bar, a red button or a red rule is thin
+# in one axis and long in the other. The old rule looked for a long diagonal run
+# and a thin profile, which refused ibsdiary's own "one of your worse days" bars -
+# a false positive that would have turned a correct set away, and a check that
+# refuses correct art is worse than no check.
+BANNER_MIN_SIDE = 40      # both dimensions, or it is a rule or a bar
+BANNER_RATIO = (0.5, 2.0)  # a corner ribbon is roughly square
+
+
 def analyse(path):
     a = np.asarray(Image.open(path).convert('RGB')).astype(int)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
@@ -74,37 +124,21 @@ def analyse(path):
     if not red.any():
         return None
     ys, xs = np.where(red)
-    best = None
-    for name, key in (('down', xs - ys), ('up', xs + ys)):
-        vals, counts = np.unique(key, return_counts=True)
-        if not len(counts):
+    for (y0, y1, x0, x1) in _components(ys, xs):
+        h, w = y1 - y0 + 1, x1 - x0 + 1
+        if w < BANNER_MIN_SIDE or h < BANNER_MIN_SIDE:
             continue
-        i = int(np.argmax(counts))
-        run = int(counts[i])
-        if run < MIN_RUN:
+        ratio = w / h
+        if not (BANNER_RATIO[0] <= ratio <= BANNER_RATIO[1]):
             continue
-        sel = key == vals[i]
-        px, py = xs[sel], ys[sel]
-        idx = np.linspace(0, len(px) - 1, min(40, len(px))).astype(int)
-        thick = []
-        for j in idx:
-            x0, y0 = int(px[j]), int(py[j])
-            t = 0
-            for step in (1, -1):
-                k = 1
-                while True:
-                    x, y = (x0 + k, y0 - k) if name == 'down' else (x0 + k, y0 + k)
-                    if 0 <= y < red.shape[0] and 0 <= x < red.shape[1] and red[y, x]:
-                        t += 1
-                        k += 1
-                    else:
-                        break
-            thick.append(t + 1)
-        cand = (run, float(np.median(thick)), name)
-        if best is None or cand[0] > best[0]:
-            best = cand
-    if best and best[0] >= MIN_RUN and best[1] <= MAX_THICK:
-        return best
+        # The ribbon is drawn into the corner of the canvas, so its red runs off
+        # at least one edge. A chart bar of the same proportions sits inside the
+        # frame and touches nothing - which is the case the shape test alone
+        # could not tell apart (ibsdiary's worst-day bar is 133x131).
+        H, W = red.shape
+        touches = (y0 == 0 or x0 == 0 or y1 == H - 1 or x1 == W - 1)
+        if touches:
+            return (max(w, h), float(min(w, h)), 'corner')
     return None
 
 
