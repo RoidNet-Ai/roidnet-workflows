@@ -22,6 +22,24 @@ runs from the guard commit the app's workflow names, so a change here reaches an
 app on its next run only if that workflow calls the guard at a ref that already
 contains it - a pin at a tag or a SHA has to be moved, a pin at main does not.
 
+THE SHAPE THIS GATE CANNOT SEE: an app that composes its art with a python
+script instead of rendering it from sheet_config.py. The captions then live in
+that script, the frames are written straight out, and this gate has nothing to
+read - which looks the same as a clean app. nclexrn is the worked example: its
+tool/store_shots.py wrote "728 questions, 252 free" into a feature graphic and
+the alt text of six frames, and nothing caught it until the copy was read by
+hand on 2026-12-24.
+
+On 2026-12-24, 30 of the 77 public app repos had store frames and no
+sheet_config.py or set_config.py at all: asvabprep, auscitizenshiptest,
+awscloudpractitioner, bedtimestories, budgetplanner, canadacitizenshiptest,
+citizenshiptest, einbuergerungstest, ekpssprep, freelancecontracts, ielts,
+invoice, islamicquiz, kpssales, learnarabic, mealplangrocerylist, migrainediary,
+mileagetracker, nclexrn, nooraniqaida.learnquran, pmpprep, realestateprep,
+satprep, securityplusprep, series7series63, sleepsounds.whitenoise,
+smallbusinessdeductions, travel.packinglist, turkishforarabic, yds. Regenerate
+the list by taking every repo with store/**/*.png and no sheet_config.py.
+
 Usage:
     price_gate.py APP_ROOT
     price_gate.py --selftest
