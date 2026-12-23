@@ -125,13 +125,21 @@ listing's own copy, and refuses to draw anything if the copy trips the banned-to
 - **Copy passes the banned-token gate before anything is drawn**, the same rule the frames are held to,
   because a header sits exactly where a store shows a marketing line.
 
-One open question, recorded rather than settled: the gate's full check refuses discountcalc's own
-reviewed description, because "Saving and final price for any percent" contains *price* and the Arabic
-*توفير* (saving). Both are functional words for a discount calculator - the app computes a final price
-and a saving - and the gate cannot tell a computed output from a claim about what the app costs. The
-app's own title is already exempted from the discount/saving tokens in `make_header.py` for the same
-reason (an app may be *named* "Discount Calculator"); whether the description's functional words are
-exempt too is a decision, not a bug to patch quietly.
+Two exemptions, and they are different questions rather than one:
+
+**The title is a name, not a claim.** An app may be *named* something the gate refuses - "Discount
+Calculator" trips *discount* - because a name is an identity rather than an attribute. `make_header.py`
+checks the title against a narrower rule (a price, "free", a trial, premium, subscription, #1, best)
+and the headline against the full gate.
+
+**A string may carry a functional word, but only as an exact string somebody read.** A discount
+calculator computes a final price and a saving, so "Saving and final price for any percent, plus a
+table of cuts." and its Arabic are allowed - as an allowlist entry keyed on the exact string, naming
+the app, the string and why the word is computational there. Not a word-level carve-out: the moment
+*price* is allowed as a word, "the price is free" passes, and that is the sentence the rule exists to
+stop. A new string is refused by default and a person adds it deliberately. Keep the list short, and
+review it whenever this checklist changes - an allowlist that grows quietly is how a gate stops
+meaning anything.
 
 ## Export sizes
 

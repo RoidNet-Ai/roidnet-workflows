@@ -59,6 +59,26 @@ def rgb(hexstr):
     return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
 
 
+# Strings the gate refuses and a person has read and allowed, keyed on the exact
+# string rather than on the word. The moment "price" is allowed as a word, "the
+# price is free" passes, and that is the sentence the rule exists to stop - so a
+# new string is refused by default and an entry here is a sentence somebody read,
+# not a word somebody permitted. Keep this list short and review it whenever the
+# checklist changes.
+_ALLOWED_STRINGS = {
+    ("discountcalc", "Saving and final price for any percent, plus a table of cuts."):
+        "a discount calculator computes a final price and a saving; the words name "
+        "its output, not what the app costs",
+    ("discountcalc", "التوفير والسعر النهائي لأي نسبة، مع جدول الخصومات."):
+        "the Arabic line says the same: the saving and the final amount are what the "
+        "app calculates",
+}
+
+
+def allowed(app, text):
+    return (app, (text or "").strip()) in _ALLOWED_STRINGS
+
+
 # The title is a name, not a claim. An app may be *called* "Discount Calculator",
 # and the discount/saving tokens in the gate would refuse its own name - so the
 # title is checked for what a name cannot excuse: a price, "free", a trial, a
@@ -225,13 +245,14 @@ def main(argv=None):
     if not icon and not a.check:
         raise SystemExit("make_header: no icon found; pass --icon")
 
+    app_name = os.path.basename(repo.rstrip(os.sep))
     bad = []
     for loc in locales:
         title, line = copy_for(repo, loc, mapping)
         if not title or not line:
             bad.append("%s: no copy (title=%r line=%r)" % (loc, title, line))
             continue
-        hit = banned_title(title) or banned(line)
+        hit = banned_title(title) or (None if allowed(app_name, line) else banned(line))
         if hit:
             bad.append('%s: "%s" in "%s"' % (loc, hit, (title + " | " + line)[:90]))
     if bad:
