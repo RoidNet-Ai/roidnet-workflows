@@ -1,0 +1,57 @@
+# Leaving a screen that has no bottom navigation
+
+Written 2026-12-23 after three capture harnesses hit it the same way.
+
+A tabbed screen is easy to leave: tap the tab. A pushed route is not, and the
+naive answer - one BACK keyevent - is wrong often enough to look like a walk
+that stalled for no reason.
+
+What actually happens, in the order that costs the least:
+
+1. **The app bar's Back arrow.** Most screens that hide the tabs put a Back
+   control in their own app bar. It is a labelled node in the dump, so it can be
+   tapped by name and it never opens a confirmation dialog.
+2. **BACK, and answer the dialog.** A quiz or a session screen answers BACK with
+   "End session?" and the walk then sits on a dialog that has no tabs behind it.
+   Tap the confirm word and try again.
+3. **BACK again.** Only after the dialog is answered.
+
+Bounded, and loud: after four attempts the walk says it could not get back
+rather than tapping nav labels at a screen that has none.
+
+```bash
+# Android/adb, dump-based. LABELS is the set of tab labels the app's own nav bar
+# renders. DIALOG_WORDS is the confirm vocabulary the app uses for leaving.
+back_to_tabs() {
+  local labels="$1" dialog="$2" i w
+  for i in 1 2 3 4; do
+    dump_ui || return 1
+    for w in $labels; do
+      grep -q -F -- "$w" "$OUT/ui.xml" && return 0
+    done
+    for w in $dialog; do
+      if grep -q -F -- "$w" "$OUT/ui.xml"; then
+        tap_label "$w" || true; sleep 2; break
+      fi
+    done
+    if ! tap_label "Back" 2>/dev/null; then
+      adb shell input keyevent 4; sleep 2
+    fi
+  done
+  echo "::warning::could not get back to a tabbed screen"
+  return 1
+}
+```
+
+## Why this is here and not in each harness
+
+The same fault appeared in realestateprep's capture walk on 2026-12-23: the quiz
+answered BACK with an end-session dialog, the walk tapped BACK once, and every
+nav tap after it found nothing - so three screens were reported missing for a
+reason that had nothing to do with them. It will appear in the next app the same
+way, because they are built from one template.
+
+## The general rule
+
+A step that leaves a screen must prove it left. "Tap BACK and carry on" is a
+step that cannot fail, which means it cannot tell you it did nothing.
