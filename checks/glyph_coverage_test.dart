@@ -21,7 +21,28 @@ import 'package:flutter_test/flutter_test.dart';
 /// listing text and the code itself.
 void main() {
   final fonts = _declaredFonts();
+  if (fonts.isEmpty) {
+    // No fonts declared means the app draws with the platform family: Roboto on
+    // Android, San Francisco on iOS. Neither is in the repository, so there is no
+    // cmap here to parse and nothing this check can say about a character.
+    // Skipped rather than failed: twelve of the eighty callers declare no fonts,
+    // and reding them would be a red about the guard, not about the app.
+    test('every shipped string is drawable in the fonts the app ships', () {},
+        skip: 'no fonts declared in pubspec.yaml: this app draws with the '
+            'platform fonts, which are not in the repository and cannot be '
+            'parsed');
+    return;
+  }
   final families = _themeFamilies(fonts);
+  if (families.isEmpty) {
+    // Fonts are declared but the theme never names one, so the app still draws
+    // with the platform family. A declared-but-unused font cannot save a
+    // character from .notdef and cannot be the reason to fail either.
+    test('every shipped string is drawable in the fonts the app ships', () {},
+        skip: 'fonts are declared in pubspec.yaml but no fontFamily in lib/ '
+            'names one, so this app draws with the platform fonts');
+    return;
+  }
   // A character is drawable only when one whole family carries it in every
   // weight, because that is how Flutter resolves it: it picks the weight file
   // first and only then falls back to the next family. A glyph that lives in
@@ -41,16 +62,21 @@ void main() {
     // A parser that silently returned nothing would pass every check below, so
     // it is held to characters the fonts certainly carry, and to one no text
     // font carries.
-    expect(fonts, isNotEmpty, reason: 'no fonts declared in pubspec.yaml');
-    expect(families, isNotEmpty,
-        reason: 'no font family found in the theme: the guard reads '
-            'fontFamily and fontFamilyFallback from lib/');
+    // No isNotEmpty assertions here: an app with no fonts, or with fonts its
+    // theme never names, has already been skipped above, because its text is
+    // drawn by the platform family. Reaching this test means the app draws with
+    // fonts it ships, which is the only case where a cmap decides anything.
     for (final family in perFamily.keys) {
       expect(_wholeFamily(perFamily[family]!), contains(0x41),
           reason: '$family cannot draw "A" in every weight');
     }
-    expect(drawable, contains(0x627), reason: 'no family covers Arabic alef');
-    expect(drawable, contains(0x20AC), reason: 'no family covers the euro sign');
+    // The two assertions that used to sit here required Arabic alef and the euro
+    // sign in every app's fonts. That tests the font, not the app: an app whose
+    // custom font is Latin-only failed on a character it never draws, and a guard
+    // that reds an app for something the app does not do teaches people the guard
+    // is noise. The test below is the one that matters - every character the app
+    // actually ships has to be drawable in the family it actually draws with - and
+    // "A" above already proves the parser reads a real cmap.
     expect(drawable, isNot(contains(0x10FFFD)),
         reason: 'a private-use plane character was reported as covered, so the '
             'parser is not reading real ranges');

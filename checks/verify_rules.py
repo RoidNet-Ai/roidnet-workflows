@@ -140,13 +140,23 @@ def main(argv):
     else:
         repos = argv
     bad = 0
+    noset = 0
     for r in repos:
         state = check_repo(r, token, use_remote)
+        # No copy is a note, not a red. A repo that carries no rules file has
+        # nothing to drift, and most of the fleet never had one: the step that
+        # runs this in CI would otherwise red sixty-odd repos on their next push
+        # for a file they never carried. Absence is not drift.
+        if state == "no set":
+            noset += 1
+            print("note: no rules copy, nothing to compare: %s" % r)
+            continue
         if state != "ok":
             bad += 1
             print("%s %s" % (state.upper(), r))
-    print("store-art rule copies: %d repos, %d not identical to the canonical file%s"
-          % (len(repos), bad, "" if use_remote else " (checkouts, not repos)"))
+    print("store-art rule copies: %d repos, %d not identical to the canonical file, "
+          "%d with no copy%s"
+          % (len(repos), bad, noset, "" if use_remote else " (checkouts, not repos)"))
     return 1 if bad else 0
 
 
