@@ -4,6 +4,14 @@ name: App Store review state (read-only)
 # sale - from Apple's own API, so a rejection does not have to wait for someone to
 # open App Store Connect or for an email that may never be configured.
 #
+# Unproven, and never to be claimed: this workflow does not ask Apple for the
+# Resolution Center text or a rejection's guideline number. It reads
+# appStoreVersionSubmission, build and appStoreReviewDetail - and the last of those
+# is our own submission notes, not Apple's message. Nobody has seen a rejection
+# sentence come back from this API. The first version that is actually rejected is
+# the moment to go looking for that endpoint, with a real rejection in hand, and
+# not before; a read that never asked cannot prove it either way.
+#
 # The key is the repo's ASC_KEY_P8 secret, which the iOS publishing workflows in
 # this org already sign with. Nothing here reads, prints or moves the key: it goes
 # from GitHub's secret store into the JWT signing call and nowhere else. The token
