@@ -24,16 +24,23 @@ RECEIPT = '/tmp/untrack-reviewed.json'
 def main():
     args = sys.argv[1:]
     apply = '--apply' in args
+    local = None
+    if '--local' in args:
+        local = args[args.index('--local') + 1]
+        args = [a for a in args if a not in ('--local', local)]
     only = [a for a in args if not a.startswith('--')]
     reviewed = json.load(open(RECEIPT)) if os.path.exists(RECEIPT) else {}
     targets = [r for r in REPOS if not only or r in only]
     results = []
     for repo in targets:
         d = os.path.join(BASE, repo)
-        if os.path.isdir(d): shutil.rmtree(d)
-        c = run(['git','clone','-q','--depth','1',f'https://github.com/RoidNet-Ai/{repo}',d], '/tmp')
-        if c.returncode != 0:
-            results.append((repo,'CLONE_FAIL',c.stderr.strip()[:120])); continue
+        if local:
+            d = local  # test mode: operate on an existing clone, never push
+        else:
+            if os.path.isdir(d): shutil.rmtree(d)
+            c = run(['git','clone','-q','--depth','1',f'https://github.com/RoidNet-Ai/{repo}',d], '/tmp')
+            if c.returncode != 0:
+                results.append((repo,'CLONE_FAIL',c.stderr.strip()[:120])); continue
         tracked = [l for l in run(['git','ls-files','test/goldens'],d).stdout.splitlines() if l.strip()]
         if not tracked:
             results.append((repo,'SKIP','no tracked files under test/goldens')); continue
@@ -78,6 +85,7 @@ def main():
             results.append((repo,'DRY',f"{len(tracked)} files, diff printed, nothing committed"))
             continue
         if reviewed.get(repo) != len(tracked):
+            run(['git','reset','-q','--hard','HEAD'],d)  # leave the tree as we found it
             results.append((repo,'STOP','no matching dry run: run --dry-run and read the diff first')); continue
         run(['git','-c','user.email=agent@roidnet.ai','-c','user.name=Instinct','commit','-qm',MSG],d)
         stat = run(['git','show','--stat','--format=','HEAD'],d).stdout
@@ -85,6 +93,8 @@ def main():
         unintended = [l for l in lines if 'test/goldens' not in l and '.gitignore' not in l]
         if unintended:
             results.append((repo,'STOP','unintended change in diff: '+'; '.join(unintended[:3]))); continue
+        if local:
+            results.append((repo,'PUSHED','local mode: committed but not pushed')); print(f"LOCAL {repo}: committed, not pushed", flush=True); continue
         p = run(['git','push','-q','origin','HEAD:main'],d)
         if p.returncode != 0:
             results.append((repo,'PUSH_FAIL',p.stderr.strip()[:150])); continue
