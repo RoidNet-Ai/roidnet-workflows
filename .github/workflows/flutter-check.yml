@@ -200,7 +200,14 @@ jobs:
       # already has Flutter, so the whole fleet gets it without editing a caller.
       # The canonical test is copied in for the run only, exactly as that
       # workflow did.
+      # Reports before it blocks, for one reason: its first assertion requires a
+      # font family declared in pubspec.yaml, and a dozen repos declare none and
+      # draw with the platform family, which is not in the repository to parse.
+      # Those would red on a line that says nothing about their glyphs. Every
+      # other step here stays blocking; this one earns its block after its first
+      # fleet run says what it actually flags.
       - name: Every shipped character exists in the app's fonts
+        continue-on-error: true
         run: |
           mkdir -p test
           cp .shared-guard/checks/glyph_coverage_test.dart test/glyph_coverage_test.dart
