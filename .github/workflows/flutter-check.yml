@@ -349,6 +349,21 @@ jobs:
           python3 -m pip install --quiet numpy pillow
           python3 .shared-guard/checks/card_fill_gate.py . --mode=$CARD_FILL
 
+      # The frame check itself, not the proof that the repo's copy of it matches
+      # the canonical one. Until this step existed, check_frames ran only inside
+      # the render, so a committed set was checked when a person typed the render
+      # command and never otherwise: the duplicate-screen rule was blocking and
+      # its only surface was a local command. The fleet was measured before the
+      # wiring - 14 repos, 340 frames, 0 duplicate pairs, 0 banner, 0 misfiled,
+      # 0 count mismatches - so this lands failing rather than auditing.
+      - name: Every committed store frame passes the frame check
+        run: |
+          if [ -d store/screenshots ]; then
+            python3 .shared-guard/checks/check_frames.py store/screenshots
+          else
+            echo "no store set in this repo, nothing for the frame check to guard"
+          fi
+
       - name: A seed names only ids this app has
         env:
           SEED_IDS: ${{ vars.SEED_IDS || 'audit' }}
