@@ -199,20 +199,28 @@ jobs:
           echo "compose: ${{ inputs.compose_command }}"
           ${{ inputs.compose_command }}
 
+      # upload-artifact reads `path` as newline-delimited: a single line holding
+      # two space-separated directories is one path that does not exist, and the
+      # run fails at the upload with "no files were found". The inputs are
+      # space-separated, so they are turned into one path per line here.
+      - name: List the paths to keep
+        id: keep
+        run: |
+          { echo "captures<<CAP_EOF"; for d in ${{ inputs.artifact_dirs }}; do echo "$d"; done; echo "CAP_EOF"; } >> "$GITHUB_OUTPUT"
+          { echo "frames<<FRAME_EOF"; for d in ${{ inputs.frame_dirs }}; do echo "$d"; done; echo "FRAME_EOF"; } >> "$GITHUB_OUTPUT"
+
       - name: Keep the captures this run wrote
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: captures
-          path: |
-            ${{ inputs.artifact_dirs }}
+          path: ${{ steps.keep.outputs.captures }}
           if-no-files-found: error
 
       - name: Keep the frames this run composed
-        if: inputs.compose_command != ''
+        if: inputs.compose_command != '' && inputs.frame_dirs != ''
         uses: actions/upload-artifact@v4
         with:
           name: frames
-          path: |
-            ${{ inputs.frame_dirs }}
+          path: ${{ steps.keep.outputs.frames }}
           if-no-files-found: error
