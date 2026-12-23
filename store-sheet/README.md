@@ -256,3 +256,24 @@ whose size can move - Apple's 3:2 slot runs from 1920x1280 to 3840x2560 - so its
 in 3840x2560 units and scaled by `W / 3840.0`, which is 1.0 at the size this app ships and keeps
 that output identical to the pixel. The feature graphic's 1024x500 cannot move, so its absolute
 numbers are latent rather than wrong.
+
+## Orphan captures only exist where captures are committed
+
+A capture nothing composes is a file that will be wrong one day with nobody watching. It can only
+happen in a repo whose capture directory is **committed**: where captures are build output and
+untracked, a stale file cannot survive a fresh checkout, so there is nothing to hunt. Of the nine
+repos in the December pin batch, three commit their captures - smallbusinessdeductions
+(store/frames), turkishforarabic (test/screenshots) and ekpssprep (test/goldens) - and only those
+three could carry the defect. smallbusinessdeductions had 25 and two config frames composed from
+captures no test wrote; turkishforarabic had 12 (ten captures per language, six composed);
+ekpssprep had none.
+
+So the check has two directions and both belong in the compositor, not in a review:
+
+* every frame the compositor composes has a capture that something writes;
+* every capture in the tree is composed by something.
+
+An existence check alone passes on a broken repo, because the stale files satisfy it. That is how
+four of smallbusinessdeductions' ten shipped frames came to be pictures the current app cannot
+produce. The manifest (store/captures.json there) is what lets the compositor compare the two sets
+without parsing the capture test.
