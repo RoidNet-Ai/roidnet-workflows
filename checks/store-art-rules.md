@@ -76,6 +76,20 @@ have seen it. That is why the fleet gate for this class - `clock_seam.py` in roi
 into flutter-check - reads `lib/` for a direct `DateTime.now` instead of comparing goldens: a screen
 with no picture has nothing to compare and everything to drift.
 
+## 5. A frame is only as current as the capture it was cut from
+
+Re-render before signing a set off, and compare at the canvas the set already ships at. A capture
+that comes back byte-identical does not mean the frames do: ibsdiary's seam pinned the clock and the
+captures reproduced exactly, and four frames still read 21 Dec, 20 Dec, 19 Dec while the capture
+behind them read 22 Dec, 21 Dec, 20 Dec. They had been cut from an earlier day's capture and never
+re-rendered, so the store art carried a date the app no longer produces, in both languages.
+
+A set may ship at an older canvas the store still accepts - 1290x2796 and 1080x1920 here - and the
+renderer's default moving to a newer size is not a reason to re-render. When the canvas is older
+than the renderer's default, render at the shipping canvas for the comparison: the layout is
+proportional, so the profile for that size is the same composition scaled. A comparison against a
+frame at the wrong size says nothing about the frame that ships.
+
 ## What is checked by a script and what is not
 
 Scriptable: rule 2 (the documented size is a number in the config), rule 3 (declared count vs files
