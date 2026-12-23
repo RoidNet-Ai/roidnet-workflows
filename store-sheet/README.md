@@ -219,3 +219,16 @@ both, so the count is not something someone remembers. Apple's Arabic folder is
     1080x1920 (first eight frames)                  fastlane/metadata/android/<play>/images/phoneScreenshots
     3840x1646 header, 3840x2560 search              fastlane/screenshots/<loc>/designed
     1024x500 feature graphic                        fastlane/metadata/android/<play>/images
+
+## Two shapes to watch for
+
+A render that reads module-level state rather than carrying it is the shape to watch for: the
+measured template keeps its palette, fonts and glyph metrics in module globals set by one
+`configure()` call, which is deterministic for one app in one process and would collide the day two
+apps share a process. It is not a bug today; it is the shape that becomes one quietly.
+
+A layout written in absolute pixels for one canvas is the other. The search creative is the asset
+whose size can move - Apple's 3:2 slot runs from 1920x1280 to 3840x2560 - so its layout is expressed
+in 3840x2560 units and scaled by `W / 3840.0`, which is 1.0 at the size this app ships and keeps
+that output identical to the pixel. The feature graphic's 1024x500 cannot move, so its absolute
+numbers are latent rather than wrong.

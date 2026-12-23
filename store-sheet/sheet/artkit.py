@@ -381,32 +381,46 @@ def header_img(W: int, H: int, palette, lang: str, title_lines: list[str],
 
 def search_img(W: int, H: int, palette, lang: str, title: str, sub: str,
                brand: str, screens: list[Image.Image]) -> Image.Image:
+    """The 3:2 search-results creative, at any size in the slot.
+
+    Apple's search-results placement is 3:2 from 1920x1280 up to 3840x2560, so
+    the canvas can move. Every number below was written for 3840x2560; they are
+    now expressed in that canvas's units and scaled by `u`, which is 1.0 at the
+    size this app ships, so that output is unchanged to the pixel. A layout that
+    only worked at one size would be wrong by construction rather than unlucky:
+    the type would keep its pixel offsets on a canvas half the height.
+    """
     top, bottom, pill_col, accent, text_col = palette
     img = decorate(vertical(W, H, top, bottom), accent, 1)
     d = ImageDraw.Draw(img)
-    bf = font(lang, 62, "black")
-    d.text((W / 2, 165), brand, font=bf, fill=accent + (255,), anchor="mm",
+    u = W / 3840.0
+
+    def s(v: float) -> int:
+        return int(round(v * u))
+
+    bf = font(lang, s(62), "black")
+    d.text((W / 2, s(165)), brand, font=bf, fill=accent + (255,), anchor="mm",
            **_kw(lang))
-    size = 210
-    while size > 100:
+    size = s(210)
+    while size > s(100):
         f = font(lang, size, "black")
         if tw(d, title, f, lang) <= W * 0.9:
             break
-        size -= 6
+        size -= max(1, s(6))
     f = font(lang, size, "black")
-    d.text((W / 2, 400), title, font=f, fill=text_col + (255,), anchor="mm",
+    d.text((W / 2, s(400)), title, font=f, fill=text_col + (255,), anchor="mm",
            **_kw(lang))
-    sf = font(lang, 74, "regular")
-    d.text((W / 2, 585), sub, font=sf, fill=text_col + (230,), anchor="mm",
+    sf = font(lang, s(74), "regular")
+    d.text((W / 2, s(585)), sub, font=sf, fill=text_col + (230,), anchor="mm",
            **_kw(lang))
-    pw = 1020
-    gap = 90
+    pw = s(1020)
+    gap = s(90)
     total = pw * 3 + gap * 2
     x = (W - total) // 2
     for i, shot in enumerate(screens[:3]):
         ph = phone(shot, pw)
-        y = 760 if i == 1 else 850
-        paste_shadow(img, ph, x, y, blur=42, dy=24)
+        y = s(760) if i == 1 else s(850)
+        paste_shadow(img, ph, x, y, blur=s(42), dy=s(24))
         x += pw + gap
     return img.convert("RGB")
 
