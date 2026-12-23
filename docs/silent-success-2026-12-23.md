@@ -55,6 +55,21 @@ the second and third into a success.
    reported a green job and uploaded one frame as a set. *Fix:* `bash -o pipefail
    -c '... | tee run.log'`.
 
+## The counter-example, from the same evening
+
+The fix for "it cannot fail" is **not** "make every path fatal". The bills screen
+in budgetplanner's capture lane has two markers - the title "Monthly bills", or
+failing that the body line under it, because the Arabic app bar truncates the
+title at 720dp - and the walk writes `expect_screen A || expect_screen B`. Making
+`expect_screen` fail the run on a miss ended the process at A, so B was never
+read. A fallback that cannot be reached is not a fallback, and it broke the one
+screen the earlier runs had already proved needed two markers.
+
+So a guard in a chain needs three outcomes, not two: this marker missed (return,
+try the next), every marker missed (stop), and no fallback exists (stop). The
+shape is `soft` then `hard`, per marker, and it generalises to every `||` chain
+in the fleet - including the ones in the workflows.
+
 ## The rule this leaves
 
 A step that measures something must state what it measured, and a step that
