@@ -36,6 +36,7 @@ def main():
         if a.mode == "block":
             print("##[error]" + msg)
             return 1
+        print("::warning::" + msg)
         return 0
     failed = 0
     measured = 0
@@ -60,7 +61,7 @@ def main():
         if a.mode == "block":
             print("##[error]" + msg)
             return 1
-        print("(audit: reported, not failing the run)")
+        print("::warning::" + msg)
         return 0
     print("card_fill: %d frame(s) measured across %d set(s), none failed" % (measured, len(sets)))
     return 0
