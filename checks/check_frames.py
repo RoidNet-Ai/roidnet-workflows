@@ -120,7 +120,14 @@ BANNER_RATIO = (0.5, 2.0)  # a corner ribbon is roughly square
 def analyse(path):
     a = np.asarray(Image.open(path).convert('RGB')).astype(int)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    red = (r > 140) & ((r - g) > 55) & ((r - b) > 55)
+    # The ribbon's own colour, not merely a reddish pixel. Flutter draws it at
+    # about rgb(244, 67, 54): pure red with a little green and blue. A brand's
+    # hero header is a muted brick - attendance's is rgb(147, 81, 70) - and a
+    # red-on-white ratio let that pass: the shape test then read the header as a
+    # ribbon in eighteen Arabic frames and none of the English ones, because the
+    # Arabic headline wraps and changes the fragment's height. Colour is exact
+    # where a ratio is a threshold.
+    red = (r > 200) & (g < 90) & (b < 90)
     if not red.any():
         return None
     ys, xs = np.where(red)
