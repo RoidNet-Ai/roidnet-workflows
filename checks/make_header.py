@@ -125,12 +125,12 @@ def rounded(cr, x, y, w, h, r):
 
 
 def draw(brand, headline, family, rtl, icon_path, bg, accent, out, size=150):
-    paper = (1.0, 1.0, 1.0)
+    paper = (0xFA/255.0, 0xFA/255.0, 0xF7/255.0)
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
     cr = cairo.Context(surf)
     cr.set_source_rgb(*bg)
     cr.paint()
-    cx = W * 0.18 if rtl else W * 0.82
+    cx = W * 0.82
     grad = cairo.RadialGradient(cx, H * 0.95, 100, cx, H * 0.95, 1500)
     grad.add_color_stop_rgba(0, accent[0], accent[1], accent[2], 0.20)
     grad.add_color_stop_rgba(1, accent[0], accent[1], accent[2], 0.0)
