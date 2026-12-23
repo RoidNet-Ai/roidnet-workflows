@@ -51,6 +51,45 @@ nav tap after it found nothing - so three screens were reported missing for a
 reason that had nothing to do with them. It will appear in the next app the same
 way, because they are built from one template.
 
+## A word in a dump is not a button
+
+The first version of the ladder above looked for the confirm word and tapped the
+centre of whatever node carried it. In realestateprep's quiz dialog the heading
+reads "End session" and the button beneath reads "End", so the tap hit the
+heading three times and the walk stayed on the quiz - and the three screens after
+it were reported missing for a reason that had nothing to do with them.
+
+Every dump node carries a `clickable` flag. A step that dismisses something should
+require it:
+
+```bash
+# inside a dump-based harness: print "x y" of the first clickable node whose
+# text or content-desc contains one of the words, then tap that.
+tap_clickable() {
+  local xml="$1"; shift
+  python3 - "$xml" "$@" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+xml, words = sys.argv[1], [w.lower() for w in sys.argv[2:]]
+for n in ET.parse(xml).getroot().iter("node"):
+    if n.get("clickable") != "true":
+        continue
+    t = ((n.get("text") or "") + " " + (n.get("content-desc") or "")).strip()
+    if not t or not any(w in t.lower() for w in words):
+        continue
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds")))
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
+PY2
+}
+```
+
+The same run also showed the second half of this rule: a "Wait" node in a dump is
+the system's answer to an app that is not responding, and it only exists when
+that dialog does. Tapping it blind dismisses a dialog the walk never saw and
+leaves the app on a screen the next taps do not match. Match the condition -
+"isn't responding" in the dump - before answering it.
+
+
 ## The general rule
 
 A step that leaves a screen must prove it left. "Tap BACK and carry on" is a
