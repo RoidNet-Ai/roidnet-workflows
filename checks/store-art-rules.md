@@ -140,6 +140,27 @@ Two consequences worth carrying:
   bottom from a per-frame value, an app constant, or a row span; the crop is the same code, the
   number is not, and a fix wired to one variable name travels to one renderer.
 
+## 8. A check that agrees with a renderer is not evidence
+
+Both can compute the same wrong expression from the same assumption. `card_fill` looked for the card
+where the renderer had placed it, and both used `phone_inset` - which is centred only while
+`inset * 2 + phone_w` equals the canvas, and which flips sides in Arabic. A card 24 px off centre
+survived the check because the check asked "is the card where the renderer put it" rather than "is the
+card centred". Ask the second question: derive the position from the canvas and the card's own size,
+and let the check and the renderer call the same function so they cannot diverge.
+
+Two things that belong with it, from the same episode:
+- a check that reports the position it expects is only as good as where that expectation came from.
+  An expectation copied out of the renderer inherits the renderer's bug.
+- an error message that names a value without naming which instance of it sends the reader to the
+  wrong one. It cost five tuning cycles on a profile the failing frame never read.
+
+The refactor this implies - one function computing the card's centre, imported by both the renderer and
+the check - has to live in `canvas2`, which every app carries its own copy of, so `card_fill` importing
+it fails on every repo that has not been updated. A `getattr` fallback that quietly uses the old
+expression is worse than the failure. It is a coordinated change across the canvas2 copies and the
+check, and it belongs at the start of a run, not the end of one.
+
 ## What is checked by a script and what is not
 
 Scriptable: rule 7's card-height refusal and the crop gap assertion (in the renderer, where the crop and the capture are both in hand), rule 6's duplicate-screen audit (`near_duplicates` in `check_frames.py`), rule 2 (the documented size is a number in the config), rule 3 (declared count vs files
