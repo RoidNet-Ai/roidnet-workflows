@@ -103,6 +103,36 @@ Covered rows stay a person's question. So do the two criteria that no pixel test
 whether a caption's claim is visible in the frame under it (rule 17) and whether the screen's own
 language matches the set's.
 
+## The header placement
+
+The header is the first marketing line a store shows, and it is a designed image rather than a crop,
+so it has its own rules. `checks/make_header.py` makes one in every locale a listing carries, from the
+listing's own copy, and refuses to draw anything if the copy trips the banned-token gate.
+
+- **The pill carries the app's store title, shortened to the part that identifies it - never an
+  invented label.** The listing title sits directly above the header on the store page, so repeating
+  it in full is redundant as well as too long: invoice's title is "Invoice Generator & Receipt" and its
+  pill reads "Invoice Generator"; realestateprep's is "House Tour: Real Estate Exam" and its pill reads
+  "House Tour". A pill that says something the listing does not is a mismatch a reviewer notices.
+- **The headline is the app's own reviewed copy, and once the description is more than one sentence it
+  is the description's first clause.** Never a line written for the image: inventing a punchier
+  headline in seven languages is where a mistranslation comes from.
+- **The ground comes from the app's own palette**, and where the icon and the field disagree the field
+  moves, because the icon's colour is fixed by the app. discountcalc's first header put a saturated
+  blue icon on the app's saturated red field and read as two brands; the field is now a deep shade of
+  the icon's own hue with the red kept as the accent rule. Where the app already names a header colour
+  - realestateprep's `emeraldDeep`, labelled "header / blueprint bg" in its theme - use it.
+- **Copy passes the banned-token gate before anything is drawn**, the same rule the frames are held to,
+  because a header sits exactly where a store shows a marketing line.
+
+One open question, recorded rather than settled: the gate's full check refuses discountcalc's own
+reviewed description, because "Saving and final price for any percent" contains *price* and the Arabic
+*توفير* (saving). Both are functional words for a discount calculator - the app computes a final price
+and a saving - and the gate cannot tell a computed output from a claim about what the app costs. The
+app's own title is already exempted from the discount/saving tokens in `make_header.py` for the same
+reason (an app may be *named* "Discount Calculator"); whether the description's functional words are
+exempt too is a decision, not a bug to patch quietly.
+
 ## Export sizes
 
 Read from the stores' own pages. A frame that is not one of these sizes is not a
