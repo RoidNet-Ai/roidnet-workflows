@@ -64,6 +64,7 @@ jobs:
       # that entered or left the walk, and fails when the fleet got worse.
       - name: What changed since last week
         run: |
+          set -o pipefail
           python3 checks/fleet/empty_state_diff.py \
             --audit "${{ runner.temp }}/empty_audit.jsonl" \
             --snapshot checks/fleet/empty-state-snapshot.json \
