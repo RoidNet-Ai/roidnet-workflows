@@ -1,7 +1,10 @@
 name: Flutter check
 
 # The check an app should run on every push: analyze, the whole test suite, and
-# the store-compliance scan. It exists because nine in ten repos in the fleet had
+# the store-compliance scan.
+#
+# If a private repo's jobs never start (no runner, zero steps, no log), that is
+# the account's billing, not the code: docs/account-actions-block.md. It exists because nine in ten repos in the fleet had
 # no workflow that ran on push at all, so a broken main was not a failure, it was
 # the normal state.
 #
