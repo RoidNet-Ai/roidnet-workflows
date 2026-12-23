@@ -318,6 +318,14 @@ jobs:
       - name: No directory claims to be ignored while it is tracked
         run: python3 .shared-guard/.github/scripts/ignored_but_tracked.py .
 
+      # A composed frame can change without a red, and then it ships: awscloudpractitioner's
+      # feature graphic still said 1,107 questions against a bank of 1,247 while the
+      # generator's output was current, and no text gate could see paint. The manifest is
+      # the sha256 of every shipping graphic; --check fails naming the path. A repo with no
+      # manifest passes with a note, because this verifies a claim and does not invent one.
+      - name: No shipping graphic changed without the manifest
+        run: python3 .shared-guard/.github/scripts/art_manifest.py --check .
+
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
       # capture guard yet. Flip the whole fleet to blocking with one repository
