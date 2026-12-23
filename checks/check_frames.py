@@ -112,12 +112,11 @@ def analyse(path):
 # of the frame differs by more than SIG_PIXEL. See the module docstring for where
 # 2.0 comes from.
 NEAR_DUP_SHARE = 2.0
-# Audit mode. The rule reports every pair it finds and does not fail the run yet,
-# because a repo that has not been told about a rule reads a red check as noise
-# and switches it off. The flip to blocking is its own commit on this file, once
-# every app repo's copy has been refreshed to this version, so it is a deliberate
-# act and not something that happens by drift.
-NEAR_DUP_BLOCKING = False
+# Blocking. The fleet was measured before the flip: 14 sets, every one of them at
+# zero pairs, so the rule costs nothing today and catches the next capture pass
+# that photographs the wrong screen. A repo that has not been told about a rule
+# reads a red check as noise, so the flip waited until the copies were refreshed.
+NEAR_DUP_BLOCKING = True
 SIG_PIXEL = 24
 SIG_SIZE = (160, 200)
 # Where the app screen sits in a composed frame: in from each side, down from the
