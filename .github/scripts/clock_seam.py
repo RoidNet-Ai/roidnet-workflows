@@ -47,6 +47,14 @@ What this does not catch, and why the lessons are written down here anyway:
     the real day and had no capture at all, so it is invisible to any check that
     reads the goldens; it is visible here only because this reads lib/.
 
+Step zero of a migration, before any pin is written: run the app's committed
+goldens against HEAD's code with the real clock and no pin. If they reproduce,
+the pin is documentation - it records the instant the frames already agree on -
+and the entry says so. If they do not, the stale goldens are the finding and the
+pin is what surfaced them: citation's five frames were recorded against older
+code, and pinning was how that came out. One run separates the two cases, and
+without it the same four-run proof reads as the same result in every app.
+
 Usage:
     clock_seam.py [ROOT]                    judge an app tree (default: .)
     clock_seam.py [ROOT] --mode=auto|block|audit
