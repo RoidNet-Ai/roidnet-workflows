@@ -114,9 +114,35 @@ with a lie on it - `check_frames.py` reports them as pairs (audit, not yet faili
 screen box rather than the file, because the captions differ while the screen underneath does not;
 a byte hash of the whole frame does not catch this case at all.
 
+## 7. A value that can be absent, defaulted or clamped will be all three
+
+The general form of the day this file grew section 6. A number that may be missing gets a default; the
+default gets a floor; the floor and the ceiling get a clamp; and by then the number is no longer the
+thing it was measured from, while every frame it produces is made of real pixels. Nothing fails,
+because nothing was ever asked to refuse.
+
+Both halves of it shipped in the same fleet, in the same line: `phone_h = min(max(phone_h, floor), cap)`
+in the canvas. The floor padded every Apple card by 22 px of blank paper. The cap cut the bottom fifth
+off every Play frame - the tab bar and the last row were outside the card - and the check that found
+it was written an hour earlier, by the person who shipped the frames.
+
+The fix is never a better default. It is to refuse: a requested height is used as given, and a card
+that does not fit is refused with the width that would fit it, so the next canvas change cannot
+silently fit again. The same shape appears in a render output directory that nobody meant to commit:
+`git add -A store` swept it in twice in one day, so the directory now writes a `.gitignore` for itself
+and the fix does not depend on anyone remembering.
+
+Two consequences worth carrying:
+- A sweep that searches for the line as you remember writing it will miss the repo that wrote it
+  differently. citation had the identical clamp with a local `floor` variable, so a fleet search for
+  `pr["floor"]` reported "no clamp here" and it was correct only by seven pixels of headroom.
+- A number with several sources has to be checked at each of them. Four renderers take the crop's
+  bottom from a per-frame value, an app constant, or a row span; the crop is the same code, the
+  number is not, and a fix wired to one variable name travels to one renderer.
+
 ## What is checked by a script and what is not
 
-Scriptable: rule 6's duplicate-screen audit (`near_duplicates` in `check_frames.py`), rule 2 (the documented size is a number in the config), rule 3 (declared count vs files
+Scriptable: rule 7's card-height refusal and the crop gap assertion (in the renderer, where the crop and the capture are both in hand), rule 6's duplicate-screen audit (`near_duplicates` in `check_frames.py`), rule 2 (the documented size is a number in the config), rule 3 (declared count vs files
 present), the banner and misfiled-graphic checks in `check_frames.py`, the card-edge strip in
 `card_fill.py`, and the source half of rule 4: a repo with a golden at all and a direct
 `DateTime.now` under `lib/` (`clock_seam.py` in roidnet-workflows, which fails the migrated repos and
