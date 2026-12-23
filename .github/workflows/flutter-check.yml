@@ -329,6 +329,17 @@ jobs:
       - name: Every copy of the frame check matches the canonical one
         run: python3 .shared-guard/checks/verify_check_frames.py .
 
+      # card_fill measures the card inside every frame: a frame whose card is cut,
+      # or whose capture is drawn narrower than the card, is a store image that
+      # ships broken. It was a step a person ran by hand before signing a set off,
+      # which is documentation rather than a gate - it crashed on nine repos nobody
+      # pointed it at and no workflow said so. Audit by default; CARD_FILL=block
+      # flips it to failing the run.
+      - name: Every store frame's card is measured
+        env:
+          CARD_FILL: ${{ vars.CARD_FILL || 'audit' }}
+        run: python3 .shared-guard/checks/card_fill_gate.py . --mode=$CARD_FILL
+
       - name: A seed names only ids this app has
         env:
           SEED_IDS: ${{ vars.SEED_IDS || 'audit' }}
