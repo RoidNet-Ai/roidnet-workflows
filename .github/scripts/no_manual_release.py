@@ -22,6 +22,11 @@ exception visible in the diff that adds it.
 What it looks for is a WRITE - `releaseType: MANUAL` in JSON, YAML or a Python
 dict, quoted or bare. A comparison such as `if release_type != "MANUAL"` is not
 a write, and is not flagged: it is usually the fix.
+
+Documentation is not scanned. A line in a markdown table that says a script keeps
+`releaseType=MANUAL` describes a behaviour; it does not write one, and the only
+way to clear it would be an allow comment inside prose. islamicquiz failed this
+scan on exactly such a line. Code, JSON and YAML are still scanned.
 """
 import os
 import re
@@ -34,6 +39,7 @@ SKIP_DIRS = {".git", "build", ".dart_tool", "node_modules", "Pods", ".gradle",
 SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".ttf", ".otf",
             ".woff", ".woff2", ".zip", ".gz", ".jar", ".aar", ".mp3", ".mp4",
             ".pdf", ".keystore", ".jks", ".p12", ".mobileprovision", ".8"}
+SKIP_DOC_EXT = {".md", ".mdx", ".rst", ".txt", ".adoc"}
 MAX_BYTES = 2_000_000
 
 
@@ -42,7 +48,8 @@ def walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".git")]
         for name in filenames:
             path = os.path.join(dirpath, name)
-            if os.path.splitext(name)[1].lower() in SKIP_EXT:
+            ext = os.path.splitext(name)[1].lower()
+            if ext in SKIP_EXT or ext in SKIP_DOC_EXT:
                 continue
             try:
                 if os.path.getsize(path) > MAX_BYTES:
@@ -84,6 +91,7 @@ def selftest():
         ("tools/d.py", "if v['attributes'].get('releaseType') != 'MANUAL':\n    pass\n", False),
         ("tools/e.py", 'body = {"attributes": {"releaseType": "AFTER_APPROVAL"}}\n', False),
         ("tools/f.py", 'body = {"releaseType": "MANUAL"}  # no-manual-allow: fixture for the gate\n', False),
+        ("docs/upload-tooling.md", "| `ios_publish.yml` | keeps `releaseType=MANUAL`. |\n", False),
     ]
     bad = 0
     with tempfile.TemporaryDirectory() as tmp:
