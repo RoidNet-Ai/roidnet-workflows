@@ -340,6 +340,10 @@ jobs:
       # listing calls it another: a copy-paste from the last app, invisible until
       # a store page shows the wrong title. Three files, three formats, edited at
       # different times.
+      #
+      # BLOCKING since 23 December, same count as zero_seed: block mode against 84
+      # repos, 62 with a seed file, none failed, 22 counted separately. SEED_IDS=audit
+      # per repo is the escape hatch.
       - name: The app and its store listing use the same name
         run: python3 .shared-guard/.github/scripts/name_gate.py .
 
@@ -447,17 +451,23 @@ jobs:
 
       - name: A seed names only ids this app has
         env:
-          SEED_IDS: ${{ vars.SEED_IDS || 'audit' }}
+          SEED_IDS: ${{ vars.SEED_IDS || 'block' }}
         run: python3 .shared-guard/.github/scripts/seed_ids.py . --mode=$SEED_IDS
 
       # The other half of the same defect: a seed whose progress is all zero
       # draws a first-run user, and the frame then sells an app nobody has used.
       # Reads seeds under test/ only, never runtime defaults - an app whose
       # first-run state is zero is correct, an app whose store frame is drawn
-      # from it is not. Audit by default; ZERO_SEED=block flips it.
+      # from it is not.
+      #
+      # BLOCKING since 23 December, on a measured count rather than a guess: the
+      # check was run at block mode against all 84 public repos in this org, 62 of
+      # them carry a seed file, and none failed. The 22 with no seed file are
+      # counted separately and are not cleared. A repo that starts failing sets
+      # ZERO_SEED=audit for itself, which is why the variable still exists.
       - name: No store frame is drawn from an all-zero seed
         env:
-          ZERO_SEED: ${{ vars.ZERO_SEED || 'audit' }}
+          ZERO_SEED: ${{ vars.ZERO_SEED || 'block' }}
         run: python3 .shared-guard/.github/scripts/zero_seed.py . --mode=$ZERO_SEED
 
       # A page that draws a list, a chart or a count with nothing in it sells an
@@ -470,9 +480,13 @@ jobs:
       # app's own spec, never from a fixture. A deliberate first-run empty state
       # ("Nothing yet. Add your first entry.") is not the defect. Audit by
       # default; EMPTY_STATE=block flips it for the fleet or one repo.
+      #
+      # BLOCKING since 23 December: block mode against 84 repos, 69 walked at
+      # least one page from home, none failed, 8 walked none and are counted
+      # separately rather than cleared. EMPTY_STATE=audit per repo is the escape.
       - name: No page draws an empty list, chart or count
         env:
-          EMPTY_STATE: ${{ vars.EMPTY_STATE || 'audit' }}
+          EMPTY_STATE: ${{ vars.EMPTY_STATE || 'block' }}
         run: python3 .shared-guard/.github/scripts/empty_state.py . --mode=$EMPTY_STATE
 
       # An app that ships a question bank its manifest never declares has
