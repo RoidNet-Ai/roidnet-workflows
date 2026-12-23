@@ -175,7 +175,11 @@ def measure(path, pr, paper):
     if (w, h) != (int(pr["W"]), int(pr["H"])):
         return {"frame": path, "error": "is %dx%d, the profile draws %dx%d"
                 % (w, h, int(pr["W"]), int(pr["H"]))}
-    x0 = int(round(pr["phone_inset"]))
+    # The card's left edge is derived from the canvas and the card's own width, not
+    # from a per-profile inset: an inset is only centred while inset*2 + phone_w
+    # happens to equal the canvas, and narrowing a card broke that in Arabic, where
+    # inset-inline-start flips sides. Same derivation as canvas2's .phone rule.
+    x0 = int(round((pr["W"] - pr["phone_w"]) / 2.0))
     x1 = x0 + int(round(pr["phone_w"]))
     r = int(round(pr.get("radius", 40))) + 2
     rows = card_rows(a, x0, x1)
