@@ -62,6 +62,47 @@ worth more than three that come back rejected.
     as a file you own) over a screen showing only language and currency. Caught on
     the last read of the sixteen, by reading each caption back against its frame.
 
+## Musa's five rejections, mapped to what runs now
+
+Written 23 December 2026, after five rejections that each named a defect our own check had passed:
+clipped rows, covered rows, hidden titles, empty space, duplicate frames. The rule from that was that
+every set is audited frame by frame against these criteria before it is posted. A rule that depends on
+someone remembering is worth nothing, so this is what actually stops each one today.
+
+| Criterion | Gate | Where it runs | State |
+| --- | --- | --- | --- |
+| Clipped rows | `card_fill.py` **width**: the card measured against `screen_w * phone_scale`, failing a card narrower than the capture it holds | `card_fill_gate.py` in the shared `flutter-check.yml`, every app | audit by default (`CARD_FILL=block` flips it); the top and bottom bands are *reported, not failed* |
+| Clipped rows, the crop decision | none - a crop that stops mid-row is a choice the person who made it judges | - | **eyes**, see rule 1 and rule 15 |
+| Covered rows | none | - | **eyes**: no pixel test tells a row the app's own bar covers from a screen that is correct |
+| Hidden titles | none | - | **eyes**: a title cut by an edge is the same ink-at-the-edge question as a clipped row |
+| Empty space | `card_fill.py` **strip**: a run of paper columns beside the capture, over half the card's width | `card_fill_gate.py` in the shared `flutter-check.yml` | audit by default; a blank band at the *bottom* is reported, not failed |
+| Empty space, the bottom band | none | - | **eyes** |
+| Duplicate frames | `check_frames.py` `near_duplicates`: two frames in one set whose screen box matches, now blocking | the render, which refuses to finish; **not in CI** | blocking since `eb22ae0` |
+
+Two things this table makes plain, and they are the gap rather than the checklist:
+
+1. **`check_frames.py` never runs over a committed set in CI.** `flutter-check.yml` runs
+   `verify_check_frames.py`, which proves the repo's *copy* of the check matches the canonical one -
+   it does not run the check on the frames. So the duplicate-screen rule, the banner check, the
+   declared-frame count and the misfiled-graphics check all fire only when a person runs the render.
+   The rule is blocking and the surface it runs on is a local command.
+2. **A commit that touches only `store/screenshots/` triggers no check at all.** The app's
+   `check.yml` filters on `ios/`, `android/`, `lib/`, `test/`, `pubspec*` and
+   `analysis_options.yaml`; frames alone match none of those paths, so the store gates in the shared
+   workflow do not run for the commit that changes the store art. This is the shape of the
+   `prices`/`free` defect that shipped in a dozen apps: the gate existed and the commit that needed
+   it did not run it.
+
+For the two habits that a script could cover, this is the gate that would cover them, named and not
+built: an ink-at-the-edge test on the card's inner boundary - fail when the first or last row of the
+card's content area carries ink that continues past the edge, which is one test for both a clipped
+row and a hidden title, and it is the measurement `card_fill.py` already takes of those bands, turned
+from a report into a verdict. The bottom-band share is the same shape and could ride the same change.
+
+Covered rows stay a person's question. So do the two criteria that no pixel test reaches at all:
+whether a caption's claim is visible in the frame under it (rule 17) and whether the screen's own
+language matches the set's.
+
 ## Export sizes
 
 Read from the stores' own pages. A frame that is not one of these sizes is not a
