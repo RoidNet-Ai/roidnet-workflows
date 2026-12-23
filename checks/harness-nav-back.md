@@ -109,3 +109,42 @@ is the launcher's own window, not a system bar, and neither the settings that
 disable it nor killing the process that owns it reliably removes it. On such an
 AVD, shoot the phone size only, or the frames carry another app's UI across the
 bottom.
+
+## Android 14 does not honour the immersive setting, so the app has to ask
+
+Five attempts on 2026-12-23/24, in order, each with the frames to prove it:
+
+1. `settings put global policy_control immersive.full=*` sent as a bare
+   argument. The device shell expanded the `*` into its working directory, the
+   setting stored garbage, and the harness printed that it had set it.
+2. The same value quoted, plus a readback. The setting then read back correctly
+   and the status bar was still in every frame.
+3. The readback plus a restart of the app, on the theory that a window takes its
+   bars when it is created. Still there.
+4. A restart under the policy with the immersive confirmation suppressed first.
+   Still there.
+
+So on Android 14 the policy is not honoured at all, whatever the window's age.
+The only reliable route is the app asking for its own window:
+
+```dart
+  // Capture-only: hide the system bars so a store frame is the app and nothing
+  // else. Off unless the capture lane passes --dart-define=CAPTURE_BARS=true,
+  // and compiled out of release builds, so a shipped app behaves exactly as if
+  // this were absent.
+  if (!kReleaseMode && const bool.fromEnvironment('CAPTURE_BARS')) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+```
+
+Two consequences that are easy to get wrong:
+
+- the capture job must build **profile**, not release, because `!kReleaseMode`
+  makes the hook inert in a release binary. Profile is AOT-compiled with no
+  debug banner and draws the same screens.
+- the guard needs its own proof: build release **with the same define**, install
+  it, and show its bars are still there. Without that picture the guard is a
+  claim.
+
+One app, one diff. Six apps each carrying a startup hook should be six readable
+diffs, not one "harness change" commit.
