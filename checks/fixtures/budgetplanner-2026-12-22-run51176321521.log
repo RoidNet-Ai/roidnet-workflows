@@ -1,0 +1,223 @@
+::group::✅ Passing tests
+✅ /home/runner/work/budgetplanner/budgetplanner/test/latin_digits_test.dart: Arabic money and counts are Latin digits
+✅ /home/runner/work/budgetplanner/budgetplanner/test/latin_digits_test.dart: Arabic-Indic input is converted to Latin, never kept
+✅ /home/runner/work/budgetplanner/budgetplanner/test/latin_digits_test.dart: no Arabic string in the table carries Arabic-Indic digits
+✅ /home/runner/work/budgetplanner/budgetplanner/test/history_tap_test.dart: tapping a period in the history opens that period
+✅ /home/runner/work/budgetplanner/budgetplanner/test/iap_key_test.dart: key resolves without a dart-define
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bonus_amount_test.dart: an amount is stored with its label and cleared on its own
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_screen_test.dart: a bill can be added from the card and comes back after reload
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_screen_test.dart: a bill can be corrected without losing its paid mark
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_screen_test.dart: the tick marks the bill paid and moves the total to zero
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bonus_amount_test.dart: the field opens empty, saves what was typed, and clears
+✅ /home/runner/work/budgetplanner/budgetplanner/test/debts_screen_test.dart: a debt added on the screen shows the numbers the model gives
+✅ /home/runner/work/budgetplanner/budgetplanner/test/debts_screen_test.dart: a payment that cannot clear the debt says so
+✅ /home/runner/work/budgetplanner/budgetplanner/test/debts_screen_test.dart: the Arabic screen states the convention and counts in words
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: safe to spend today available minus upcoming bills over remaining days
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: safe to spend today past bills are not reserved and next bill is the earliest
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: safe to spend today over-committed period shows a negative safe amount, floored
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: safe to spend today last day of the period divides by one
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: savings goals progress, remaining, reached
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: savings goals one goal free, more are Pro, existing never gated
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: savings goals json round trip
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: report and CSV lines sorted by spent, top category, totals
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: report and CSV csv is oldest first, escaped, plain decimals
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: cash-flow forecast enough until payday
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: cash-flow forecast shortfall amount and the date it first bites
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: debt payoff plans snowball clears the smallest first
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: debt payoff plans avalanche costs no more interest than snowball here
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: debt payoff plans extra money shortens the plan
+✅ /home/runner/work/budgetplanner/budgetplanner/test/daily_budget_test.dart: debt payoff plans no debts is a zero plan; unpayable never clears
+✅ /home/runner/work/budgetplanner/budgetplanner/test/supported_locales_test.dart: every string table the app ships is a supported locale
+✅ /home/runner/work/budgetplanner/budgetplanner/test/supported_locales_test.dart: the framework speaks the app language too
+✅ /home/runner/work/budgetplanner/budgetplanner/test/supported_locales_test.dart: English stays English
+✅ /home/runner/work/budgetplanner/budgetplanner/test/app_names_test.dart: the icon name is one name, and both store names carry it
+✅ /home/runner/work/budgetplanner/budgetplanner/test/app_names_test.dart: the iOS override is wired into the Xcode project
+✅ /home/runner/work/budgetplanner/budgetplanner/test/backup_test.dart: export then restore on a clean store matches every total
+✅ /home/runner/work/budgetplanner/budgetplanner/test/backup_test.dart: a foreign or corrupt file changes nothing
+✅ /home/runner/work/budgetplanner/budgetplanner/test/lesson_content_test.dart: every lesson is a full lesson in both languages
+✅ /home/runner/work/budgetplanner/budgetplanner/test/lesson_content_test.dart: no Arabic-Indic digits and no visible phone number in any string
+✅ /home/runner/work/budgetplanner/budgetplanner/test/lesson_content_test.dart: simple language: no jargon in user strings
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: a monthly schedule finds the payday in a period that starts mid month
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: a monthly schedule clamps to the end of a short month
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: a four-weekly schedule counts two paydays in the period that holds them
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: a four-weekly schedule counts none in the period that holds none
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: a four-weekly schedule the next four are exactly 28 days apart and cross periods
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: a four-weekly schedule a schedule that starts in the future does not pay before it
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: the bills between two paydays lists a bill once, by its real date
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: the bills between two paydays a window that spans two months can hold two of the same bill
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: the bills between two paydays no bills in the gap is an empty list, not a crash
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_test.dart: the bills between two paydays the total of a gap is the sum of its bills
+✅ /home/runner/work/budgetplanner/budgetplanner/test/layout_fill_test.dart: two panes fill a tablet height
+✅ /home/runner/work/budgetplanner/budgetplanner/test/layout_fill_test.dart: page list fills a tablet height and scrolls when taller
+✅ /home/runner/work/budgetplanner/budgetplanner/test/layout_fill_test.dart: phone keeps the plain list
+✅ /home/runner/work/budgetplanner/budgetplanner/test/upgrade_flow_test.dart: welcome offering sells discount ids, never the regulars
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: parseMoney parses plain, comma and one-decimal inputs
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: parseMoney rejects bad input
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: parsePercent parses to hundredths of a percent
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: parsePercent rejects out of range and bad input
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: budget closed 50/30/20 sample on 3000
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: budget percents must sum to exactly 100
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: budget rounding artifact: thirds of 1000.01 do not recompose
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: budget halves round up
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: budget property: each share is within one cent of the exact share
+✅ /home/runner/work/budgetplanner/budgetplanner/test/budget_math_test.dart: budget money formatting
+✅ /home/runner/work/budgetplanner/budgetplanner/test/upgrade_flow_test.dart: onboarding steps, paywall, welcome on close, then daily home
+✅ /home/runner/work/budgetplanner/budgetplanner/test/upgrade_flow_test.dart: add expense is amount then category then saved
+✅ /home/runner/work/budgetplanner/budgetplanner/test/upgrade_flow_test.dart: second goal is Pro-gated, first goal stays usable
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_nav_tablet_test.dart: bills page opens from Today at 720dp (ar)
+✅ /home/runner/work/budgetplanner/budgetplanner/test/upgrade_flow_test.dart: forecast is locked without Pro
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_nav_tablet_test.dart: bills page opens from Today at 720dp (en)
+::endgroup::
+::group::⏭️ Skipped tests
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/store_screenshots_test.dart: store screenshots (skipped)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/budgetplanner/budgetplanner/test/store_copy_counts_test.dart: the en sample figures are what the app computes
+✅ /home/runner/work/budgetplanner/budgetplanner/test/store_copy_counts_test.dart: the en lesson count is the count the app teaches
+✅ /home/runner/work/budgetplanner/budgetplanner/test/store_copy_counts_test.dart: the ar sample figures are what the app computes
+✅ /home/runner/work/budgetplanner/budgetplanner/test/store_copy_counts_test.dart: the ar lesson count is the count the app teaches
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_total_test.dart: each card total is the sum of the bills it lists
+✅ /home/runner/work/budgetplanner/budgetplanner/test/older_period_entry_test.dart: spending recorded in an older period lands in that period
+::endgroup::
+::group::⏭️ Skipped tests
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_rtl_frames_test.dart: paydays page and a dialog, in Arabic, from the app root (skipped)
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_rtl_frames_test.dart: the two pay cycles, in Arabic (skipped)
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_rtl_frames_test.dart: the debts screen in Arabic (skipped)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/budgetplanner/budgetplanner/test/rtl_root_test.dart: a pushed page inherits the app direction
+✅ /home/runner/work/budgetplanner/budgetplanner/test/rtl_root_test.dart: a dialog inherits the app direction
+✅ /home/runner/work/budgetplanner/budgetplanner/test/rtl_root_test.dart: changing the language changes the direction everywhere
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: no period string keeps a placeholder after formatting
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: money is Latin digits with Latin separators in every locale
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: the overspent count agrees with its noun in Arabic
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: Arabic-Indic input parses to the same cents as Latin input
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: a payday on the 25th puts the 24th in the period before
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: a payday past the 28th is held at 28, visibly, not silently
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: unspent money carries into the next period
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: an overspent category carries a negative balance and says so
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: with no entries every category starts at zero, not at a guess
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_test.dart: spending after the period end does not count in it
+✅ /home/runner/work/budgetplanner/budgetplanner/test/plan_edit_test.dart: editing a plan writes the period on screen
+✅ /home/runner/work/budgetplanner/budgetplanner/test/billing_gate_test.dart: free slice is 35% per section, capped at 100
+✅ /home/runner/work/budgetplanner/budgetplanner/test/billing_gate_test.dart: gate is fail-closed when RevenueCat cannot start, free stays open
+Billing: init failed, cached pro=false
+✅ /home/runner/work/budgetplanner/budgetplanner/test/billing_gate_test.dart: gate is fail-closed with no RevenueCat key at all
+Billing: unconfigured (no SDK key), gate stays closed
+✅ /home/runner/work/budgetplanner/budgetplanner/test/billing_gate_test.dart: cached entitlement unlocks even when billing cannot start
+Billing: unconfigured (no SDK key), gate stays closed
+✅ /home/runner/work/budgetplanner/budgetplanner/test/plan_per_period_test.dart: the migration moves no number a person has already seen
+✅ /home/runner/work/budgetplanner/budgetplanner/test/plan_per_period_test.dart: the migration records a plan for every period that has spending
+✅ /home/runner/work/budgetplanner/budgetplanner/test/plan_per_period_test.dart: a plan set in a past period applies from there on, not before
+✅ /home/runner/work/budgetplanner/budgetplanner/test/plan_per_period_test.dart: a category with no plan for a period carries only its own spending
+✅ /home/runner/work/budgetplanner/budgetplanner/test/plan_per_period_test.dart: a four-weekly store migrates one plan per 28-day period
+✅ /home/runner/work/budgetplanner/budgetplanner/test/plan_per_period_test.dart: the history row and the period screen agree on the plan
+✅ /home/runner/work/budgetplanner/budgetplanner/test/no_adfree_claims_test.dart: no ad-free claims in code, listings or README
+✅ /home/runner/work/budgetplanner/budgetplanner/test/billing_gate_test.dart: onboarding once, paywall then welcome once, then home
+✅ /home/runner/work/budgetplanner/budgetplanner/test/compliance_test.dart: ads and tracking standard
+✅ /home/runner/work/budgetplanner/budgetplanner/test/billing_gate_test.dart: locked lesson shows lock and rewarded button, not content
+✅ /home/runner/work/budgetplanner/budgetplanner/test/billing_gate_test.dart: corrupt stored JSON does not crash the store
+✅ /home/runner/work/budgetplanner/budgetplanner/test/billing_gate_test.dart: paid bill key separates four-weekly periods in one month
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_frame_test.dart: a four-weekly period is 28 days and starts on a payday
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_frame_test.dart: every day of the year falls in exactly one period, with no gap
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_frame_test.dart: an anchor two years back still puts today in exactly one period
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_frame_test.dart: a monthly frame is the old arithmetic exactly
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_frame_test.dart: the schedule picks the frame
+✅ /home/runner/work/budgetplanner/budgetplanner/test/arabic_digit_order_test.dart: the paydays screen draws its figures in order
+✅ /home/runner/work/budgetplanner/budgetplanner/test/arabic_digit_order_test.dart: the period screen draws its figures in order
+✅ /home/runner/work/budgetplanner/budgetplanner/test/strings_test.dart: every key exists in every locale and none is empty
+✅ /home/runner/work/budgetplanner/budgetplanner/test/strings_test.dart: app name is localized
+✅ /home/runner/work/budgetplanner/budgetplanner/test/lesson_numbers_test.dart: the debt lesson teaches the numbers the debt model produces
+✅ /home/runner/work/budgetplanner/budgetplanner/test/lesson_numbers_test.dart: the four-weekly lesson teaches the payday count the calendar gives
+✅ /home/runner/work/budgetplanner/budgetplanner/test/lesson_numbers_test.dart: the course counts the lessons it has
+✅ /home/runner/work/budgetplanner/budgetplanner/test/arabic_digits_test.dart: the paydays screen writes every figure in Latin digits
+✅ /home/runner/work/budgetplanner/budgetplanner/test/arabic_digits_test.dart: the period screen writes every figure in Latin digits
+✅ /home/runner/work/budgetplanner/budgetplanner/test/expense_control_test.dart: search, filter and sort expenses
+✅ /home/runner/work/budgetplanner/budgetplanner/test/expense_control_test.dart: edit and delete an expense, edit income
+✅ /home/runner/work/budgetplanner/budgetplanner/test/expense_control_test.dart: reset period clears only that period
+✅ /home/runner/work/budgetplanner/budgetplanner/test/expense_control_test.dart: reset all clears budget data, keeps language and Pro cache
+✅ /home/runner/work/budgetplanner/budgetplanner/test/expense_control_test.dart: lesson progress is saved and resumed
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_line_test.dart: a four-weekly period holds exactly one payday
+✅ /home/runner/work/budgetplanner/budgetplanner/test/glyph_coverage_test.dart: every string in the locale tables has a glyph
+✅ /home/runner/work/budgetplanner/budgetplanner/test/glyph_coverage_test.dart: every character the code writes into the UI has a glyph
+✅ /home/runner/work/budgetplanner/budgetplanner/test/glyph_coverage_test.dart: the check can fail: a face does not cover what it does not carry
+✅ /home/runner/work/budgetplanner/budgetplanner/test/glyph_coverage_test.dart: the tables were read: counts, so a read that found nothing cannot pass
+✅ /home/runner/work/budgetplanner/budgetplanner/test/paydays_line_test.dart: the line opens the next four paydays, the second in the next period
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_history_test.dart: the newest period is the one that holds the day given
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_history_test.dart: periods step back one month at a time, in order
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_history_test.dart: a spending date lands in the period that contains it
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_history_test.dart: periods before the first recorded spending are left out
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_history_test.dart: a payday of the first still gives calendar months
+✅ /home/runner/work/budgetplanner/budgetplanner/test/period_history_test.dart: carry runs forward across the history, not period by period
+✅ /home/runner/work/budgetplanner/budgetplanner/test/debt_test.dart: the worked example clears in 12 months for 77.11 of interest
+✅ /home/runner/work/budgetplanner/budgetplanner/test/debt_test.dart: every month of the example is the number it should be
+✅ /home/runner/work/budgetplanner/budgetplanner/test/debt_test.dart: a payment that does not cover the interest never clears
+✅ /home/runner/work/budgetplanner/budgetplanner/test/debt_test.dart: no interest is no interest
+✅ /home/runner/work/budgetplanner/budgetplanner/test/art_manifest_test.dart: the sha256 helper matches a known answer
+✅ /home/runner/work/budgetplanner/budgetplanner/test/art_manifest_test.dart: every shipping feature graphic matches its hash and its painted count
+✅ /home/runner/work/budgetplanner/budgetplanner/test/flow_test.dart: calculator defaults, percent edit, bad sum, language
+✅ /home/runner/work/budgetplanner/budgetplanner/test/no_free_claims_test.dart: no free claim in any user-visible string
+✅ /home/runner/work/budgetplanner/budgetplanner/test/pay_schedule_switch_test.dart: a switch keeps the old periods and starts the new frame cleanly
+✅ /home/runner/work/budgetplanner/budgetplanner/test/pay_schedule_switch_test.dart: switching twice keeps three eras, each reading its own dates
+✅ /home/runner/work/budgetplanner/budgetplanner/test/pay_schedule_switch_test.dart: the schedule and the switch survive a reopen
+✅ /home/runner/work/budgetplanner/budgetplanner/test/pay_schedule_switch_test.dart: the paydays page offers both cycles and stores the choice
+::endgroup::
+::group::⏭️ Skipped tests
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_store_shots_test.dart: budgetplanner store shots (skipped)
+needs QA_SHOTS=1; the frames are taken in CI
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_learn_frame_test.dart: course frames in Arabic (skipped)
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_learn_frame_test.dart: one lesson, answer shut and open (skipped)
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/budgetplanner/budgetplanner/test/lesson_count_copy_test.dart: the English course intro states the number of lessons the app has
+✅ /home/runner/work/budgetplanner/budgetplanner/test/lesson_count_copy_test.dart: the Arabic course intro states the same number, as a word
+::endgroup::
+::group::⏭️ Skipped tests
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_period_frame_test.dart: pay period frames (skipped)
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_period_frame_test.dart: calculator frame in Arabic (skipped)
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/qa_period_frame_test.dart: next paydays frame (skipped)
+⏭️ /home/runner/work/budgetplanner/budgetplanner/test/store_frames_test.dart: store frame for the feature graphic (skipped)
+needs STORE_FRAMES=1; the frame is taken locally
+::endgroup::
+::group::✅ Passing tests
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: placement a bill after the payday day lands in the first month
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: placement a bill before the payday day lands in the second month
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: placement a bill on the payday day belongs to the period that starts
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: placement a day the month does not have uses that month last day
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: placement a payday on the first keeps a calendar month
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: the list for one period is ordered by the date it falls due
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: the list for one period holds every bill exactly once across two periods
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: the list for one period no bills means an empty list, not a crash
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: paid marks a paid bill is paid for its own period only
+✅ /home/runner/work/budgetplanner/budgetplanner/test/bills_test.dart: paid marks bills survive a reload with their day and amount
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the committed identifiers are real every id is a real AdMob id, not the test publisher
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the committed identifiers are real an absent, malformed or test id is refused
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the committed identifiers are real Android gets the id through the placeholder, from the property
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the committed identifiers are real iOS gets the id from the xcconfig through Info.plist
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the bootstrap refuses instead of erroring an unconfigured build turns ads off and never touches the SDK
+AdsInit: unconfigured
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the bootstrap refuses instead of erroring an initialize that fails leaves ads off and records why
+AdsInit: canRequestAds=true
+AdsInit: initFailed Bad state: Missing application ID
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the bootstrap refuses instead of erroring consent refused keeps ads off
+AdsInit: consentDenied
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the bootstrap refuses instead of erroring a consent call that throws and holds no stored consent keeps ads off
+AdsInit: consent update failed Bad state: no network
+AdsInit: consentDenied Bad state: no network
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the bootstrap refuses instead of erroring a consent update that errors still serves when the SDK holds consent
+AdsInit: consent update failed Bad state: consent 3: timeout
+AdsInit: canRequestAds=true
+AdsInit: ready Bad state: consent 3: timeout
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the bootstrap refuses instead of erroring consent then a successful initialize turns ads on
+AdsInit: canRequestAds=true
+AdsInit: ready
+✅ /home/runner/work/budgetplanner/budgetplanner/test/ads_wiring_test.dart: the banner takes no space until an ad has loaded
+AdsInit: banner requesting ca-app-pub-1953373847953177/5675269865
+✅ /home/runner/work/budgetplanner/budgetplanner/test/learn_flow_test.dart: the list carries the progress and opens one lesson
+✅ /home/runner/work/budgetplanner/budgetplanner/test/learn_flow_test.dart: next marks the lesson done and lands on the one after
+✅ /home/runner/work/budgetplanner/budgetplanner/test/learn_flow_test.dart: the last lesson ends the course and the list shows it
+✅ /home/runner/work/budgetplanner/budgetplanner/test/learn_flow_test.dart: an Arabic lesson is laid out right to left
+✅ /home/runner/work/budgetplanner/budgetplanner/test/learn_flow_test.dart: the progress line names both counts, in one direction
+::endgroup::
+
+🎉 175 tests passed, 11 skipped.

@@ -159,25 +159,29 @@ jobs:
           persist-credentials: false
 
       # A suite can be green because it ran, or green because it did not.
-      # budgetplanner reported 169 passed and 11 skipped on 22 December, with all
-      # eight golden failures behind QA_SHOTS=1; yds runs its thirty-six files
+      # budgetplanner on 22 December (run 51176321521) reported 175 passed and 11
+      # skipped, and the eleven are every store frame the app has, behind
+      # QA_SHOTS=1, STORE_FRAMES=1 and STORE_SHOTS; yds runs its thirty-six files
       # one at a time, so "every file green" has stood in for a suite no single
       # command has ever seen. This fails on the first and names the second.
       #
-      # Lands in audit, and the number is why: a scan of 1,039 apps found 581
-      # whose tests carry a skip, so blocking on the day it lands would red more
-      # than half the fleet at once and bury whatever else was red. TEST_TRUTH=block
+      # The mode is read by the script, not by a shell `||` here. The first
+      # version of this step wrapped the gate in `|| echo ::warning::`, and the
+      # gate was answering every real run with "no test counters in this log"
+      # because it parsed the compact reporter and the fleet prints an emoji one.
+      # The wrapper turned that into a warning, so a gate that could not read a
+      # single log reported nothing for a day while the log said 11 skipped. The
+      # script now parses all three formats, `--mode=audit` downgrades only the
+      # skip finding, and a log it cannot read fails in every mode.
+      #
+      # Lands in audit, and the number is why: a scan of the fleet found hundreds
+      # of apps whose tests carry a skip, so blocking on the day it lands would
+      # red them all at once and bury whatever else was red. TEST_TRUTH=block
       # flips it for the whole fleet, or for one repo, with no edit here.
       - name: The report says what actually ran
         env:
           TEST_TRUTH: ${{ vars.TEST_TRUTH || 'audit' }}
-        run: |
-          if [ "$TEST_TRUTH" = "audit" ]; then
-            python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log || \
-              echo "::warning::skipped tests reported; not failing because TEST_TRUTH=audit"
-          else
-            python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
-          fi
+        run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
 
   # Its own job, not a step in `check`, for two reasons: it needs no Flutter SDK,
   # so it costs about ten seconds, and it must still report when analyze or the
@@ -328,6 +332,22 @@ jobs:
       # with no copy is MISSING and red, a repo with no set is a note.
       - name: Every copy of the frame check matches the canonical one
         run: python3 .shared-guard/checks/verify_check_frames.py .
+
+      # card_fill measures the card inside every frame: a frame whose card is cut,
+      # or whose capture is drawn narrower than the card, is a store image that
+      # ships broken. It was a step a person ran by hand before signing a set off,
+      # which is documentation rather than a gate - it crashed on nine repos nobody
+      # pointed it at and no workflow said so. Audit by default; CARD_FILL=block
+      # flips it to failing the run.
+      - name: Every store frame's card is measured
+        env:
+          CARD_FILL: ${{ vars.CARD_FILL || 'audit' }}
+        # The check measures pixels, so it needs numpy. Without this the first run
+        # reported "numpy is not installed, so no frame was measured" and went
+        # green - a gate that skips, which is the thing it exists to catch.
+        run: |
+          python3 -m pip install --quiet numpy pillow
+          python3 .shared-guard/checks/card_fill_gate.py . --mode=$CARD_FILL
 
       - name: A seed names only ids this app has
         env:

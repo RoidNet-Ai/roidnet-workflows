@@ -60,6 +60,15 @@ def check_workflow(path):
         if not runs:
             fails.append(f'wiring: {gate} appears only as a selftest, so nothing runs it '
                          f'against the app')
+        # a step that swallows its exit with `||` cannot fail, however good the
+        # gate is. test_truth was wrapped that way for a day and answered every
+        # real run with "no test counters" while the wrapper turned it into a
+        # warning; the gate has its own --mode for exactly this.
+        swallowed = [l.strip() for l in runs if '||' in l]
+        if swallowed:
+            fails.append(f'wiring: {gate} is run in a step whose failure is swallowed by '
+                         f'`||` ({swallowed[0][:90]}), so it can only ever report clean - '
+                         f'give the gate a mode instead of wrapping it')
         if f'{gate} --selftest' not in text:
             fails.append(f'wiring: {gate} has no --selftest in the selftest step, so a '
                          f'blunted rule reports clean')
@@ -168,6 +177,13 @@ def selftest():
     f, _ = check_workflow(put('noguard/flutter-check.yml', no_guard))
     expect('a missing guard checkout fails', any('checks the guard out' in x for x in f), str(f))
 
+    swallowed = GOOD.replace(
+        'run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log',
+        'run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log '
+        '|| echo "::warning::never mind"')
+    f, _ = check_workflow(put('swallowed/flutter-check.yml', swallowed))
+    expect('a gate whose exit is swallowed fails', any('swallowed' in x for x in f), str(f))
+
     only_selftest = GOOD.replace('          python3 .shared-guard/.github/scripts/seed_ids.py . --mode=block\n', '')
     f, _ = check_workflow(put('selftest-only/flutter-check.yml', only_selftest))
     expect('a gate that only self-tests fails', any('only as a selftest' in x for x in f), str(f))
@@ -187,7 +203,8 @@ def selftest():
             print(f'::error::gate wiring self-test failed: {x}')
         return 1
     print('gate wiring self-test: a removed step, a reader with no writer, a missing guard '
-          'checkout, a selftest-only gate and a missing caller all go red')
+          'checkout, a selftest-only gate, a gate whose exit is swallowed and a missing '
+          'caller all go red')
     return 0
 
 

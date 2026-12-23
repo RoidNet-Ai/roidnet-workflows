@@ -54,6 +54,39 @@ PAPER_TOL = 12       # sum of channel deltas that still counts as the card's pap
 INK_TOL = 40         # sum of channel deltas that counts as content
 
 
+LOGICAL = ("screen_w", "screen_min")  # px in the capture's own space: never canvas
+
+
+def legacy_profile(profiles, store, canvas):
+    """The profile for an older accepted canvas, or None when there is nothing to add.
+
+    Every number of the layout scales with the canvas, so the composition at an
+    older canvas is the current one scaled - except the fields measured in the
+    capture's own logical pixels, which stay put or the capture is drawn wider
+    than its card.
+    """
+    if store not in profiles:
+        return None
+    if any((int(pr["W"]), int(pr["H"])) == tuple(canvas) for pr in profiles.values()):
+        return None
+    base = profiles[store]
+    s = canvas[0] / float(base["W"])
+    out = {}
+    for k, v in base.items():
+        if k in ("W", "H"):
+            continue
+        if k in LOGICAL or isinstance(v, bool):
+            out[k] = v
+        elif isinstance(v, (int, float)):
+            out[k] = v * s
+        elif isinstance(v, tuple):
+            out[k] = tuple(x * s for x in v)
+        else:
+            out[k] = v
+    out["W"], out["H"] = canvas
+    return out
+
+
 def read_repo(repo):
     tools = os.path.join(repo, "store", "screenshots", "tools")
     if not os.path.isdir(tools):
@@ -61,21 +94,20 @@ def read_repo(repo):
     sys.path.insert(0, tools)
     import canvas2, set_config
     # The store still accepts the older canvases, and five phone sets ship at
-    # them: 1290x2796 for the App Store and 1080x1920 for Play. The layout is
-    # proportional, so the profile for those sizes is the same composition
-    # scaled down, which is what canvas2._scaled already does. Without this the
-    # check refused those frames with "no profile draws 1290x2796" and a set
-    # could not be measured at the size it ships at.
+    # them: 1290x2796 for the App Store and 1080x1920 for Play. Without a profile
+    # for those sizes the check refused the frames with "no profile draws
+    # 1290x2796" and a set could not be measured at the size it ships at.
+    #
+    # Derived from whatever canvas2 this repo has, not from a newer one's
+    # internals: an earlier version reached for canvas2._BASE, canvas2.CANVAS and
+    # canvas2._scaled, which only the newest generation defines, so on nine repos
+    # it raised AttributeError before measuring anything. A check that crashes on
+    # a repo it was never run against is a check validated on the repos in front
+    # of it, which is not validated.
     for name, canvas in (("apple", (1290, 2796)), ("play", (1080, 1920))):
-        if name not in canvas2._BASE:
-            continue
-        if any((int(pr["W"]), int(pr["H"])) == canvas for pr in canvas2.PROFILES.values()):
-            continue
-        saved = dict(canvas2.CANVAS)
-        canvas2.CANVAS[name] = canvas
-        canvas2.PROFILES["%s-legacy" % name] = canvas2._scaled(name)
-        canvas2.CANVAS.clear()
-        canvas2.CANVAS.update(saved)
+        legacy = legacy_profile(canvas2.PROFILES, name, canvas)
+        if legacy is not None:
+            canvas2.PROFILES["%s-legacy" % name] = legacy
     paper = set_config.APP["palette"]["paper"].lstrip("#")
     return canvas2.PROFILES, tuple(int(paper[i:i + 2], 16) for i in (0, 2, 4))
 
