@@ -342,7 +342,7 @@ jobs:
         # reported "numpy is not installed, so no frame was measured" and went
         # green - a gate that skips, which is the thing it exists to catch.
         run: |
-          python3 -m pip install --quiet numpy
+          python3 -m pip install --quiet numpy pillow
           python3 .shared-guard/checks/card_fill_gate.py . --mode=$CARD_FILL
 
       - name: A seed names only ids this app has
