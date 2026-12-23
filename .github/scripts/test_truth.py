@@ -320,6 +320,16 @@ def judge_artifacts(directory, marker, baseline=None, allow_extra=()):
                      f"writes these did not run, or it decided it had nothing to do - both "
                      f"read as success and neither wrote a frame")
         return fails, notes
+    # No committed baseline means there is nothing to compare against: the
+    # directory is build output the repo deliberately does not hold. Judging it
+    # by extras would fail every run of a repo that untracked its captures on
+    # purpose, so the set is judged by what this run wrote instead - and the
+    # workflow's own "wrote something" step is what keeps that from being a
+    # green over an empty directory.
+    if not want:
+        notes.append(f"artifacts {directory}: no committed baseline, so the set is "
+                     f"judged by what this run wrote ({len(got)} file(s))")
+        return fails, notes
     missing = sorted(want - got)
     extra = sorted(got - want - set(allow_extra))
     if missing:

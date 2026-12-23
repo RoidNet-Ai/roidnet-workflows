@@ -15,8 +15,16 @@ name: Store capture
 #         capture_command: flutter test test/store_shots_test.dart --update-goldens
 #         artifact_dirs: store/frames
 #
-# What it guarantees, in order: the capture runs; then the frames it owes are
-# compared against the ones the repo holds. A run that wrote nothing fails. A
+# What it guarantees, in order: the capture runs and its command line is printed;
+# then the run must have written at least one file, whatever the directory's git
+# state; then the frames it owes are compared against the ones the repo holds.
+#
+# dart_defines: this input used to be exported as FLUTTER_TEST_ARGS and never
+# appended to the command, so a caller that passed CAPTURE_MODE=true ran the
+# capture without it. A capture gated on a define then skips and exits green:
+# success reported for doing nothing, one level up from the same defect the
+# harness itself had. The command line is now assembled and printed with the
+# defines on it, and a run that wrote nothing fails on its own step. A run that wrote nothing fails. A
 # committed frame it did not rewrite fails, named. A frame the repo does not hold
 # fails unless it is named in allow_new, because an uncommitted frame is a frame
 # nobody has looked at.
@@ -95,11 +103,28 @@ jobs:
           DART_DEFINES: ${{ inputs.dart_defines }}
         run: |
           set -o pipefail
-          if [ -n "$DART_DEFINES" ]; then
-            export FLUTTER_TEST_ARGS=""
-            for d in $DART_DEFINES; do export FLUTTER_TEST_ARGS="$FLUTTER_TEST_ARGS --dart-define=$d"; done
+          ARGS=""
+          for d in $DART_DEFINES; do ARGS="$ARGS --dart-define=$d"; done
+          echo "capture: ${{ inputs.capture_command }}${ARGS}"
+          ${{ inputs.capture_command }} ${ARGS}
+
+      # Unconditional, and before the guard: a capture that wrote nothing is a
+      # green run that captured nothing, and an untracked directory has no
+      # committed baseline for the guard to compare against.
+      - name: The capture wrote something
+        run: |
+          n=0
+          for d in ${{ inputs.artifact_dirs }}; do
+            if [ -d "$d" ]; then
+              c=$(find "$d" -type f -newer /tmp/capture-start | wc -l)
+              n=$((n + c))
+            fi
+          done
+          echo "$n file(s) written by this run under: ${{ inputs.artifact_dirs }}"
+          if [ "$n" -eq 0 ]; then
+            echo "::error::the capture wrote no file newer than the start marker, so this run captured nothing. The command may be gated behind a define or an env var it did not receive, or it may have skipped because its output already existed."
+            exit 1
           fi
-          ${{ inputs.capture_command }}
 
       - name: Check out the guard from this workflow's own commit
         uses: actions/checkout@v4
