@@ -90,9 +90,33 @@ than the renderer's default, render at the shipping canvas for the comparison: t
 proportional, so the profile for that size is the same composition scaled. A comparison against a
 frame at the wrong size says nothing about the frame that ships.
 
+## 6. No dimension pinned to a device that can differ
+
+The canvas numbers were the first case: a frame layout keyed to one phone's pixel size draws the
+wrong composition on another, so every offset is measured on this app's own capture and written down
+with the head it was solved on. The capture pass is the same rule and it bites harder, because a
+capture that photographs the wrong screen still produces real pixels.
+
+movingday and emergencybinder both placed their navigation taps at a hardcoded 390x844 - the size of
+the Apple pass. The Play pass shoots at 360x640, so the tap landed below the app, hit nothing, and
+five of the nine Play captures came back byte-identical to the home screen. Nothing failed: the
+captures were real, the frames were real, and two of the five carried captions describing a screen
+the picture did not show. The defect was found by reading a caption against its frame.
+
+So: every coordinate a harness uses to reach a screen is read from the view it is shooting, never
+from the device the file was first written for. `tester.view.physicalSize / devicePixelRatio` is the
+size that pass actually has.
+
+The general form, which is the whole lesson of this pass: a capture pipeline that silently
+photographs the wrong screen passes every check that only asks whether the pixels are real. A set of
+screenshots is a set of different screens, so two frames that show the same screen are a caption
+with a lie on it - `check_frames.py` reports them as pairs (audit, not yet failing). It compares the
+screen box rather than the file, because the captions differ while the screen underneath does not;
+a byte hash of the whole frame does not catch this case at all.
+
 ## What is checked by a script and what is not
 
-Scriptable: rule 2 (the documented size is a number in the config), rule 3 (declared count vs files
+Scriptable: rule 6's duplicate-screen audit (`near_duplicates` in `check_frames.py`), rule 2 (the documented size is a number in the config), rule 3 (declared count vs files
 present), the banner and misfiled-graphic checks in `check_frames.py`, the card-edge strip in
 `card_fill.py`, and the source half of rule 4: a repo with a golden at all and a direct
 `DateTime.now` under `lib/` (`clock_seam.py` in roidnet-workflows, which fails the migrated repos and
