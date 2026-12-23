@@ -76,6 +76,27 @@ def committed_frames(root):
 DRAWERS = ('*.py', '*.dart', '*.yaml', '*.yml', '*.json', '*.sh')
 
 
+KIT_MARKERS = ('roidnet-workflows', 'store-sheet')
+
+
+def drawn_by_kit(root):
+    """True when this repo's CI draws its frames with the shared kit.
+
+    The kit lives in another repo, so a config it reads has no importer here.
+    Calling that orphaned described the check's blindness, not the repo: eight
+    repos were named orphaned because the renderer was the kit.
+    """
+    for path in glob.glob(os.path.join(root, '.github', 'workflows', '*.yml')) + \
+            glob.glob(os.path.join(root, '.github', 'workflows', '*.yaml')):
+        try:
+            text = open(path, encoding='utf-8', errors='ignore').read()
+        except OSError:
+            continue
+        if any(m in text for m in KIT_MARKERS):
+            return True
+    return False
+
+
 def orphaned(root):
     """True when nothing in the app reads store/sheet_config.py.
 
@@ -127,6 +148,8 @@ def load_config(root):
         spec = importlib.util.spec_from_file_location('app_sheet_config', path)
         mod = importlib.util.module_from_spec(spec)
         sys.path.insert(0, root)
+        # a config may import a module that sits beside it (toddlerspeech's mark.py)
+        sys.path.insert(0, os.path.dirname(path))
         try:
             spec.loader.exec_module(mod)
         except Exception as e:
@@ -155,7 +178,7 @@ def judge(root):
                         f'config ({why}), so the copy behind them was not checked']
         return [], [f'no store set here ({why})']
     fails, notes = [], [f'config read from {read}']
-    if not reader and orphaned(root):
+    if not reader and not drawn_by_kit(root) and orphaned(root):
         return [], [f'orphaned config: {read} is not read by any file that draws, '
                     'so its copy is not on a path to a pixel and is not judged here; the frames '
                     'in this repo come from something this gate cannot read']
