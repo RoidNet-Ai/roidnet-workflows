@@ -172,7 +172,7 @@ def one(repo):
     # in it can see this app at all. A workflow file that could not be read is
     # recorded as unknown, never as "does not call it": the difference is the
     # difference between a fact and a guess.
-    texts = [(p, raw(repo, p)) for p in wfs[:20]]
+    texts = [(p, raw(repo, p)) for p in wfs]
     if not wfs:
         rec["calls_check_workflow"] = False
     elif any(t is None for _p, t in texts):
