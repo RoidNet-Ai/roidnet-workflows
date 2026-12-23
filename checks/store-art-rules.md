@@ -122,6 +122,13 @@ present), the banner and misfiled-graphic checks in `check_frames.py`, the card-
 `DateTime.now` under `lib/` (`clock_seam.py` in roidnet-workflows, which fails the migrated repos and
 warns on the rest until they are migrated).
 
+A limit of that gate, worth knowing before anyone reads it as coverage: `clock_seam.py` looks for a
+golden and for a direct date read under `lib/`. A repo whose store captures are pinned by the shot
+test rather than by a golden reports "no golden, so nothing in it can drift with the day" - which is
+true of its goldens and says nothing about its store captures. ibsdiary and menopausetracker read
+exactly that way today. The captures are pinned by the harness, and no source scan can see a pin that
+lives in a `--dart-define`.
+
 Not scriptable: rule 1, and the other half of rule 4 - whether a seam that exists is a seam that
 fires. Nothing in the source tells a live seam from an inert one; the repo's own shot test is what
 proves it. Rule 1 is the reason every set is looked at frame by frame, in both languages, before it
