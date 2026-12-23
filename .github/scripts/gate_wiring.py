@@ -160,7 +160,7 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --selftest
       - name: Frames
         run: |
-          python3 .shared-guard/checks/verify_check_frames.py .
+          python3 .shared-guard/checks/verify_check_frames.py . --warn
           python3 .shared-guard/checks/card_fill_gate.py . --mode=block
           python3 .shared-guard/checks/check_frames.py store/screenshots
           python3 .shared-guard/.github/scripts/has_store_set.py . --dirs
@@ -228,7 +228,7 @@ def selftest():
     expect('a gate that only self-tests fails', any('only as a selftest' in x for x in f), str(f))
 
     no_frame_verifier = GOOD.replace(
-        '          python3 .shared-guard/checks/verify_check_frames.py .\n', '')
+        '          python3 .shared-guard/checks/verify_check_frames.py . --warn\n', '')
     f, _ = check_workflow(put('noframes/flutter-check.yml', no_frame_verifier))
     expect('a dropped frame verifier fails by name',
            any('verify_check_frames.py' in x for x in f), str(f))

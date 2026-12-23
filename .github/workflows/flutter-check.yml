@@ -353,15 +353,19 @@ jobs:
         run: python3 .shared-guard/store-sheet/checks/price_gate.py .
 
       # The render has to work offline, so every app keeps its own copy of the
-      # banner check under store/screenshots/tools/. Copies drift - a fix landed
-      # in one repo, or a copy edited in place - and then a passing check means
-      # nothing. A verifier nobody runs is the same as no verifier, so it runs
-      # here on every app. It no longer asks "is there a copy?" first: that guard
-      # skipped the repos with no copy, which is how three apps with a store set
-      # and no frame check passed this step. The verifier decides now - a set
-      # with no copy is MISSING and red, a repo with no set is a note.
+      # banner check under store/screenshots/tools/. This step names the copies
+      # that no longer match the canonical one - and it warns rather than fails,
+      # because of where the copy is actually run: the frame step below measures
+      # every committed set with the canonical check_frames.py out of this guard
+      # checkout, so a stale copy cannot change what CI decides. Only the app's
+      # own offline render runs the copy, and a repo red for a file nothing in CI
+      # executes is a red that costs a push per repo to clear. On 23 December a
+      # change to the canonical file left eighty repos carrying an older copy and
+      # four of them red on their next push for it. The copies can be deleted
+      # whenever a repo is touched for its own reasons; until then this says so
+      # in the log, by name.
       - name: Every copy of the frame check matches the canonical one
-        run: python3 .shared-guard/checks/verify_check_frames.py .
+        run: python3 .shared-guard/checks/verify_check_frames.py . --warn
 
       # The rules every set is held to are copied byte for byte into each repo,
       # and until this step existed nothing compared them. verify_rules.py was
