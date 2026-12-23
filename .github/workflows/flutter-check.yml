@@ -364,7 +364,7 @@ jobs:
       # four of them red on their next push for it. The copies can be deleted
       # whenever a repo is touched for its own reasons; until then this says so
       # in the log, by name.
-      - name: Every copy of the frame check matches the canonical one
+      - name: Report any copy of the frame check that differs from the canonical one
         run: python3 .shared-guard/checks/verify_check_frames.py . --warn
 
       # The rules every set is held to are copied byte for byte into each repo,
