@@ -12,7 +12,7 @@ A claim counts only when the same comment mentions a path AND one of the exclusi
 Nothing is compared against .gitignore: a tracked file is tracked whatever the rule says,
 which is the whole point.
 """
-import re, subprocess, sys, pathlib
+import os, re, subprocess, sys, pathlib
 
 CLAIM = re.compile(r"(excluded from git|not committed|gitignored|kept out of git)", re.I)
 PATHISH = re.compile(r"([A-Za-z0-9_./-]+/)")
@@ -22,6 +22,10 @@ def tracked(path):
     return [l for l in out.stdout.splitlines() if l.strip()]
 
 def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    root = args[0] if args else "."
+    if root != ".":
+        os.chdir(root)
     quiet = "--quiet" in sys.argv
     bad = []
     for p in pathlib.Path(".").rglob("*.dart"):

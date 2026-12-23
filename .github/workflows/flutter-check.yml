@@ -309,6 +309,15 @@ jobs:
           CLOCK_SEAM: ${{ vars.CLOCK_SEAM || 'auto' }}
         run: python3 .shared-guard/.github/scripts/clock_seam.py . --mode=$CLOCK_SEAM
 
+      # A directory whose test comment says "excluded from git" while the files are
+      # tracked is how 747 PNGs stayed committed in 61 repos: nobody looked, because
+      # the code said there was nothing to look at. Compares against git ls-files,
+      # not .gitignore, because a tracked file is tracked whatever the rule says.
+      # Every repo in the fleet is clean as of 23 December 2026, so this starts
+      # blocking rather than in audit.
+      - name: No directory claims to be ignored while it is tracked
+        run: python3 .shared-guard/.github/scripts/ignored_but_tracked.py .
+
       # The banner rule lands in audit: it reports and does not fail, because
       # about half the fleet draws a banner and none of those apps carries the
       # capture guard yet. Flip the whole fleet to blocking with one repository
