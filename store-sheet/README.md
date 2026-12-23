@@ -188,6 +188,14 @@ the test ran. The fix is a pin a test can set (`Clock.debugPinNow`), documented
 where the capture pass is written, plus the guard in the repo's own shot test. A
 seam nobody knows to flip is a switch, not a seam.
 
+**Before pinning a day, check the goldens reproduce without one.** Run the
+committed goldens against HEAD's code with the real clock and no pin. If they
+reproduce, the pin is documentation - it records the instant the frames already
+agree on - and nothing was broken. If they do not, the stale goldens are the
+finding and the pin is what surfaced them: citation's five frames had been
+recorded against older code, so the pin looked like the fix when the real defect
+was that the committed pictures no longer matched the app.
+
 **The screen most exposed to a drifting date was the one nothing photographed.**
 examcountdown's dial printed a countdown from the real day and had no capture at
 all, so no per-frame check could have seen it. That is why the gate for this class

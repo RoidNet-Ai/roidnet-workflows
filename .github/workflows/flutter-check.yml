@@ -382,8 +382,15 @@ jobs:
             fi
           done
           if [ "$checked" -eq 0 ]; then
-            echo "::error::the frame check was pointed at '$STORE_SETS' and none of it exists in this repo"
-            exit 1
+            # No store art anywhere is not a failure: a repo with only widget
+            # goldens has nothing for this check to measure. A repo that has a set
+            # somewhere else is a failure, because the step looked in the wrong
+            # place and would otherwise pass over 200 frames.
+            if python3 .shared-guard/.github/scripts/has_store_set.py .; then
+              echo "::error::the frame check was pointed at '$STORE_SETS' and none of it exists in this repo, which ships a store set elsewhere"
+              exit 1
+            fi
+            echo "no store set in this repo, nothing to measure"
           fi
 
       - name: A seed names only ids this app has
