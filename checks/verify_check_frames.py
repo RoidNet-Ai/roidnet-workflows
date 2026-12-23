@@ -45,8 +45,16 @@ def has_store_set(root):
             return True
     for rel in SET_DIRS:
         d = os.path.join(root, rel)
-        if os.path.isdir(d) and any(f.endswith(".png") for f in os.listdir(d)):
-            return True
+        if not os.path.isdir(d) or not any(f.endswith(".png") for f in os.listdir(d)):
+            continue
+        # A store set lives under store/. Widget goldens under test/ are pictures of
+        # the app's widgets, not store art, and an app with only those has nothing for
+        # check_frames to check: rubricmaker was reported MISSING for a store-frame
+        # check it has no use for, and a red nobody caused is a red people learn to
+        # ignore. test/ counts only for a repo that keeps a store set as well.
+        if rel.startswith("test" + os.sep) and not os.path.isdir(os.path.join(root, "store")):
+            continue
+        return True
     return False
 
 
