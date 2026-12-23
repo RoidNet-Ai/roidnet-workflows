@@ -109,7 +109,12 @@ def check_repo(root, token=None, use_remote=True):
         return state
     found = [p for p in (os.path.join(root, r) for r in RELPATHS) if os.path.exists(p)]
     if not found:
-        return "missing"
+        # In a checkout, no copy is the same state as no set: a repo that carries
+        # no rules file has nothing to drift, and calling that MISSING would red
+        # 62 repos on the day this step lands for a file they never had. Drift is
+        # the defect this catches; absence is a note, exactly as it is over the
+        # remote, where a repo with no set is NOSET.
+        return "no set"
     if len(found) > 1:
         return "two copies"
     if digest(found[0]) == digest(CANON):

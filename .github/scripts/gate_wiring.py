@@ -33,7 +33,21 @@ import tempfile
 
 GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.py',
          'price_gate.py', 'name_gate.py', 'zero_seed.py', 'empty_state.py',
-         'clock_seam.py', 'no_manual_release.py')
+         'clock_seam.py', 'no_manual_release.py', 'guard_paths.py',
+         'futurebuilder_in_build.py')
+
+# Checks that are wired but have no --selftest of their own. They are named here
+# so that a step which is deleted, renamed, or reduced to a comment fails by name
+# instead of quietly leaving the check unrun. This list is the reason a check can
+# no longer vanish from this workflow for a month without anything objecting:
+# verify_check_frames.py was wired on 23 December after being absent from every
+# step since it was written, and no gate noticed, because this registry had never
+# been told it existed.
+WIRED_ONLY = ('verify_check_frames.py', 'check_frames.py', 'card_fill_gate.py',
+              'has_store_set.py', 'verify_rules.py', 'glyph_coverage_test.dart')
+
+# The glyph guard is a Dart test rather than a script, so it is wired as a file
+# the workflow copies in and runs. It lives in WIRED_ONLY with the scripts.
 REUSABLE = 'RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-check.yml@'
 
 
@@ -87,7 +101,20 @@ def check_workflow(path):
     if not re.search(r'path:\s*\.shared-guard', text):
         fails.append('wiring: no step checks the guard out at .shared-guard, so the gate '
                      'scripts are not in the tree when their steps run')
-    notes.append(f'{len(GATES)} gate(s) expected, {len(GATES) - len([f for f in fails if "no step" in f or "named in no step" in f])} wired')
+    for gate in WIRED_ONLY:
+        if gate not in text:
+            fails.append(f'wiring: {gate} is named in no step of {os.path.basename(path)}')
+            continue
+        runs = [l for l in text.splitlines() if gate in l and '--selftest' not in l]
+        if not runs:
+            fails.append(f'wiring: {gate} appears only as a selftest, so nothing runs it '
+                         f'against the app')
+        swallowed = [l.strip() for l in runs if '||' in l]
+        if swallowed:
+            fails.append(f'wiring: {gate} is run in a step whose failure is swallowed by '
+                         f'`||` ({swallowed[0][:90]}), so it can only ever report clean')
+    notes.append(f'{len(GATES) + len(WIRED_ONLY)} check(s) expected, '
+                 f'{len([f for f in fails if "named in no step" in f or "no job calls" in f])} missing')
     return fails, notes
 
 
@@ -129,6 +156,16 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/empty_state.py --selftest
           python3 .shared-guard/.github/scripts/clock_seam.py --selftest
           python3 .shared-guard/.github/scripts/no_manual_release.py --selftest
+          python3 .shared-guard/.github/scripts/guard_paths.py --selftest
+          python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --selftest
+      - name: Frames
+        run: |
+          python3 .shared-guard/checks/verify_check_frames.py .
+          python3 .shared-guard/checks/card_fill_gate.py . --mode=block
+          python3 .shared-guard/checks/check_frames.py store/screenshots
+          python3 .shared-guard/.github/scripts/has_store_set.py . --dirs
+          python3 .shared-guard/checks/verify_rules.py --local .
+          cp .shared-guard/checks/glyph_coverage_test.dart test/ && flutter test test/glyph_coverage_test.dart
       - name: Scans
         run: |
           python3 .shared-guard/.github/scripts/store_compliance.py .
@@ -140,6 +177,8 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/empty_state.py . --mode=audit
           python3 .shared-guard/.github/scripts/clock_seam.py . --mode=auto
           python3 .shared-guard/.github/scripts/no_manual_release.py .
+          python3 .shared-guard/.github/scripts/guard_paths.py
+          python3 .shared-guard/.github/scripts/futurebuilder_in_build.py .
 """
 
 
@@ -188,6 +227,18 @@ def selftest():
     f, _ = check_workflow(put('selftest-only/flutter-check.yml', only_selftest))
     expect('a gate that only self-tests fails', any('only as a selftest' in x for x in f), str(f))
 
+    no_frame_verifier = GOOD.replace(
+        '          python3 .shared-guard/checks/verify_check_frames.py .\n', '')
+    f, _ = check_workflow(put('noframes/flutter-check.yml', no_frame_verifier))
+    expect('a dropped frame verifier fails by name',
+           any('verify_check_frames.py' in x for x in f), str(f))
+
+    no_glyph = GOOD.replace(
+        '          cp .shared-guard/checks/glyph_coverage_test.dart test/ && flutter test test/glyph_coverage_test.dart\n', '')
+    f, _ = check_workflow(put('noglyph/flutter-check.yml', no_glyph))
+    expect('a dropped glyph call fails by name',
+           any('glyph_coverage_test.dart' in x for x in f), str(f))
+
     app_ok = os.path.join(tmp, 'app_ok')
     put('app_ok/.github/workflows/check.yml', 'jobs:\n  c:\n    uses: ' + REUSABLE + 'main\n')
     f, _ = check_caller(app_ok)
@@ -203,8 +254,8 @@ def selftest():
             print(f'::error::gate wiring self-test failed: {x}')
         return 1
     print('gate wiring self-test: a removed step, a reader with no writer, a missing guard '
-          'checkout, a selftest-only gate, a gate whose exit is swallowed and a missing '
-          'caller all go red')
+          'checkout, a selftest-only gate, a gate whose exit is swallowed, a dropped frame '
+          'verifier, a dropped glyph call and a missing caller all go red')
     return 0
 
 
