@@ -1,0 +1,69 @@
+# Seven steps that could not tell "nothing to do" from "could not do it"
+
+All seven were found on 23 December, in one afternoon, in seven different files.
+They are one defect wearing seven coats: a step reports success whether it did
+its job or not, and the failure surfaces later as art, or as a green run, that a
+person has to find by eye.
+
+Written down because the individual fixes are small and the pattern is not, and
+because a list of instances is the only thing that makes the next one visible
+before it ships.
+
+## The shape
+
+A step has three possible outcomes: it did the work, there was nothing to do, or
+it could not do the work. The third must be loud. Every instance below collapses
+the second and third into a success.
+
+## The instances
+
+1. **`has_store_set` counted zero frames and exited 0.**
+   A repo with a store set that rendered nothing read as a repo with nothing to
+   render. *Fix:* the count is compared against what the set declares.
+
+2. **`verify_rules.py` was written and called by nothing.**
+   A check that exists, passes when run by hand, and is in no workflow. Green
+   because nobody asks it. *Fix:* the step that calls it, and the drift step that
+   names every copy.
+
+3. **`record_insets` wrote a 0-byte sidecar behind `|| true`.**
+   `adb shell dumpsys window | grep ... > file || true` matched nothing on the
+   emulator, so 64 sidecars shipped empty and the composer fell back to its pixel
+   guess on every frame. *Fix:* an empty sidecar stops the run and says which of
+   the two it is - the query matching nothing, not a bar of zero rows.
+
+4. **`hide_system_bars` wrote the immersive policy and never read it back.**
+   Called on every run, the bars were in every capture. *Fix:* read
+   `settings get global policy_control` and stop if it is not what was written.
+
+5. **The drift verifier ran `--warn` under a step named as an assertion.**
+   "Every copy of the frame check matches the canonical one" over a command that
+   exits 0 whatever it finds. The log said `1 repos, 1 not identical or missing
+   (warnings, not failures)` and the step was green. *Fix:* the step is named
+   what it does - "Report any copy ... that differs".
+
+6. **The composer cleared its destination and printed green.**
+   A capture lane that shot fewer screens than the composer expected deleted the
+   difference from the repo: 22 frames composed against 32 committed, ten frames
+   gone, every line in the log about the frames it did write. *Fix:* refuse if it
+   would write fewer frames than are committed (`ALLOW_SHRINK=1` to override),
+   and write into `<dst>.staging`, swapping only when the set is whole.
+
+7. **The capture lane's failure went through a pipe.**
+   `bash tool/tablet_capture.sh 2>&1 | tee run.log` exits with `tee`'s status, so
+   a script that stopped at its first frame with a loud message of our own making
+   reported a green job and uploaded one frame as a set. *Fix:* `bash -o pipefail
+   -c '... | tee run.log'`.
+
+## The rule this leaves
+
+A step that measures something must state what it measured, and a step that
+cannot measure must fail. Where a step is deliberately advisory - a report rather
+than a gate - its name says "report", never "matches" or "passes".
+
+## The grep this implies
+
+`| tee` is how a long command gets logged, and every use of it turns a failing
+step into a passing one. `|| true`, `2>/dev/null`, `|| exit 0`, `continue-on-error`
+and a `--warn` flag under an asserting name are the same shape. Any workflow
+whose step cannot fail is worth naming, and the check inventory owns that grep.
