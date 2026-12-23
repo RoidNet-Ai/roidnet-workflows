@@ -86,6 +86,11 @@ on:
         required: false
         type: string
         default: 'pillow numpy fonttools'
+      apt_packages:
+        description: apt packages the compose needs (a compositor that draws in a system face)
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -107,6 +112,15 @@ jobs:
           channel: stable
           flutter-version: ${{ inputs.flutter_version }}
           cache: true
+
+      # A compositor that draws in a system face needs that face on the runner:
+      # sleepsounds.whitenoise builds its Turkish frames in Noto Sans from
+      # /usr/share/fonts, which ubuntu-latest does not carry.
+      - name: System packages
+        if: inputs.apt_packages != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ${{ inputs.apt_packages }}
 
       # A capture draws its frames in Noto Sans merged with Noto Sans Arabic,
       # built from the runner's own copies at capture time because the test
@@ -210,6 +224,7 @@ jobs:
       # space-separated, so they are turned into one path per line here.
       - name: List the paths to keep
         id: keep
+        if: always()
         run: |
           { echo "captures<<CAP_EOF"; for d in ${{ inputs.artifact_dirs }}; do echo "$d"; done; echo "CAP_EOF"; } >> "$GITHUB_OUTPUT"
           { echo "frames<<FRAME_EOF"; for d in ${{ inputs.frame_dirs }}; do echo "$d"; done; echo "FRAME_EOF"; } >> "$GITHUB_OUTPUT"
