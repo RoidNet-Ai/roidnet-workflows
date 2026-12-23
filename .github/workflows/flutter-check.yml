@@ -79,6 +79,14 @@ on:
         type: string
         default: '3.50.3'
 
+      store_sets:
+        description: >-
+          Space-separated directories holding the committed store frames, globs
+          allowed. Defaults to store/screenshots; a repo whose composer writes
+          its own tree sets its own here rather than moving files to suit a check.
+        required: false
+        type: string
+        default: 'store/screenshots'
 permissions:
   contents: read
 
@@ -357,11 +365,25 @@ jobs:
       # wiring - 14 repos, 340 frames, 0 duplicate pairs, 0 banner, 0 misfiled,
       # 0 count mismatches - so this lands failing rather than auditing.
       - name: Every committed store frame passes the frame check
+        env:
+          STORE_SETS: ${{ inputs.store_sets }}
         run: |
-          if [ -d store/screenshots ]; then
-            python3 .shared-guard/checks/check_frames.py store/screenshots
-          else
-            echo "no store set in this repo, nothing for the frame check to guard"
+          # The paths come from the caller, so a repo whose composer writes its own
+          # tree is measured where its frames actually are. pelvicfloortrainer
+          # writes fastlane/, and a default of store/screenshots printed "no store
+          # set" for a repo with 200 frames in it - a green that meant nothing to
+          # check, which is the failure this whole check exists to prevent.
+          checked=0
+          for d in $STORE_SETS; do
+            if [ -d "$d" ]; then
+              echo "measuring $d"
+              python3 .shared-guard/checks/check_frames.py "$d"
+              checked=$((checked + 1))
+            fi
+          done
+          if [ "$checked" -eq 0 ]; then
+            echo "::error::the frame check was pointed at '$STORE_SETS' and none of it exists in this repo"
+            exit 1
           fi
 
       - name: A seed names only ids this app has
