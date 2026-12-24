@@ -213,12 +213,19 @@ def probe(play: Play) -> int:
     return 0 if failures == 0 else 1
 
 
-def stage(play: Play, frames: dict) -> int:
-    status, edit = play.insert()
-    print("edits.insert: %s" % status)
-    if status != 200:
-        print("cannot stage: %s" % edit)
-        return 1
+def stage(play: Play, frames: dict, resume: str = None) -> int:
+    if resume:
+        status, edit = play.call("GET", "%s/edits/%s" % (play.api, resume))
+        print("edits.get %s: %s" % (resume, status))
+        if status != 200:
+            print("cannot resume that edit: %s" % edit)
+            return 1
+    else:
+        status, edit = play.insert()
+        print("edits.insert: %s" % status)
+        if status != 200:
+            print("cannot stage: %s" % edit)
+            return 1
     edit_id = edit["id"]
     ok = True
     for language, paths in frames.items():
@@ -287,7 +294,9 @@ def main() -> int:
         print("edits.delete: %s" % status)
         return 0 if status in (200, 204) else 1
     frames = frames_for(args.frames, args.language)
-    return stage(play, frames) if args.command == "stage" else verify(play, frames)
+    if args.command == "stage":
+        return stage(play, frames, resume=args.edit)
+    return verify(play, frames)
 
 
 if __name__ == "__main__":
