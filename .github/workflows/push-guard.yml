@@ -1,0 +1,32 @@
+name: push guard
+
+# Proves the guard that refuses a push which removes paths the job never meant
+# to remove. A sparse or partial clone stages every path it never checked out as
+# a deletion, so a two-file change can delete a repo and still report success.
+#
+# The selftest builds throwaway repos and checks the four cases that matter:
+# an undeclared removal is refused, the same removal declared passes, a mass
+# removal does not pass on one declared path, and --allow-delete covers a
+# pattern. It then runs the guard on this repo's own history.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Prove the guard
+        run: python3 store-sheet/checks/push_guard.py --selftest
+      - name: Run the guard on this branch
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -n "$base" ] && git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+            python3 store-sheet/checks/push_guard.py --range "$base..HEAD"
+          else
+            echo "no base commit to compare against; selftest above still ran"
+          fi

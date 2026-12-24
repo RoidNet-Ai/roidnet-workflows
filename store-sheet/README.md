@@ -277,3 +277,22 @@ An existence check alone passes on a broken repo, because the stale files satisf
 four of smallbusinessdeductions' ten shipped frames came to be pictures the current app cannot
 produce. The manifest (store/captures.json there) is what lets the compositor compare the two sets
 without parsing the capture test.
+
+## Before you push
+
+    python3 store-sheet/checks/push_guard.py --target origin/main
+
+It diffs the commit against the branch it is going to, and refuses when the
+commit removes paths the job never said it meant to remove. A sparse or partial
+clone that never materialised part of the tree stages every one of those paths
+as a deletion, so a change that touched two files can carry a whole repo's tree
+away and still report a successful push. The rejection you get from a
+non-fast-forward is luck: on a quiet repo that commit lands.
+
+Declare a real removal in the commit message, one line per pattern:
+
+    Deletes: tool/old_generator.py
+    Deletes: store/legacy/*
+
+Renames are reported and do not block. `--selftest` proves the guard on
+throwaway repos, and the `push guard` workflow runs that on every push.
