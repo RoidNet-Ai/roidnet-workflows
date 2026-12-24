@@ -61,10 +61,12 @@ difference between the apps that produce frames and the apps that do not.
 
 ## asvabprep was the last app keying by index, and no longer is
 
-Checked across the fleet on 24 December: asvabprep was the only app whose saved
-mistake list was a set of bank indexes. realestateprep, pmpprep and ykstytdeneme key
-by something that survives a reorder; asvabprep keyed by position, and its generator
-even carried a comment working around it ("The answer still starts at 2 hours.
+Checked on 24 December: asvabprep was the only app in the fleet whose saved mistake
+list was a set of bank indexes. ykstytdeneme keeps `Set<String> mistakeIds`, keyed by
+question id; realestateprep and pmpprep have no wrong-answer list in their Dart source
+at all, so there is nothing there to repoint; nclexrn's keying is still unknown (see
+above). asvabprep keyed by position, and its generator even carried a comment working
+around it ("The answer still starts at 2 hours.
 Raising it would change the text under a bank index, and answered history is stored
 by index, so the fix is to give the pool fractional values below a small answer
 instead"). That comment is the cost of the old scheme: it did not stop content work,
