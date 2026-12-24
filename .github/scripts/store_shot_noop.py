@@ -69,7 +69,10 @@ HOISTED = re.compile(
 # the flag rather than the variable, and so `if (!mounted) return;` - which is
 # ordinary Flutter, not a gate - is never read as one.
 RETURN_GUARD = re.compile(
-    r"if\s*\(([^)]{0,200})\)\s*(?:\{[^{}]{0,300}?\}\s*)?return\b")
+    r"if\s*\(([^)]{0,200})\)\s*(?:\{[^{}]{0,300}?\}\s*)?return\s*;")
+# `return\s*;` and not `return\b`: a guard that returns a VALUE - a default Size
+# chosen from an SHOT_SIZE define - is not skipping a test, and reading it as one
+# flagged three apps for a helper that computes a size.
 BARE_RETURN = re.compile(r"^\s*return\s*;\s*$")
 
 # What the file does when it does run: a frame compared, or a widget drawn.
@@ -85,7 +88,10 @@ CAPTURE_PROOF = re.compile(r"expect\s*\([^;]{0,300}(?:existsSync|lastModifiedSyn
 # file pass, which is how travel.packinglist's snap() went unseen.
 UNIT = re.compile(
     r"testWidgets\s*\(|test\s*\(|group\s*\("
+    r"|setUpAll\s*\(|setUp\s*\(|tearDownAll\s*\(|tearDown\s*\("
     r"|(?:Future(?:<[^>]{0,40}>)?|void)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+# Setup is not a capture: a setUpAll that returns when the flag is off is loading
+# no fonts for a run that draws nothing, which is what it should do.
 # A skip the run does report.
 VISIBLE_SKIP = re.compile(r"skip\s*:\s*[^,\n]*|markTestSkipped\s*\(")
 
@@ -190,6 +196,8 @@ def scan_text(path, text):
             continue
         silent_at = line_of(text, m.start())
         us = unit_start(m.start())
+        if re.match(r"(?:setUpAll|setUp|tearDownAll|tearDown)\s*\(", text[us:us + 14]):
+            continue
         body = bool(re.match(r"(?:testWidgets|test)\s*\(", text[us:us + 40]))
         # The two shapes need different repairs, so the finding says which one it
         # is: a test that returns is fixed by making the skip reported; a helper
@@ -386,6 +394,40 @@ void main() {
         "  for (final lang in ['en', 'ar']) {")
     v, f = scan_text("test/screenshot_test.dart", proved)
     expect("a file that asserts its captures is not the finding",
+           v != "silent", str((v, f)))
+
+    setup_only = """\
+import 'dart:io';
+void main() {
+  final enabled = Platform.environment['SCREENSHOTS'] == '1';
+  setUpAll(() async {
+    if (!enabled) return;
+    await loadFonts();
+  });
+  testWidgets('shots en', (tester) async {
+    await expectLater(find.byType(App), matchesGoldenFile('screenshots/en/1.png'));
+  }, skip: !enabled);
+}
+"""
+    v, f = scan_text("test/screenshots_test.dart", setup_only)
+    expect("a setUpAll that returns for fonts is not a capture guard",
+           v != "silent", str((v, f)))
+
+    sized = """\
+import 'dart:io';
+void main() {
+  const shotSize = String.fromEnvironment('SHOT_SIZE', defaultValue: '');
+  Size physicalSize() {
+    if (shotSize.isEmpty) return const Size(390 * 3, 844 * 3);
+    return const Size(1, 1);
+  }
+  testWidgets('capture en', (tester) async {
+    await expectLater(find.byType(App), matchesGoldenFile('screenshots/en/1.png'));
+  }, skip: Platform.environment['CAPTURE'] != '1');
+}
+"""
+    v, f = scan_text("test/store_shots_test.dart", sized)
+    expect("a guard that returns a value is not a skip",
            v != "silent", str((v, f)))
 
     v, _f = scan_text("test/budget_math_test.dart", NOT_A_STORE_FILE)
