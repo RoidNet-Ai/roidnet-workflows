@@ -243,6 +243,23 @@ wrong one. Confirm a push against the remote itself:
 That prints the commit the remote actually has. It is the only check that answers the
 question, and it is the one to quote when reporting a push as landed.
 
+## Where the credential goes, and where it must not
+
+`roidnet-workflows`' own remote carries no credential, so `git push origin <ref>` there fails with
+`could not read Username for 'https://github.com'`. That is the remote working as intended, not a
+broken clone.
+
+The credential is supplied per push from the vault and never stored in the remote URL, in
+`.git/config`, in a script, or in a workflow file. A token in a remote URL is a token in a file that
+gets copied - into a worktree, a tarball, a backup, someone's terminal scrollback - and a leaked
+token has to be rotated, which is a worse afternoon than typing the push twice.
+
+So a push to a repo whose remote has no credential takes the credential for that one command and
+leaves nothing behind. After pushing, `git -C <repo> config --get remote.origin.url` must print the
+plain `https://github.com/<org>/<repo>.git`, with no userinfo in it. That check is worth running
+after any push that needed a credential, because the failure is silent: everything works, and the
+token is now in a file.
+
 ## Pushing frames that LFS tracks
 
 `fastlane/**/*.png` is LFS-tracked in the app repos, so a push that adds or changes a
