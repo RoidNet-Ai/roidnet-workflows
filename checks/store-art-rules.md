@@ -262,23 +262,22 @@ draws a picture is a fixture, not a frame; the rule is about store art, so only
 harnesses that render are judged.
 
 Measured on 24 December over all 893 apps that carry a SharedPreferences seed:
-629 clean, 262 with findings, 2 with no seed at all. 259 of the 262 carry only
+627 clean, 264 with findings, 2 with no seed at all. 259 of the 264 carry only
 `computed_seed` - a demo state the harness builds itself - which is a standard,
-not a defect, and is not being swept. Five apps carry the defect classes:
+not a defect, and is not being swept. Eight apps carry the defect classes:
 
 - kpssales, learnarabic, series7series63 seed `locale`, a key their app never
   reads: the language lives inside the progress blob as `localeCode`
   (app.dart, `locale: progress.localeCode`), so the harness believes it shot
-  Turkish while the frame draws the device language. The fix is to seed the
-  app's own field, not to delete the line, and it needs a render to confirm.
-- neetmcq `upsc_acc` and rosaryapp `nov_holy_spirit` seed a key that appears
-  nowhere in the app: dead, and safe to delete because nothing reads it.
+  Turkish or Arabic while the frame draws the device language. The fix is to
+  seed the app's own field, not to delete the line, and it needs a render to
+  confirm - which is why these three are dispatched rather than edited blind.
+- neetmcq `upsc_acc`, physicsformulas `x`, rosaryapp `nov_holy_spirit` seed a
+  key that appears nowhere in the app: dead, and safe to delete because nothing
+  reads it.
 - einbuergerungstest (`ui`, `help`, `state`, `exam_date`) and emeklilikhesap
   (`retAsOf`) seed keys the app reads but never writes, so the frame shows a
   state no user can produce; each needs the write side looked at, not a delete.
-- pregnancytracker `flags.due_date` is the one invented field left, and it is
-  probably my reader: the app reads that key through `kDueDateKey` in
-  gestation.dart. Read before calling it a defect.
 
 The `examples_seeded` seeds removed on 24 December (coparenting, renovationledger,
 giftplanner, six files) were removed on a static basis - no code under `lib/`
