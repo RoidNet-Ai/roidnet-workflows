@@ -50,7 +50,9 @@ def write(root):
         return 1
     lines = [
         "# Shipping graphics the store uploads, and the sha256 of each.",
-        "# Written by scripts/art_manifest.py --write; checked by --check.",
+        "# Written by RoidNet-Ai/roidnet-workflows .github/scripts/art_manifest.py "
+        "--write; checked by --check.",
+        "# The script lives in the kit, not in this repo: an app has no scripts/art_manifest.py.",
         "# A line that no longer matches is a graphic that changed without the manifest,",
         "# which is how a stale count or a stale screenshot reaches a store page.",
     ]

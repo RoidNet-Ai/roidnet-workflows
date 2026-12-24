@@ -22,6 +22,30 @@ runs from the guard commit the app's workflow names, so a change here reaches an
 app on its next run only if that workflow calls the guard at a ref that already
 contains it - a pin at a tag or a SHA has to be moved, a pin at main does not.
 
+A CONFIG THAT EXISTS AT A PATH NOBODY READS IS NOT COVERAGE. Thirty-three of the
+sixty-two art repos keep theirs at store/screenshots/tools/set_config.py, which
+this gate did not open until 2026-12-24, so it reported clean over copy it had
+never read. It now tries both paths and prints the one it read on every run: the
+absence of a path and the presence of a clean config used to print the same word.
+
+THE SHAPE THIS GATE CANNOT SEE: an app that composes its art with a python
+script instead of rendering it from sheet_config.py. The captions then live in
+that script, the frames are written straight out, and this gate has nothing to
+read - which looks the same as a clean app. nclexrn is the worked example: its
+tool/store_shots.py wrote "728 questions, 252 free" into a feature graphic and
+the alt text of six frames, and nothing caught it until the copy was read by
+hand on 2026-12-24.
+
+On 2026-12-24, 30 of the 77 public app repos had store frames and no
+sheet_config.py or set_config.py at all: asvabprep, auscitizenshiptest,
+awscloudpractitioner, bedtimestories, budgetplanner, canadacitizenshiptest,
+citizenshiptest, einbuergerungstest, ekpssprep, freelancecontracts, ielts,
+invoice, islamicquiz, kpssales, learnarabic, mealplangrocerylist, migrainediary,
+mileagetracker, nclexrn, nooraniqaida.learnquran, pmpprep, realestateprep,
+satprep, securityplusprep, series7series63, sleepsounds.whitenoise,
+smallbusinessdeductions, travel.packinglist, turkishforarabic, yds. Regenerate
+the list by taking every repo with store/**/*.png and no sheet_config.py.
+
 Usage:
     price_gate.py APP_ROOT
     price_gate.py --selftest
@@ -38,6 +62,7 @@ sys.path.insert(0, SHEET)
 from sheet import gates as G  # noqa: E402
 
 FRAME_DIRS = ('store/frames', 'store/fastlane', 'store/extra_screenshots',
+              'store/art', 'store/out', 'store/captures',
               'store/screenshots', 'store/captures')
 
 
@@ -51,6 +76,27 @@ def committed_frames(root):
 DRAWERS = ('*.py', '*.dart', '*.yaml', '*.yml', '*.json', '*.sh')
 
 
+KIT_MARKERS = ('roidnet-workflows', 'store-sheet')
+
+
+def drawn_by_kit(root):
+    """True when this repo's CI draws its frames with the shared kit.
+
+    The kit lives in another repo, so a config it reads has no importer here.
+    Calling that orphaned described the check's blindness, not the repo: eight
+    repos were named orphaned because the renderer was the kit.
+    """
+    for path in glob.glob(os.path.join(root, '.github', 'workflows', '*.yml')) + \
+            glob.glob(os.path.join(root, '.github', 'workflows', '*.yaml')):
+        try:
+            text = open(path, encoding='utf-8', errors='ignore').read()
+        except OSError:
+            continue
+        if any(m in text for m in KIT_MARKERS):
+            return True
+    return False
+
+
 def orphaned(root):
     """True when nothing in the app reads store/sheet_config.py.
 
@@ -61,7 +107,8 @@ def orphaned(root):
     the case that found it - three claims from a config the composer replaced,
     while every delivered frame was clean.
     """
-    cfg = os.path.abspath(os.path.join(root, 'store', 'sheet_config.py'))
+    cfg = os.path.abspath(config_path(root) or os.path.join(root, 'store', 'sheet_config.py'))
+    stem = os.path.basename(cfg)[:-3]
     for pat in DRAWERS:
         for path in glob.glob(os.path.join(root, '**', pat), recursive=True):
             if os.path.abspath(path) == cfg or f'{os.sep}.git{os.sep}' in path:
@@ -70,40 +117,69 @@ def orphaned(root):
                 text = open(path, encoding='utf-8', errors='ignore').read()
             except OSError:
                 continue
-            if 'sheet_config' in text:
+            if stem in text:
                 return False
     return True
 
 
+# Two shapes, one meaning. store/sheet_config.py is canonical; the fleet's
+# renderer reads store/screenshots/tools/set_config.py and thirty-three repos
+# keep their copy there. Reading only the first made the second invisible.
+CONFIG_PATHS = ('store/sheet_config.py',
+                os.path.join('store', 'screenshots', 'tools', 'set_config.py'))
+
+
+def config_path(root):
+    """The config file this repo actually has, canonical path first."""
+    for rel in CONFIG_PATHS:
+        if os.path.exists(os.path.join(root, rel)):
+            return os.path.join(root, rel)
+    return None
+
+
 def load_config(root):
-    path = os.path.join(root, 'store', 'sheet_config.py')
-    if not os.path.exists(path):
-        return None, f'no store/sheet_config.py at {path}'
-    spec = importlib.util.spec_from_file_location('app_sheet_config', path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, root)
-    try:
-        spec.loader.exec_module(mod)
-    except Exception as e:
-        return None, f'{os.path.relpath(path, root)} did not import: {type(e).__name__}: {e}'
-    cfg = getattr(mod, 'CONFIG', None)
-    if not isinstance(cfg, dict):
-        return None, f'{os.path.relpath(path, root)} has no CONFIG dict'
-    return cfg, None
+    """Return (config, why-not, path-read, is-reader)."""
+    missing = []
+    for rel in CONFIG_PATHS:
+        path = os.path.join(root, rel)
+        if not os.path.exists(path):
+            missing.append(f'no {rel}')
+            continue
+        spec = importlib.util.spec_from_file_location('app_sheet_config', path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, root)
+        # a config may import a module that sits beside it (toddlerspeech's mark.py)
+        sys.path.insert(0, os.path.dirname(path))
+        try:
+            spec.loader.exec_module(mod)
+        except Exception as e:
+            return None, f'{rel} did not import: {type(e).__name__}: {e}', rel, False
+        cfg = getattr(mod, 'CONFIG', None)
+        reader = callable(getattr(mod, 'as_frames', None))
+        if not isinstance(cfg, dict):
+            if reader:
+                try:
+                    cfg = {'frames': {'': mod.as_frames()}}
+                except Exception as e:
+                    return None, f'{rel} as_frames() raised {type(e).__name__}: {e}', rel, True
+            else:
+                return None, f'{rel} has no CONFIG dict', rel, False
+        return cfg, None, rel, reader
+    return None, ' and '.join(missing), None, False
 
 
 def judge(root):
     """Return (failures, notes)."""
-    cfg, why = load_config(root)
+    cfg, why, read, reader = load_config(root)
     if cfg is None:
         frames = committed_frames(root)
         if frames:
-            return [], [f'unverified: {len(frames)} committed frame(s) and no readable '
-                        f'sheet config ({why}), so the copy behind them was not checked']
+            return [], [f'UNCHECKED: {len(frames)} committed frame(s) and no readable '
+                        f'config ({why}), so the copy behind them was not checked']
         return [], [f'no store set here ({why})']
-    fails, notes = [], []
-    if orphaned(root):
-        return [], ['orphaned config: store/sheet_config.py is not read by any file that draws, '
+    fails, notes = [], [f'config read from {read}']
+    if not reader and not drawn_by_kit(root) and orphaned(root):
+        return [], [f'orphaned config: {read} is not read by any file that draws, '
                     'so its copy is not on a path to a pixel and is not judged here; the frames '
                     'in this repo come from something this gate cannot read']
     frames = cfg.get('frames') or {}
@@ -189,8 +265,8 @@ def selftest():
 
     r = app('frames-only', {'store/frames/01.png': ''})
     f, n = judge(r)
-    expect('committed frames with no config are unverified, not red', not f, str(f))
-    expect('the unverified repo is named', any('unverified' in x for x in n), str(n))
+    expect('committed frames with no config are UNCHECKED, not red', not f, str(f))
+    expect('the unchecked repo is named', any('UNCHECKED' in x for x in n), str(n))
 
     r = app('nothing', {'lib/main.dart': ''})
     f, n = judge(r)
@@ -198,8 +274,8 @@ def selftest():
 
     r = app('broken', {'store/sheet_config.py': BROKEN, 'store/frames/01.png': ''})
     f, n = judge(r)
-    expect('a config that will not parse is unverified, not a crash',
-           not f and any('unverified' in x for x in n), str(n))
+    expect('a config that will not parse is UNCHECKED, not a crash',
+           not f and any('UNCHECKED' in x for x in n), str(n))
 
     if fails:
         for x in fails:
@@ -207,7 +283,7 @@ def selftest():
         return 1
     print('price gate self-test: free and price copy fails, clean copy passes, an orphaned '
           'config is a note rather than a red, and a repo with frames and no readable config '
-          'is named unverified')
+          'is named UNCHECKED')
     return 0
 
 
@@ -222,11 +298,18 @@ def main(argv):
     fails, notes = judge(root)
     for n in notes:
         print(f'note: {n}')
-        if n.startswith(('unverified', 'orphaned')):
+        if n.startswith(('UNCHECKED', 'orphaned')):
             print(f'::notice::{n}')
     if not fails:
         if any(n.startswith('orphaned') for n in notes):
             print('price gate: the config is orphaned, so there is no copy here to judge')
+            return 0
+        if any(n.startswith('UNCHECKED') for n in notes):
+            print('price gate: UNCHECKED - this repo ships frames and no readable config, '
+                  'so nothing here was read. That is not a pass.')
+            return 0
+        if any(n.startswith('no store set') for n in notes):
+            print('price gate: no store set here, nothing to check')
             return 0
         print('price gate: no price and no free claim in the committed copy')
         return 0
