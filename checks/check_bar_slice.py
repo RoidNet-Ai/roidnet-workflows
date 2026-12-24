@@ -33,6 +33,13 @@ The bar's bottom row is measured in this order, and the witness is printed:
     check_bar_slice.py --dump ui.xml [--frame f.png] [--name slug] [--json]
     check_bar_slice.py --selftest
 
+Every false positive this check has produced was a rule written for a line of
+text, applied to something that is not a line: a modal's scrim, whose bounds
+cover the screen, and a lesson page's progress track, a full-width colour, both
+cross the bar by construction. So before either rule judges a node, ask whether
+it is a line at all - a node taller than a few rows is a container, and a
+container crossing the bar is how a page is built, not a defect.
+
 Exit 0 clean, 1 a line is cut by the bar (refuse the frame), 2 the bar's bottom
 could not be measured (the frame is unverified, which is not clean).
 
