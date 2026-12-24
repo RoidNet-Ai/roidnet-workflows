@@ -266,7 +266,10 @@ Measured on 24 December over all 893 apps that carry a SharedPreferences seed:
 `computed_seed` - a demo state the harness builds itself - which is a standard,
 not a defect, and is not being swept.
 
-The defect class came to eight apps, and five of them are fixed:
+The defect class came to eight apps: three are fixed, four are notes, and one
+turned out to be this reader rather than the app (einbuergerungstest writes its
+keys through a store wrapper, `s.set('exam_date', ...)`, which the reader did not
+recognise until it was taught to).
 
 - neetmcq `upsc_acc`, physicsformulas `x` and rosaryapp `nov_holy_spirit` seeded
   a key that appears nowhere in the app. Removed; the seeds now hold only keys
