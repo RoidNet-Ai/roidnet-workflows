@@ -231,6 +231,20 @@ matter how it was captured, so the copy has to change first and the capture
 follows. And a capture run needs a device, so it belongs in CI next to the build,
 not on a laptop.
 
+## Pushing frames that LFS tracks
+
+`fastlane/**/*.png` is LFS-tracked in the app repos, so a push that adds or changes a
+frame is refused with `GH008 ... unknown Git LFS objects` unless the objects are uploaded
+first. Name the branch you are pushing, never `main`:
+
+    git lfs push --all <remote> <branch>
+    git push <remote> <branch>:main
+
+`git lfs push --all <remote> main` uploads nothing when the work sits on a branch: it
+pushes the objects reachable from the ref called `main`, and the new frames are reachable
+only from the branch you are pushing. The lfs command exits 0 either way, so the failure
+surfaces later, at the push, as GH008 with the object hashes and no mention of LFS.
+
 ## Frame limits
 
 Play takes eight phone screenshots, Apple ten per size. The renderer enforces
