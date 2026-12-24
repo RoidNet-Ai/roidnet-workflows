@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, os.pardir, 'checks'))
 from check_frames import (  # noqa: E402
-    NEAR_DUP_SHARE, frame_signature, share_differing)
+    NEAR_DUP_SHARE, _same_bytes, frame_signature, share_differing)
 
 EXEMPTIONS = 'store/frame_exemptions.txt'
 
@@ -99,15 +99,25 @@ def main(argv):
                     if share > NEAR_DUP_SHARE:
                         continue
                     pair = (os.path.basename(prev_name), os.path.basename(f))
+                    stalled = _same_bytes(prev_name, f)
+                    if stalled:
+                        # Two identical files are one file. A STALLED pair cannot be exempted:
+                        # no reading of a caption makes one file into two screens.
+                        failures += 1
+                        print('STALLED %s and %s are the same bytes (%.2f%% of the screen area '
+                              'differs) - one file written twice, so the screen the later slot '
+                              'owes was never photographed' % (prev_name, f, share))
+                        continue
                     if pair in exempt or pair[::-1] in exempt:
-                        print('EXEMPT %s and %s - the capture did not move, and the pair is '
-                            'named in %s' % (prev_name, f, EXEMPTIONS))
+                        print('EXEMPT %s and %s - SUSPECT, and the pair is named in %s'
+                            % (prev_name, f, EXEMPTIONS))
                     else:
                         failures += 1
-                        print('STALLED %s and %s are the same picture twice (%.2f%% of the '
-                            'screen area differs) - the capture did not move between these '
-                            'two shots, so the screen the later one owes was never '
-                            'photographed' % (prev_name, f, share))
+                        print('SUSPECT %s and %s are near-identical (%.2f%% of the screen area '
+                            'differs) - the capture may not have moved between these two '
+                            'shots: either the screen the later one owes was never photographed, '
+                            'or it is the same screen with different content, which is what the '
+                            'caption test settles' % (prev_name, f, share))
                 seen.append((f, sig, size))
         print('%s: %d frame(s) compared' % (d, len(files)))
     if failures:

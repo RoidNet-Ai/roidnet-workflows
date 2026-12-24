@@ -300,6 +300,22 @@ def share_differing(a, b):
     return 100.0 * differing / (len(a) // 3)
 
 
+def _same_bytes(a, b):
+    """True when two files are the same bytes, which is a stronger claim than a percentage.
+
+    md5 equality is proof that two slots are one file. A percentage is evidence that they are
+    probably one screen. The check says which claim it is making: STALLED for the first, SUSPECT
+    for the second. A STALLED pair cannot be exempted - there is no reading of two identical files
+    that makes them two screens - so the exemption file and the caption test only ever apply to
+    SUSPECT.
+    """
+    try:
+        with open(a, 'rb') as fa, open(b, 'rb') as fb:
+            return fa.read() == fb.read()
+    except Exception:
+        return False
+
+
 def near_duplicates(files):
     """Pairs of frames in one directory that are the same picture twice."""
     by_dir = {}
@@ -321,7 +337,7 @@ def near_duplicates(files):
                     continue  # a different size is a different capture
                 share = share_differing(A, B)
                 if share <= NEAR_DUP_SHARE:
-                    out.append((a, b, share))
+                    out.append((a, b, share, _same_bytes(a, b)))
     return out
 
 
@@ -416,11 +432,19 @@ def main(argv):
     dups = near_duplicates(files)
     exemptions = load_exemptions(argv[0] if argv else '.')
     kept, used, stale = [], set(), []
-    for a, b, share in dups:
+    for a, b, share, stalled in dups:
         match = next((i for i, (x, y, _r) in enumerate(exemptions)
                       if y and _same_pair(a, b, x, y)), None)
-        if match is None:
-            kept.append((a, b, share))
+        if stalled:
+            # Two identical files are one file. No reading of the caption makes them two
+            # screens, so this pair is not exemptable and the exemption is a stale one.
+            kept.append((a, b, share, stalled))
+            if match is not None:
+                stale.append('%s and %s (reason: %s)' % (exemptions[match][0], exemptions[match][1],
+                                                         exemptions[match][2]))
+                used.add(match)
+        elif match is None:
+            kept.append((a, b, share, stalled))
         else:
             used.add(match)
             kept_pair = exemptions[match]
@@ -446,9 +470,9 @@ def main(argv):
         print('BANNER %s (%s)' % (f, why))
     for f, why in misfits:
         print('SIZE %s (%s)' % (f, why))
-    for a, b, share in dups:
-        print('DUP %s and %s are the same picture twice (%.2f%% of the screen area differs)'
-              % (a, b, share))
+    for a, b, share, stalled in dups:
+        print('%s %s and %s are the same picture twice (%.2f%% of the screen area differs)'
+              % ('STALLED' if stalled else 'SUSPECT', a, b, share))
     print('store-frame check [%s]: %d files, %d carrying the banner, %d misfiled in '
           'graphics/, %d set(s) not matching the frame count their config declares, '
           '%d pair(s) showing one screen twice, %d exempted by name%s'
