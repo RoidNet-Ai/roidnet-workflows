@@ -35,7 +35,7 @@ GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.p
          'store_shot_noop.py', 'price_gate.py', 'name_gate.py', 'zero_seed.py',
          'empty_state.py',
          'clock_seam.py', 'no_manual_release.py', 'guard_paths.py',
-         'futurebuilder_in_build.py')
+         'futurebuilder_in_build.py', 'seed_reach.py')
 
 # Checks that are wired but have no --selftest of their own. They are named here
 # so that a step which is deleted, renamed, or reduced to a comment fails by name
