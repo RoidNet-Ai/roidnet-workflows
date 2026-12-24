@@ -31,40 +31,69 @@ HEADER = {}            # header art knobs: phone, layout, margin, overlap, y1, y
 LEAD = {"en": 1.16, "ar": 1.33}   # headline line leading, per language
 
 
+def _weight_value(weight: str) -> int:
+    return {"regular": 400, "bold": 700, "black": 900}.get(weight, 700)
+
+
+def apply_weight(f: ImageFont.FreeTypeFont, weight: str) -> ImageFont.FreeTypeFont:
+    """Set the weight axis on a variable face.
+
+    A vendored file named Nunito-Bold.ttf can be a variable font whose default
+    instance is ExtraLight, so loading it by path gives a hairline headline
+    while the app, which declares weight 700 in pubspec, looks correct. Any face
+    that has axes gets them set here; a static face is returned untouched.
+    """
+    want = _weight_value(weight)
+    try:
+        axes = f.get_variation_axes()
+    except Exception:
+        return f
+    if not axes:
+        return f
+    values = []
+    for axis in axes:
+        name = axis["name"]
+        if isinstance(name, bytes):
+            name = name.decode("utf-8", "ignore")
+        if name == "Weight":
+            values.append(want)
+        elif name == "Optical Size":
+            values.append(max(9, min(144, f.size)))
+        elif name == "Softness":
+            values.append(40)
+        else:
+            values.append(axis.get("default", 0))
+    try:
+        f.set_variation_by_axes(values)
+    except Exception:
+        pass
+    return f
+
+
 def font(lang: str, size: int, weight: str = "bold") -> ImageFont.FreeTypeFont:
-    """Almarai for Arabic, Noto Sans for English, at the weight asked for."""
+    """Almarai for Arabic, Noto Sans for English, at the weight asked for.
+
+    An app whose screens carry a display face keeps it in the store art, so the
+    sheet and the app share one identity. Body copy stays in Noto Sans.
+    """
     if lang == "ar":
         name = {"regular": "Almarai-Regular.ttf",
                 "bold": "Almarai-Bold.ttf",
                 "black": "Almarai-ExtraBold.ttf"}[weight]
         folder = "almarai" if FONT_LAYOUT == "nested" else ""
-    else:
-        # An app whose screens carry a display face keeps it in the store art,
-        # so the sheet and the app share one identity. It is a variable font:
-        # weight and optical size are set by axis. Body copy stays in Noto Sans.
-        if DISPLAY == "fraunces" and weight in ("bold", "black"):
-            try:
-                f = ImageFont.truetype(
-                    os.path.join(FONTS, "fraunces", "Fraunces.ttf"), size)
-                values = []
-                for axis in [a["name"] for a in f.get_variation_axes()]:
-                    if axis == b"Weight":
-                        values.append(640)
-                    elif axis == b"Optical Size":
-                        values.append(max(9, min(144, size)))
-                    elif axis == b"Softness":
-                        values.append(40)
-                    else:
-                        values.append(0)
-                f.set_variation_by_axes(values)
-                return f
-            except Exception:
-                pass
-        name = {"regular": "NotoSans-Regular.ttf",
-                "bold": "NotoSans-Bold.ttf",
-                "black": "NotoSans-Bold.ttf"}[weight]
-        folder = "noto" if FONT_LAYOUT == "nested" else ""
-    return ImageFont.truetype(os.path.join(FONTS, folder, name), size)
+        return apply_weight(ImageFont.truetype(os.path.join(FONTS, folder, name), size), weight)
+    if DISPLAY == "fraunces" and weight in ("bold", "black"):
+        try:
+            return apply_weight(
+                ImageFont.truetype(os.path.join(FONTS, "fraunces", "Fraunces.ttf"), size),
+                weight)
+        except Exception:
+            pass
+    name = {"regular": "NotoSans-Regular.ttf",
+            "bold": "NotoSans-Bold.ttf",
+            "black": "NotoSans-Bold.ttf"}[weight]
+    folder = "noto" if FONT_LAYOUT == "nested" else ""
+    return apply_weight(ImageFont.truetype(os.path.join(FONTS, folder, name), size), weight)
 
 
 def _kw(lang: str) -> dict:
