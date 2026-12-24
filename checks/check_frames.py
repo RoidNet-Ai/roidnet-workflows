@@ -22,6 +22,15 @@ that photographs one screen twice, under two different captions, passes every
 other check: the files exist, the sizes are right, the count matches the config.
 The nclexrn Arabic set shipped that way, with two slots built on one capture.
 
+EXEMPTIONS. A pair can be kept deliberately - two frames that differ only by a typed
+query are two true states, not one screen twice. Such a pair is named in
+store/frame_exemptions.txt, one line per pair: both filenames, a tab, and the reason with
+the evidence that makes it true. Every exemption applied is printed on every run, and the
+summary line counts it. An exemption whose pair no longer exists FAILS the run: a pair that
+was exempted and then re-shot or dropped leaves a hole at that path that will absorb the
+next real duplicate, and nobody looks at an exemption that never fires again. Do not delete
+this rule to quiet a stale exemption - fix the exemption.
+
 The measure is taken on the middle of the frame, not on all of it, because the
 duplicate carries a different caption: comparing whole frames mixes a changed
 caption into the answer, and a duplicated screen can then look as different as
@@ -284,6 +293,45 @@ def near_duplicates(files):
     return out
 
 
+EXEMPTIONS = 'store/frame_exemptions.txt'
+
+
+def load_exemptions(start):
+    """Pairs named in store/frame_exemptions.txt, from the repo root upward."""
+    d = os.path.abspath(start)
+    for _ in range(4):
+        path = os.path.join(d, EXEMPTIONS)
+        if os.path.isfile(path):
+            out = []
+            for line in open(path, encoding='utf-8'):
+                line = line.rstrip('\n')
+                if not line.strip() or line.lstrip().startswith('#'):
+                    continue
+                parts = line.split('\t')
+                if len(parts) < 3:
+                    out.append((parts[0].strip(), '', 'MALFORMED LINE: needs pair<TAB>pair<TAB>reason'))
+                    continue
+                out.append((parts[0].strip(), parts[1].strip(), parts[2].strip()))
+            return out
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    return []
+
+
+def _tail_eq(p, q):
+    """Same file, whether the run named it absolutely or from the repo root."""
+    a = os.path.normpath(p).split(os.sep)
+    b = os.path.normpath(q).split(os.sep)
+    n = min(len(a), len(b))
+    return a[-n:] == b[-n:]
+
+
+def _same_pair(a, b, x, y):
+    return (_tail_eq(a, x) and _tail_eq(b, y)) or (_tail_eq(a, y) and _tail_eq(b, x))
+
+
 def main(argv):
     files = []
     for d in argv:
@@ -308,6 +356,25 @@ def main(argv):
             bad.append((f, 'run=%d thickness=%.1f' % (res[0], res[1])))
     counts = count_mismatches(set_roots(argv))
     dups = near_duplicates(files)
+    exemptions = load_exemptions(argv[0] if argv else '.')
+    kept, used, stale = [], set(), []
+    for a, b, share in dups:
+        match = next((i for i, (x, y, _r) in enumerate(exemptions)
+                      if y and _same_pair(a, b, x, y)), None)
+        if match is None:
+            kept.append((a, b, share))
+        else:
+            used.add(match)
+            kept_pair = exemptions[match]
+            print('EXEMPT %s and %s - %s' % (a, b, kept_pair[2]))
+    for i, (x, y, reason) in enumerate(exemptions):
+        if i in used:
+            continue
+        if not y:
+            stale.append('%s: %s' % (x, reason))
+        else:
+            stale.append('%s and %s (reason: %s)' % (x, y, reason))
+    dups = kept
     for d, want, got, missing in counts:
         print('COUNT %s declares %d frames, holds %d%s' % (
             d, want, got, ('; missing ' + ', '.join(missing)) if missing else ''))
@@ -320,10 +387,13 @@ def main(argv):
               % (a, b, share))
     print('store-frame check: %d files, %d carrying the banner, %d misfiled in graphics/, '
           '%d set(s) not matching the frame count their config declares, '
-          '%d pair(s) showing one screen twice%s'
-          % (len(files), len(bad), len(misfits), len(counts), len(dups),
+          '%d pair(s) showing one screen twice, %d exempted by name%s'
+          % (len(files), len(bad), len(misfits), len(counts), len(dups), len(used),
              '' if NEAR_DUP_BLOCKING else ' (audit: reported, not failing the run)'))
-    return 1 if (bad or misfits or counts or (dups and NEAR_DUP_BLOCKING)) else 0
+    for st in stale:
+        print('STALE EXEMPTION %s - the pair is gone; delete the exemption or the pair is not '
+              'what the file says it is' % st)
+    return 1 if (bad or misfits or counts or (dups and NEAR_DUP_BLOCKING) or stale) else 0
 
 
 if __name__ == '__main__':
