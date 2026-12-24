@@ -542,6 +542,25 @@ jobs:
             echo "no store set in this repo, no raw capture to audit"
           fi
 
+      # budgetplanner showed 189.63 USD in English and the same 189.63 as SAR in Arabic, because the
+      # currency label followed the interface language instead of the stored setting. Invisible in any
+      # single-language review, obvious the instant two renders of one screen sit side by side, which
+      # is what this does. tesseract with the English model only: amounts and ISO codes are Latin text
+      # in both languages, and a set that renders its currency as an Arabic word is not caught here -
+      # the check says so in its own docstring rather than implying coverage it does not have.
+      - name: No screen shows one amount in two currencies
+        run: |
+          command -v tesseract >/dev/null || sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
+          found=$(python3 .shared-guard/.github/scripts/has_store_set.py . --dirs)
+          if [ -z "$found" ]; then
+            echo "no store set in this repo, nothing to compare across languages"
+            exit 0
+          fi
+          for d in $found; do
+            echo "comparing languages in $d"
+            python3 .shared-guard/checks/check_currency.py "$d"
+          done
+
       - name: A seed names only ids this app has
         env:
           SEED_IDS: ${{ vars.SEED_IDS || 'block' }}
