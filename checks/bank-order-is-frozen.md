@@ -45,8 +45,16 @@ could not be established. That matters the day someone deletes a question from
 it, and not before - so read this before deleting one.
 
 **faadroneprep's screenshots workflow fails in seconds with an empty log
-archive.** A workflow that completes in seconds with no log reads like a passing
-workflow in every summary that does not look closely - the same shape as a green
-tick over a step that never ran. It is not a render that fails; it is a workflow
-that does not run, and it needs its own look before anyone counts it as a route
-to a new frame.
+archive - and so does every other workflow in that repo, and in the other five
+private apps.** Checked on 24 December: aprenderingles run 50937520941, job
+`check / check` - conclusion failure, **zero steps**. adjusterprep, codealgerie,
+codemaroc, irelandtheory, uaetheory and faadroneprep all show the same shape. A
+job with no steps never started: this is the account's private-repo Actions
+being blocked (minutes exhausted), which `flutter-check.yml` already documents
+as "no runner, zero steps, no log".
+
+The consequence: **none of those six can render a frame in CI at all**, so a
+stats-frame harness cannot be proved there until the account can run
+private-repo jobs. The four apps that do render - asvabprep, realestateprep,
+pmpprep, ykstytdeneme - are public, where Actions are free. That is the whole
+difference between the apps that produce frames and the apps that do not.
