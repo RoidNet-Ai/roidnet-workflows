@@ -254,11 +254,30 @@ is unused, so a key that appears anywhere in the app is not a finding. That
 leaves the class small and certain, which is what a gate in audit mode over a
 thousand repos needs.
 
+Two things the check deliberately does not call defects. A map keyed by an id the
+app generates - `tasks.t1`, `daily.2026-12-13`, `flags.due_date` - is reachable
+by construction: the app makes those ids itself, so a seed that names ids is a
+choice of which ones, not a state it cannot hold. And a seed in a test that never
+draws a picture is a fixture, not a frame; the rule is about store art, so only
+harnesses that render are judged.
+
 Measured on 24 December over all 893 apps that carry a SharedPreferences seed:
-620 clean, 272 with findings. 263 of those carry only `computed_seed` - a demo
-state the harness builds itself - which is a standard, not a defect, and is not
-being swept. The defect class is 12 apps whose seed sets a key that is nowhere in
-the app (the bank-unlock pair in three apps, `examples_seeded` in three,
-and a handful of one-offs), plus 7 with an invented blob field and 2 with a key
-the app only reads. The fleet is not worse than that, and the number is here so
-the next reader does not assume it is.
+620 clean, 265 with findings, 2 with no seed at all. 259 of the 265 carry only
+`computed_seed` - a demo state the harness builds itself - which is a standard,
+not a defect, and is not being swept. Ten apps carry the defect classes: three
+whose shot harness seeds `locale`, a key their app never reads because it keeps
+the language inside its progress blob as `localeCode` (kpssales, learnarabic,
+series7series63 - the frame draws the device language while the harness believes
+it set Turkish), four dead keys (neetmcq `upsc_acc`, physicsformulas `x`,
+rosaryapp `nov_holy_spirit`), two apps whose seed sets keys the app only reads
+(einbuergerungstest `ui`/`help`/`state`/`exam_date`, emeklilikhesap `retAsOf`),
+and one invented blob field (pregnancytracker `flags.due_date`).
+
+The `examples_seeded` seeds removed on 24 December (coparenting, renovationledger,
+giftplanner, six files) were removed on a static basis - no code under `lib/`
+reads that key - and frame-neutrality has not been observed, because the machine
+that made the change has no Flutter SDK. They were also, on the frame rule, in
+unit tests rather than capture harnesses, so they were never frame defects. The
+empirical answer arrives with giftplanner's next capture: if its frames come back
+byte-identical the removal was free, and if they move, the reader was wrong and
+one render said so.
