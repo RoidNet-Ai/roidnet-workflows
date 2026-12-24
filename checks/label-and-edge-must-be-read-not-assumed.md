@@ -93,3 +93,15 @@ Before writing a constant into a capture check, ask what it stands in for. If th
 answer is "the position of something on the screen" or "the words on the screen",
 read it from the dump instead. A check built on a constant is a check of the
 constant, not of the app - and it fails green.
+
+## The third way to fail green
+
+A check that runs and checks nothing looks exactly like a check that passes.
+Three of them turned up in one day: a store-shot test that returned early when a
+frame was missing and reported as passed, a gate that grepped its own comment and
+found the defect it was documenting, and a locked-choice test that looped over
+1,104 questions, found none with a locked choice, and asserted nothing.
+
+The fix is the same each time: build the case the check exists for, watch it
+refuse, then leave it in place. A guard that has never been seen refusing is not
+a guard, and an empty loop over real data reads as coverage.
