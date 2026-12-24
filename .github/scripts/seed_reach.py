@@ -36,7 +36,7 @@ import os
 import re
 import sys
 
-SEED_CALL = "setMockInitialValues"
+SEED_CALL = "SharedPreferences.setMockInitialValues"
 WRITE = re.compile(
     r"\.(?:setStringList|setString|setInt|setBool|setDouble|setNum)\(\s*(?:'([^']+)'|([A-Za-z_][\w.]*))"
 )
@@ -265,6 +265,15 @@ def seed_maps(root):
     return out
 
 
+def lib_text(root):
+    """Every byte of Dart under lib/, for the one question a regex cannot answer:
+    does this key exist in the app at all? A key that appears anywhere - as a
+    constant, a parameter, an interpolation prefix - is not a finding, because a
+    reader that cannot see every write must not claim a key is unused."""
+    return "\n".join(open(p, encoding="utf-8", errors="replace").read()
+                     for p in glob.glob(os.path.join(root, "lib", "**", "*.dart"), recursive=True))
+
+
 def lib_scan(root):
     keys_write, keys_read, fields, counter_pairs = {}, {}, set(), set()
     increments = set()
@@ -345,6 +354,9 @@ def check(root):
             if key not in keys_write and any(key.startswith(t.split("$")[0]) for t in templates):
                 keys_write[key] = [{"file": "(interpolated)", "line": 0, "expr": "template"}]
             if key not in keys_write and key not in keys_read:
+                text = lib_text(root)
+                if ("'" + key + "'") in text or ('"' + key + '"') in text:
+                    continue
                 findings.append({"class": "unknown_key", "key": key, "where": where,
                                  "detail": "nothing under lib/ writes or reads this key"})
                 continue
