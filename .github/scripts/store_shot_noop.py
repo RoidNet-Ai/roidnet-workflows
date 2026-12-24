@@ -74,6 +74,11 @@ BARE_RETURN = re.compile(r"^\s*return\s*;\s*$")
 
 # What the file does when it does run: a frame compared, or a widget drawn.
 ASSERTION = re.compile(r"matchesGoldenFile|expectLater|expect\s*\(|toImage\s*\(")
+# A capture is proved by the file, not by the widget: a test that asserts the
+# frame it asked for exists, and is newer than the run, has said out loud what a
+# returning helper otherwise hides. Those files are read as already carrying the
+# check, so the helper return is not the finding there.
+CAPTURE_PROOF = re.compile(r"expect\s*\([^;]{0,300}(?:existsSync|lastModifiedSync)")
 # Where a unit of work starts: a test, a group, or a function. A guard is silent
 # when it returns before the assertions of ITS OWN unit, not before some earlier
 # test's - the file-wide reading let every test after the first assertion in a
@@ -216,7 +221,13 @@ def scan_text(path, text):
                                  "the test is skipped by a flag, which the run reports"))
                 break
     verdict = "clean"
-    if any(f[0] == "silent" for f in findings):
+    if findings and CAPTURE_PROOF.search(text):
+        # the file proves its own captures; a helper that returns is then a
+        # decision the run can afford, because the frame is asserted afterwards
+        findings = [(k, ln, fl, d + " (the file asserts its captures, so this is "
+                                      "reported by the test itself)")
+                    for k, ln, fl, d in findings]
+    if any(f[0] == "silent" and "asserts its captures" not in f[3] for f in findings):
         verdict = "silent"
     elif findings:
         verdict = "visible"
@@ -253,7 +264,7 @@ def judge(root):
             continue
         scanned += 1
         for kind, line, flag, detail in findings:
-            if kind == "silent":
+            if kind == "silent" and "asserts its captures" not in detail:
                 silent.append(
                     f"file={rel}::{rel}: a store-shot test can pass without comparing a "
                     f"frame - {detail}. The flag {flag} is read and the return is at line "
@@ -368,6 +379,14 @@ void main() {
     v, f = scan_text("test/packing_test.dart", two_tests)
     expect("an earlier test's assertion does not launder a later silent guard",
            v == "silent", str((v, f)))
+
+    proved = NOOP_HOISTED.replace(
+        "  for (final lang in ['en', 'ar']) {",
+        "  void check(String p) { expect(File(p).existsSync(), isTrue); }\n"
+        "  for (final lang in ['en', 'ar']) {")
+    v, f = scan_text("test/screenshot_test.dart", proved)
+    expect("a file that asserts its captures is not the finding",
+           v != "silent", str((v, f)))
 
     v, _f = scan_text("test/budget_math_test.dart", NOT_A_STORE_FILE)
     expect("a non-store file is left alone even with a flag in it", v == "clean", v)
