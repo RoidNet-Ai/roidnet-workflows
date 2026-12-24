@@ -237,6 +237,20 @@ jobs:
           done
           python3 .shared-guard/.github/scripts/capture_moved.py $args
 
+      # A frame can be the wrong screen without being a duplicate: an ANR dialog, a permission prompt,
+      # a system overlay, or the launcher after the app died. The uiautomator dump names the package of
+      # every node, so this is a fact rather than a heuristic - a frame whose dump holds no node of the
+      # app is refused by name. On walkingplan one ANR produced five identical pairs, an Arabic set
+      # identical to its English twin, and a document blaming the Arabic pass, while the repo's own
+      # check passed every frame.
+      - name: Every frame shows the app
+        run: |
+          args=""
+          for d in ${{ inputs.artifact_dirs }}; do
+            args="$args $d"
+          done
+          python3 .shared-guard/.github/scripts/capture_windows.py $args
+
       # A compositor that imports the shared kit (store-sheet) needs it beside
       # the workspace. actions/checkout cannot write outside GITHUB_WORKSPACE, so
       # it lands in .shared-kit and STORE_SHEET_PATH points the compose at it -
