@@ -194,6 +194,20 @@ if [ "$fail" -ne 0 ]; then echo "capture run failed: a step landed on the wrong 
 # the wrong canvas is refused by Play or Apple, and a frame that is not a PNG is
 # refused here. This is the step that had no caller - the check existed and nothing
 # ran it.
+# The check that decides whether a frame is cut has to be able to run: its first
+# version asked PIL for pixels, the runner has none, and it said nothing on any
+# frame while the run looked checked.
+if [ -f "$BAR_SLICE" ]; then
+  python3 "$BAR_SLICE" --selftest || {
+    echo "capture run failed: the cut-line check cannot run here, so no frame in"
+    echo "this run can be called clean"
+    exit 1
+  }
+else
+  echo "capture run: no cut-line check at $BAR_SLICE, so no frame was checked for a line cut by the app bar"
+  fail=1
+fi
+
 if [ -f "${ENGINE:-}/tools/shot_check.py" ]; then
   python3 "$ENGINE/tools/shot_check.py" "$OUT" || { echo "capture run failed: the set does not pass shot_check"; exit 1; }
 else
