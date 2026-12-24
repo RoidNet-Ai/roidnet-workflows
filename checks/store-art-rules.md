@@ -188,3 +188,60 @@ which reads as yes: one 1290x2796 set per language covers the required medium-di
 is a submission-time behaviour, so it stays an open question until the first Apple upload through
 our own hands settles it. If that upload asks for a 1179x2556 file of its own, the answer is one
 more render pass at that size for whichever apps go to Apple, not a redesign.
+
+## 9. A seeded state must be one the running app could reach
+
+A store frame may show a populated app. What it may not show is a state the app
+has no path to, and the seed in the capture harness is where that happens: the
+harness calls `SharedPreferences.setMockInitialValues({...})` and the widgets
+then draw whatever that map says, whether or not any sequence of taps could have
+written it.
+
+Two shapes of it, both real:
+
+- realestateprep's harness builds its own answer maps in a loop and seeds them
+  into `progress_v1`: fifty attempts, an exam 42/50 taken today, a daily count of
+  14. The app's own writer bumps `attempts`, `correct`, `missedStreak` and
+  `daily` together, once per answer (`recordAnswer`, app_state.dart:289), and
+  `recordExam` writes only the result. So the seeded state is one the app cannot
+  hold: fifty attempts means fifty answers, which means the day map totals
+  fifty, not fourteen, and eight wrong answers leave eight entries in the missed
+  queue, not two. Every number is individually plausible and the combination is
+  impossible.
+- movingday and emergencybinder seed `records` from a list the harness writes by
+  hand. The app's own first run seeds a worked example from `assets/spec.json`
+  (`seedExampleFor`), marks every record it writes with `example: true`, and sets
+  `example_seeded` and `example_active` together; `clearExample()` removes
+  exactly those records and sets `example_active` false (data/store.dart:147-205).
+  The seed carries example content with `example_active: false`, which is the one
+  combination the app cannot produce: the only route to that flag is the call
+  that empties the records. To see this frame a user would have to clear the
+  example and retype ten identical boxes.
+
+The rule, in terms a generator can apply without asking:
+
+1. **A seeded key must be a key the app writes.** A key the app only reads (or
+   never mentions) means the frame draws a default while the harness believes it
+   set something.
+2. **A seeded value must be in the domain the app's writer produces**: a literal
+   its writer stores, a number inside its clamp, an id that exists in its own
+   content.
+3. **A seeded blob must satisfy the arithmetic the app applies while writing
+   it.** Where the app bumps two counters together, the seed's totals must agree.
+4. **The harness may not author state.** A value the test computes itself - a map
+   built in a loop, a hand-written list of records - is a fiction by
+   construction, even when every field is plausible. If a frame needs populated
+   state, the app ships the seeder (budgetplanner's `capture_seed.dart` writes
+   through the app's own `Entry`, `Bill`, `SavingsGoal` and `Debt` types, gated on
+   `AdConfig.captureMode`), and the harness calls it. Then the state is reachable
+   by the only definition that matters: the app's own code produced it.
+5. **A language pass is not a fiction.** Choosing which translation the frame is
+   shot in is a capture decision, not a state the user had.
+
+What a script can check, and what it cannot: `checks/fleet/seed_reach.py` reads
+the seed and the app's write sites and fails on a key nothing writes, a key only
+read, a blob field nothing reads, a literal contradiction, and a blob the harness
+computes itself. It cannot prove reachability - a seed of literals can still be a
+history nobody had - and it cannot evaluate arithmetic the harness performs, so
+it fails those by construction instead of guessing. The rule that covers what the
+script cannot is rule 4: state comes from the app, not from the test.
