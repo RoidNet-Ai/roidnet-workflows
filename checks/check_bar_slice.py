@@ -47,6 +47,11 @@ BAND_MAX_SHARE = 0.12   # a bar lives in the top of the frame, not at 20%
 DARK = 8                # the status bar's space is pure black, not dark
 COLOUR_DELTA = 12       # a row differs from the bar when a channel moves this far
 TITLE_PAD = 0.008       # the bar's padding under its own title, as a share of height
+APPBAR_DP = 56          # this app bar's height in dp, measured: 101 rows at 288 dpi
+DEFAULT_DPI = 288       # the capture lane's density
+CLEAR_ROWS = 12         # how far under the bar the first dark row is reported
+INK_ROWS = 3            # dark ink this close to the bar is a line it is cutting
+DARK_LUMA = 140         # text is dark; this app's card fills are 200 and up
 
 
 def parse(path):
@@ -160,8 +165,24 @@ def row_colours(path, h):
     return out
 
 
+def page_background(colours, below):
+    """What most of the frame is just under a candidate bar edge."""
+    lo = min(len(colours) - 1, below + 5)
+    hi = min(len(colours), below + 60)
+    if hi <= lo:
+        return None
+    return Counter(colours[lo:hi]).most_common(1)[0][0]
+
+
 def band_bottom(colours, h):
-    """Row where the app bar's band ends, from the frame's own pixels."""
+    """Row where the app bar's band ends, from the frame's own pixels.
+
+    A colour change is only the bar's bottom if what starts there is the page's
+    own background. The lesson page's progress track is the first full-width
+    colour under its title, and taking it for the bar's bottom put the boundary
+    at row 224 instead of 203 and read the track's dark green fill as a line of
+    text cut by the bar (lesson3, run 51489025617).
+    """
     if not colours:
         return None
     y = 0
@@ -175,13 +196,65 @@ def band_bottom(colours, h):
     while y < min(len(colours), limit):
         c = colours[y]
         if max(abs(c[i] - bar[i]) for i in range(3)) > COLOUR_DELTA:
-            return y if y > 2 else None
+            bg = page_background(colours, y)
+            if bg and max(abs(c[i] - bg[i]) for i in range(3)) <= COLOUR_DELTA:
+                return y if y > 2 else None
+            return None
         y += 1
     return None
 
 
-def bar_bottom(nodes, h, colours):
+def status_band(colours):
+    """Rows of pure black at the top of the frame, the hidden status bar's space."""
+    y = 0
+    while y < len(colours) and all(v <= DARK for v in colours[y]):
+        y += 1
+    return y
+
+
+def dark_ink_below(path, bar_row, rows=CLEAR_ROWS, luma=DARK_LUMA):
+    """(count, first_row) of dark text ink in the rows just under the bar.
+
+    The dump cannot answer this on its own. Flutter clips the semantics bounds
+    of a line to its viewport, so a line half-hidden under the app bar is
+    reported as starting exactly at the bar's bottom edge - a clean-looking
+    node. That is why the first version of this check passed the seven-inch
+    budget frame of run 51489025617 while the picture shows the bottom half of
+    a line of text under "Budget Planner". A page at its natural top has 36 to
+    40 rows of clear space there (measured on today, invoices and bills at both
+    widths), so ink inside 12 rows is a line the bar is cutting or about to.
+    """
+    try:
+        w, _h, lines, ch = png_top(path, bar_row + rows + 2)
+    except Exception:
+        return None, None
+    total = 0
+    first = None
+    xs = range(int(w * 0.03), int(w * 0.97), 2)
+    for y in range(bar_row + 1, min(len(lines), bar_row + 1 + rows)):
+        line = lines[y]
+        for x in xs:
+            i = x * ch
+            if (line[i] * 299 + line[i + 1] * 587 + line[i + 2] * 114) // 1000 < luma:
+                total += 1
+                if first is None:
+                    first = y
+    return total, first
+
+
+def bar_bottom(nodes, h, colours, dpi=DEFAULT_DPI):
     """(row, witness) or (None, why-not)."""
+    # Geometry first when the frame carries the status bar's black space: the
+    # bar is 56dp tall and that space is pure black, so the bottom is a number
+    # the frame already has - 102 + 101 = 203 at 7 inches, 137 + 101 = 238 at
+    # 10, which is what the band witness and the dump independently measured on
+    # every frame where they could. The colour-change witness comes second
+    # because a full-width colour under the title is not always the page: the
+    # lesson page's progress track reads as one (lesson3, run 51489025617).
+    if colours:
+        band = status_band(colours)
+        if band >= 20:
+            return band + int(round(APPBAR_DP * dpi / 160.0)), 'geometry'
     row = band_bottom(colours, h)
     if row:
         return row, 'band'
@@ -204,18 +277,30 @@ def bar_bottom(nodes, h, colours):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--dump', required=True)
+    ap.add_argument('--dump', default=None)
     ap.add_argument('--frame')
     ap.add_argument('--name', default='')
+    ap.add_argument('--dpi', type=int, default=DEFAULT_DPI)
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
-    nodes, h = parse(a.dump)
-    if not nodes or not h:
-        print('UNMEASURED %s: the dump at %s is missing or has no bounds' % (a.name, a.dump))
+    nodes, h = parse(a.dump) if a.dump else (None, None)
+    if not h and a.frame:
+        # The picture carries the height even when the dump is wordless, and the
+        # pixel witness needs nothing else. Nodes are empty, so the dump verdict
+        # has nothing to say and the ink verdict decides alone.
+        try:
+            _w, h, _lines, _ch = png_top(a.frame, 1)
+            nodes = nodes or []
+        except Exception:
+            h = None
+    if not h:
+        print('UNMEASURED %s: neither the dump at %s nor the frame gave a height'
+              % (a.name, a.dump))
         return 2
+    nodes = nodes or []
     colours = row_colours(a.frame, h) if a.frame else None
-    row, witness = bar_bottom(nodes, h, colours)
+    row, witness = bar_bottom(nodes, h, colours, a.dpi)
 
     if not row:
         print('UNMEASURED %s: the app bar\'s bottom edge could not be measured (%s)'
@@ -224,6 +309,19 @@ def main():
 
     crossed = [n for n in nodes
                if n['text'] and n['y1'] < row - 2 and n['y2'] > row + 2]
+    ink, ink_row = dark_ink_below(a.frame, row) if a.frame else (None, None)
+    # Only the first rows under the bar count. A card may legitimately start
+    # there with its own text inside it; a line of page text cannot start one
+    # row under the bar, and the rows that prove it are the first few.
+    ink_near, _near_row = dark_ink_below(a.frame, row, rows=INK_ROWS) if a.frame else (None, None)
+    # A modal scrim darkens the whole page (the expense sheet over the dimmed
+    # Today page), and then "dark pixels under the bar" is the scrim, not ink.
+    bg_luma = None
+    if colours and row + 2 < len(colours):
+        c = colours[row + 2]
+        bg_luma = (c[0] * 299 + c[1] * 587 + c[2] * 114) // 1000
+    if ink_near and bg_luma is not None and bg_luma < 200:
+        ink_near = 0
 
     if a.json:
         print(json.dumps({
@@ -233,13 +331,18 @@ def main():
                          for n in crossed],
         }))
     else:
-        print('%s: app bar bottom at row %d (witness %s), %d text nodes, %d cross it'
+        print('%s: app bar bottom at row %d (witness %s), %d text nodes, %d cross it, '
+              '%s dark pixels in the first %d rows under the bar'
               % (a.name or a.dump, row, witness,
-                 sum(1 for n in nodes if n['text']), len(crossed)))
+                 sum(1 for n in nodes if n['text']), len(crossed),
+                 'no' if ink_near is None else ink_near, INK_ROWS))
         for n in crossed:
             print('  CROSS "%s" bounds [%d,%d][%d,%d]'
                   % (n['text'][:100], n['x1'], n['y1'], n['x2'], n['y2']))
-    return 1 if crossed else 0
+        if ink:
+            print('  INK the first dark row under the bar is %d, %d rows below it'
+                  % (ink_row, ink_row - row))
+    return 1 if (crossed or ink_near) else 0
 
 
 if __name__ == '__main__':
