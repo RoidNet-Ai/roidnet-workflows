@@ -67,7 +67,6 @@ import os
 import re
 import sys
 
-import numpy as np
 from PIL import Image
 
 # This file is a copy. The canonical one lives in RoidNet-Ai/roidnet-workflows at
@@ -134,6 +133,11 @@ BANNER_RATIO = (0.5, 2.0)  # a corner ribbon is roughly square
 
 
 def analyse(path):
+    # Imported here, not at module level: the capture lane imports this file for the
+    # signature comparison below and does not install numpy. One definition of "the same
+    # picture" for both lanes is worth more than a top-level import.
+    import numpy as np
+
     a = np.asarray(Image.open(path).convert('RGB')).astype(int)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     # The ribbon's own colour, not merely a reddish pixel. Flutter draws it at
@@ -262,8 +266,15 @@ def count_mismatches(roots):
     return bad
 
 
-def _signature(path):
-    """Downscaled middle-of-frame RGB array and the file's real size, or None."""
+def frame_signature(path):
+    """The middle of the frame, downscaled, as raw RGB bytes, with the file's real size.
+
+    One definition, used by the frame check and by .github/scripts/capture_moved.py. Two
+    implementations of "is this the same picture" drifted within an hour of the guard being
+    written - the guard measured the whole frame, the check measured the screen box - and the
+    two then named different pairs on walkingplan's tree. A number that depends on which tool
+    asked is not a number. Returns None for a file that will not open.
+    """
     try:
         with Image.open(path) as im:
             w, h = im.size
@@ -272,7 +283,21 @@ def _signature(path):
             small = im.convert('RGB').crop(box).resize(SIG_SIZE)
     except Exception:
         return None
-    return np.asarray(small).astype(int), (w, h)
+    return small.tobytes(), (w, h)
+
+
+def share_differing(a, b):
+    """Percent of pixels whose channels differ by more than SIG_PIXEL in total.
+
+    The sum over the three channels, which is what this check has always measured. Pure
+    Python so the capture lane can call it without numpy; a signature is 96,000 bytes and a
+    set is at most ten frames, so the arithmetic is cheap.
+    """
+    differing = 0
+    for i in range(0, len(a), 3):
+        if abs(a[i] - b[i]) + abs(a[i + 1] - b[i + 1]) + abs(a[i + 2] - b[i + 2]) > SIG_PIXEL:
+            differing += 1
+    return 100.0 * differing / (len(a) // 3)
 
 
 def near_duplicates(files):
@@ -286,15 +311,15 @@ def near_duplicates(files):
             continue
         sigs = {}
         for n in sorted(names):
-            sig = _signature(n)
+            sig = frame_signature(n)
             if sig is not None:
                 sigs[n] = sig
         for i, a in enumerate(sorted(sigs)):
             for b in sorted(sigs)[i + 1:]:
                 (A, sa), (B, sb) = sigs[a], sigs[b]
-                if sa != sb or A.shape != B.shape:
+                if sa != sb or len(A) != len(B):
                     continue  # a different size is a different capture
-                share = float((np.abs(A - B).sum(axis=2) > SIG_PIXEL).mean() * 100)
+                share = share_differing(A, B)
                 if share <= NEAR_DUP_SHARE:
                     out.append((a, b, share))
     return out

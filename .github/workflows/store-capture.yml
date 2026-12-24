@@ -200,7 +200,12 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .shared-guard
-          sparse-checkout: .github/scripts
+          # checks/ as well as .github/scripts: capture_moved.py imports the frame check's
+          # own signature comparison, so the two lanes cannot disagree about what "the same
+          # picture" means. They already did once, and named different pairs on one tree.
+          sparse-checkout: |
+            .github/scripts
+            checks
           persist-credentials: false
 
       # The gate that would have caught movingday: a capture gated behind a

@@ -18,26 +18,16 @@ Exit 0 when every consecutive pair in a directory differs, 1 when one does not.
 import os
 import sys
 
-from PIL import Image
+# One definition of "the same picture", owned by the frame check and imported here. Two
+# implementations drifted within an hour of this guard being written - it measured the whole
+# frame, the check measured the screen box - and the two then named different pairs on the same
+# tree. A number that depends on which tool asked is not a number.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, os.pardir, 'checks'))
+from check_frames import (  # noqa: E402
+    NEAR_DUP_SHARE, frame_signature, share_differing)
 
-SIG_PIXEL = 24
-SIG_SIZE = (160, 200)
-NEAR_DUP_SHARE = 2.0
 EXEMPTIONS = 'store/frame_exemptions.txt'
-
-
-def signature(path):
-    img = Image.open(path).convert('RGB').resize(SIG_SIZE, Image.BOX)
-    return img.tobytes()
-
-
-def share_differing(a, b):
-    n = 0
-    for i in range(0, len(a), 3):
-        if (abs(a[i] - b[i]) > SIG_PIXEL or abs(a[i + 1] - b[i + 1]) > SIG_PIXEL
-                or abs(a[i + 2] - b[i + 2]) > SIG_PIXEL):
-            n += 1
-    return 100.0 * n / (len(a) / 3)
 
 
 def load_exemptions(start):
@@ -92,12 +82,19 @@ def main(argv):
             seen = []
             for f in sorted(by_dir[dirname]):
                 try:
-                    sig = signature(f)
+                    sig = frame_signature(f)
                 except Exception as exc:
                     print('UNREADABLE %s: %s' % (f, exc))
                     failures += 1
                     continue
-                for prev_name, prev_sig in seen:
+                if sig is None:
+                    print('UNREADABLE %s: it will not open' % f)
+                    failures += 1
+                    continue
+                sig, size = sig
+                for prev_name, prev_sig, prev_size in seen:
+                    if size != prev_size:
+                        continue  # a different size is a different capture
                     share = share_differing(prev_sig, sig)
                     if share > NEAR_DUP_SHARE:
                         continue
@@ -111,7 +108,7 @@ def main(argv):
                             'screen area differs) - the capture did not move between these '
                             'two shots, so the screen the later one owes was never '
                             'photographed' % (prev_name, f, share))
-                seen.append((f, sig))
+                seen.append((f, sig, size))
         print('%s: %d frame(s) compared' % (d, len(files)))
     if failures:
         print('::error::the capture did not move between %d pair(s) of shots; re-shoot rather '
