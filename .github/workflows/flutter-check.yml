@@ -117,17 +117,29 @@ jobs:
           import sys, glob, os, xml.etree.ElementTree as ET
 
           SKIP = ("/build/", "/.dart_tool/", "/Pods/", "/.gradle/", "/node_modules/", "/.symlinks/")
+          # res/values*/strings.xml is parsed by the Android build on every build, so an XML error there
+          # is an app that cannot build - the same class as the raw ampersand in tinnitus' manifest label.
+          # It was outside this check, and the Arabic launcher sweep rewrote strings.xml across 608 repos
+          # in one morning, so the unparsed population grew by hundreds while the check's number stayed
+          # put. A check that reports 18 when the fleet has 600 is worse than no number.
+          patterns = ("**/AndroidManifest.xml", "**/*.plist", "**/res/values*/strings.xml")
           found = set()
-          for pattern in ("**/AndroidManifest.xml", "**/*.plist"):
+          for pattern in patterns:
               found.update(glob.glob(pattern, recursive=True))
           paths = sorted(p for p in found if not any(s in "/" + p.replace(os.sep, "/") + "/" for s in SKIP))
 
+          def exists(pattern):
+              return sum(1 for p in glob.glob(pattern, recursive=True)
+                         if not any(s in "/" + p.replace(os.sep, "/") + "/" for s in SKIP))
+
           bad = 0
+          walked = 0
           for path in paths:
               with open(path, "rb") as fh:
                   head = fh.read(8)
               if head.startswith(b"bplist00"):
                   continue  # a binary plist is not XML, and not an offence
+              walked += 1
               try:
                   ET.parse(path)
               except ET.ParseError as e:
@@ -135,7 +147,12 @@ jobs:
                   print(f"::error file={path},line={line},col={col}::{path} is not well-formed XML: {e}")
                   bad += 1
 
-          print(f"manifest parse: {len(paths)} file(s) checked, {bad} not well-formed")
+          # The two numbers are printed side by side because a parse step that walks nothing looks exactly
+          # like a parse step that found nothing wrong, and those two disagreeing is the finding.
+          strings = exists("**/res/values*/strings.xml")
+          print(f"manifest parse: {walked} XML file(s) parsed, {bad} not well-formed")
+          print(f"manifest parse: {strings} res/values*/strings.xml file(s) exist, "
+                f"{sum(1 for p in paths if p.endswith('strings.xml'))} of them are in the walk")
           sys.exit(1 if bad else 0)
           PY
 
