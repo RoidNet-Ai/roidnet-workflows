@@ -268,9 +268,16 @@ def seed_maps(root):
 def lib_scan(root):
     keys_write, keys_read, fields, counter_pairs = {}, {}, set(), set()
     increments = set()
-    for path in glob.glob(os.path.join(root, "lib", "**", "*.dart"), recursive=True):
+    paths = glob.glob(os.path.join(root, "lib", "**", "*.dart"), recursive=True)
+    # Key constants are declared wherever their owner lives, so a per-file table
+    # misses every key held in a shared config: thirty apps write is_premium
+    # through a const in a billing file and a per-file reader called it unknown.
+    all_consts = {}
+    for p in paths:
+        all_consts.update(const_table(strip_comments(open(p, encoding="utf-8", errors="replace").read())))
+    for path in paths:
         src = strip_comments(open(path, encoding="utf-8", errors="replace").read())
-        consts = const_table(src)
+        consts = all_consts
         rel = os.path.relpath(path, root)
 
         def key_of(lit, ident):
@@ -312,7 +319,8 @@ def lib_scan(root):
             per_item = PER_ITEM.findall(body)
             if per_day and per_item:
                 counter_pairs.add((per_day[0], per_item[0][0]))
-    return keys_write, keys_read, fields, counter_pairs, increments
+    templates = {k for k in keys_write if "$" in k}
+    return keys_write, keys_read, fields, counter_pairs, increments, templates
 
 
 def as_dict(value):
@@ -322,7 +330,7 @@ def as_dict(value):
 
 
 def check(root):
-    keys_write, keys_read, fields, counter_pairs, increments = lib_scan(root)
+    keys_write, keys_read, fields, counter_pairs, increments, templates = lib_scan(root)
     seeds = seed_maps(root)
     repo = os.path.basename(root.rstrip("/"))
     findings = []
@@ -333,6 +341,9 @@ def check(root):
             where = seed["file"] + ":" + str(seed["line"])
             if not key:
                 continue
+            # upc_p$i is one key per item: upc_p0 is a key the app writes.
+            if key not in keys_write and any(key.startswith(t.split("$")[0]) for t in templates):
+                keys_write[key] = [{"file": "(interpolated)", "line": 0, "expr": "template"}]
             if key not in keys_write and key not in keys_read:
                 findings.append({"class": "unknown_key", "key": key, "where": where,
                                  "detail": "nothing under lib/ writes or reads this key"})
