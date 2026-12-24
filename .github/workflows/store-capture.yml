@@ -115,11 +115,32 @@ jobs:
         with:
           lfs: true
 
+      # The version is named, not floated. channel: stable used to be the only
+      # thing deciding which engine rasterised these frames, so a set re-shot a
+      # week later produced different bytes for reasons that had nothing to do
+      # with the app - and a 57 MB transfer became the only way to be sure the
+      # frames were the ones the capture agent saw. flutter_version is pinned
+      # (default 3.50.3) and the step below refuses to continue if the SDK that
+      # actually ran is not the one the caller named.
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
           flutter-version: ${{ inputs.flutter_version }}
           cache: true
+
+      # The line that turns "why do these two frames differ" into a fact. It
+      # prints the framework version and the engine revision - the engine is
+      # what decides rasterisation - and fails on a mismatch rather than
+      # shooting a set nobody can attribute.
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          flutter --version
+          read -r ver eng <<<"$(flutter --version --machine | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["frameworkVersion"], d["engineRevision"])')"
+          echo "capture toolchain: flutter ${ver} engine ${eng} (requested ${{ inputs.flutter_version }})"
+          if [ "${ver}" != "${{ inputs.flutter_version }}" ]; then
+            echo "::error::the capture ran on Flutter ${ver} but the caller asked for ${{ inputs.flutter_version }}"
+            exit 1
+          fi
 
       # A compositor that draws in a system face needs that face on the runner:
       # sleepsounds.whitenoise builds its Turkish frames in Noto Sans from
