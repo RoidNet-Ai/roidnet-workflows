@@ -276,6 +276,47 @@ jobs:
   # Its own job, not a step in `check`, for two reasons: it needs no Flutter SDK,
   # so it costs about ten seconds, and it must still report when analyze or the
   # suite is red on the same commit.
+  push-guard:
+    # The guard that refuses a push which removes paths the job never meant to
+    # remove. A sparse or partial clone stages every path it never checked out as
+    # a deletion, and a commit that deletes a repo looks exactly like a commit: on
+    # 24 December a two-file change to bedtimestories staged 822 files and 25,440
+    # deletions, and what caught it was this comparison, not the checkout.
+    #
+    # A local view cannot verify a local view, so the comparison is against the
+    # branch the commit targets - the previous tip on a push, the base on a pull
+    # request - and never against the working tree.
+    #
+    # It lives here rather than in each app for the same reason the compliance
+    # scan does: one change reaches every caller. The script is in the kit, so
+    # the kit is checked out beside the app.
+    #
+    # A CI job can only report a commit that already exists. To prevent rather
+    # than report, the lane that pushes runs the same script on the same target
+    # before `git push`, not after `git commit`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: RoidNet-Ai/roidnet-workflows
+          path: .kit
+          fetch-depth: 1
+      - name: Prove the guard, then run it on this push
+        run: |
+          python3 .kit/store-sheet/checks/push_guard.py --selftest
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -n "$base" ] && git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+            python3 .kit/store-sheet/checks/push_guard.py --range "$base..HEAD"
+          else
+            echo "no base commit to compare against - first push of a branch or a new ref."
+            echo "the selftest above still ran; a lane that pushes should run the guard on"
+            echo "origin/${{ github.event.repository.default_branch }} before git push."
+          fi
+
   store-compliance:
     name: Store compliance
     # The same gate as `check`, so a branch push cannot bill a runner for the
