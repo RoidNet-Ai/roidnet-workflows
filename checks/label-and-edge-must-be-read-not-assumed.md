@@ -64,6 +64,29 @@ control off the bottom of the frame. realestateprep 0ec7a5d does both.
 Installed in: realestateprep `tool/store_shots.py` (0ec7a5d). The other harnesses
 have no sliced-line gate yet; when one is added, it reads the edge from the node.
 
+## A string read from a dump is not the string you wrote
+
+Arabic and Hebrew runs arrive from `uiautomator` wrapped in bidi control
+characters. The options in pmpprep's dump read `content-desc="A&#10;U+202AUse a
+parking lot...U+202C"`, and the same text in the bank carries neither marker. A
+comparison of the two fails, and it fails only on Arabic: English matches, the
+Arabic question falls through to whatever fallback the code has, and the run
+still exits zero. That is the worst shape a check can have, because the fallback
+is the branch nobody looks at.
+
+pmpprep 1245561 is the case. Its walker tapped the topmost answer row because
+that is what the dump returned, so whether a question was answered correctly was
+a property of the bank rather than a choice, and the accuracy in the stats frame
+was whatever option A happens to score. The fix reads the question off the dump
+and taps the row carrying the bank's answer - and the first version of it worked
+on English and silently fell back on every Arabic question, because of exactly
+these two characters.
+
+The rule: strip U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069 from both
+sides before comparing any string read from a dump, and never match on a string
+you have not normalised. Where a harness must fall back, say so on stdout with
+the text it could not match, so a fallback shows up in the log instead of passing.
+
 ## The general form
 
 Before writing a constant into a capture check, ask what it stands in for. If the
