@@ -32,7 +32,8 @@ import sys
 import tempfile
 
 GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.py',
-         'price_gate.py', 'name_gate.py', 'zero_seed.py', 'empty_state.py',
+         'store_shot_noop.py', 'price_gate.py', 'name_gate.py', 'zero_seed.py',
+         'empty_state.py',
          'clock_seam.py', 'no_manual_release.py', 'guard_paths.py',
          'futurebuilder_in_build.py')
 
@@ -144,12 +145,15 @@ GOOD = """jobs:
           flutter test 2>&1 | tee /tmp/flutter-test.log
       - name: The report says what actually ran
         run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
+      - name: A store shot cannot pass without comparing a frame
+        run: python3 .shared-guard/.github/scripts/store_shot_noop.py .
       - name: Guards
         run: |
           python3 .shared-guard/.github/scripts/store_compliance.py --selftest
           python3 .shared-guard/.github/scripts/seed_ids.py --selftest
           python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
+          python3 .shared-guard/.github/scripts/store_shot_noop.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
           python3 .shared-guard/.github/scripts/zero_seed.py --selftest
