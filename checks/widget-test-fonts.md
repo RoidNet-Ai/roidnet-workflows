@@ -78,3 +78,21 @@ If the control passes, the clean results above it prove nothing.
 Two earlier measurements of the same rule had already been withdrawn for
 inventing breaks; this was the third fault in the same gate and the only one
 that was in the harness rather than in the rule.
+
+## A push that fails on pack files may have landed
+
+24 December, from a run that pushed two app repos while its workspace volume was
+over its storage budget: `git push` printed
+
+    error: file .git/objects/pack/pack-<hash>.pack is not a GIT packfile
+
+three times and the shell reported success, because the exit code being read was
+the one at the end of a pipe. Both pushes had in fact landed. The next attempt
+would have created a duplicate commit on top of the one already on main.
+
+So: when a push prints anything about a packfile, the exit code is not the
+answer. Clone the repo fresh and compare `git rev-parse HEAD` with
+`git ls-remote origin refs/heads/<branch>` before pushing anything again. Do the
+same after any push from a volume that reports itself near a quota - the failure
+is in writing objects, so the working tree looks fine and the damage is only in
+`.git`.

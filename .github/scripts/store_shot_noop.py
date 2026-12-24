@@ -74,6 +74,13 @@ BARE_RETURN = re.compile(r"^\s*return\s*;\s*$")
 
 # What the file does when it does run: a frame compared, or a widget drawn.
 ASSERTION = re.compile(r"matchesGoldenFile|expectLater|expect\s*\(|toImage\s*\(")
+# Where a unit of work starts: a test, a group, or a function. A guard is silent
+# when it returns before the assertions of ITS OWN unit, not before some earlier
+# test's - the file-wide reading let every test after the first assertion in a
+# file pass, which is how travel.packinglist's snap() went unseen.
+UNIT = re.compile(
+    r"testWidgets\s*\(|test\s*\(|group\s*\("
+    r"|(?:Future(?:<[^>]{0,40}>)?|void)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 # A skip the run does report.
 VISIBLE_SKIP = re.compile(r"skip\s*:\s*[^,\n]*|markTestSkipped\s*\(")
 
@@ -158,16 +165,22 @@ def scan_text(path, text):
         read = ENV_READ.search(text[m.start():m.end() + 80])
         hoisted[m.group(1)] = (read.group(1) or read.group(2)) if read else m.group(1)
 
+    starts = [u.start() for u in UNIT.finditer(text)]
+
+    def unit_start(i):
+        prior = [x for x in starts if x < i]
+        return prior[-1] if prior else 0
+
     findings = []
     silent_at = None
     for m in RETURN_GUARD.finditer(text):
         flag = flag_of(m.group(1), hoisted)
         if not flag:
             continue
-        # Does anything in the file compare or assert before this return? If the
-        # guard sits at file scope, before the tests are registered, nothing does
-        # and the whole file is the finding.
-        before = text[:m.start()]
+        # Does this unit assert anything before it returns? If it does, the guard
+        # is a late exit after real work. If it does not, the return pre-empts
+        # every assertion the unit has, and nothing is compared.
+        before = text[unit_start(m.start()):m.start()]
         if ASSERTION.search(before):
             continue
         silent_at = line_of(text, m.start())
@@ -176,9 +189,9 @@ def scan_text(path, text):
         break
     if silent_at is None:
         for m in BARE_RETURN.finditer(text):
-            # `return;` on its own, with no assertion above it in the file, is a
-            # test that ends without checking anything.
-            if not ASSERTION.search(text[:m.start()]):
+            # `return;` on its own, with no assertion above it in its own unit, is
+            # a test that ends without checking anything.
+            if not ASSERTION.search(text[unit_start(m.start()):m.start()]):
                 flag = next(iter(hoisted.values()), None)
                 findings.append(("silent", line_of(text, m.start()), flag or "?",
                                  "the file returns before any assertion"))
@@ -328,6 +341,24 @@ def selftest():
         "      // the body used to start if (!enabled) return; - now a skip")
     v, f = scan_text("test/screenshot_test.dart", commented)
     expect("a guard that only exists in a comment is not evidence", v != "silent", str((v, f)))
+
+    two_tests = """\
+import 'dart:io';
+void main() {
+  final capture = Platform.environment['QA_SHOTS'] == '1';
+  testWidgets('a real test', (tester) async {
+    await tester.pumpWidget(const App());
+    expect(find.text('x'), findsOneWidget);
+  });
+  testWidgets('the store shot', (tester) async {
+    if (!capture) return;
+    await expectLater(find.byType(App), matchesGoldenFile('store/frames/1.png'));
+  });
+}
+"""
+    v, f = scan_text("test/packing_test.dart", two_tests)
+    expect("an earlier test's assertion does not launder a later silent guard",
+           v == "silent", str((v, f)))
 
     v, _f = scan_text("test/budget_math_test.dart", NOT_A_STORE_FILE)
     expect("a non-store file is left alone even with a flag in it", v == "clean", v)
