@@ -31,6 +31,13 @@ was exempted and then re-shot or dropped leaves a hole at that path that will ab
 next real duplicate, and nobody looks at an exemption that never fires again. Do not delete
 this rule to quiet a stale exemption - fix the exemption.
 
+A PAIR IS A CAPTURE FAILURE UNTIL PROVEN OTHERWISE. Measured on 23-24 December: four of the
+five same-screen pairs found in the fleet were one broken capture, not two redundant slots - the
+pass photographed the previous screen and the screen the slot promised was never taken. So read a
+pair as "this screen is missing" first, and drop a slot only when the caption and the picture
+agree that the slot itself is unnecessary. Walkingplan's en-US raw 01, 08 and 09 are one picture
+across three slots, which is a stalled capture pass, not three spare slots.
+
 The measure is taken on the middle of the frame, not on all of it, because the
 duplicate carries a different caption: comparing whole frames mixes a changed
 caption into the answer, and a duplicated screen can then look as different as

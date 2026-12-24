@@ -21,3 +21,29 @@ The duplicate rule compares the middle band of two frames, so a frame that diffe
 Nothing changed here on purpose, and a threshold is the wrong instrument: the percentage does not separate the two classes. agecalculator's real duplicates differed by 1.6-1.9% because the caption differed, while smallbusinessdeductions' 10-search differs by 0.4-0.8% and is a true state. A threshold above 0.8 lets agecalculator's duplicates through; one below 1.6 flags every state change in the fleet. What separates them is whether the picture shows what the caption promises - the test a person applied by hand seven times in one night and got right seven times. So the pair stays a signal and a human resolves it.
 
 CONSEQUENCE worth knowing: the rule currently blocks - check_frames.py:165 NEAR_DUP_BLOCKING = True, and :326 returns 1 when dups and that flag. So a set that keeps a true state-change pair stays red until someone decides, which is the price of the signal being real.
+
+## A pair is a capture failure until proven otherwise (07:50)
+
+Five same-screen pairs measured tonight, and four of them were one broken capture rather than a
+redundant slot: realestateprep 06, satprep 09, zakatcalculator 06_result2, and smallbusinessdeductions
+family.png - which was not a redundant frame at all but the full-library screen whose capture came
+back as the home screen in both languages. Only learnarabic's 0.00% pair was a genuinely unnecessary
+slot, and one of the two captions there was lying about what it showed.
+
+The default the other way round is what produced a dropped frame on 24 December: the pair was read as
+"two slots, one redundant", family.png was deleted as the redundant one (cbe90a1), and the screen it
+was supposed to show went with it. store/art_config.json still declares family, which is the correct
+state - the config wants the screen, the capture is what is broken.
+
+So the rule now sits next to the stale-exemption rule in check_frames.py: a pair means the screen is
+missing until the caption and the picture prove the slot itself is unnecessary. The re-shoot that
+restores family also fixes smallbusinessdeductions' fastlane ar-SA slot 10, which is the same screen
+failing the same way.
+
+## A check's scope is part of its answer (07:46)
+
+smallbusinessdeductions' frame check reported 2 pairs on store/frames and 2 more on fastlane/screenshots,
+because the caller passes no store_sets and the shared workflow's default directory does not exist, so
+the step falls back to discovery and measures two trees. Reporting "2 pairs" without naming the
+directory was wrong for the repo even though it was right for the tree - the same defect as a fill
+number quoted without the row it was measured on.
