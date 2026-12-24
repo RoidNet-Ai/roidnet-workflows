@@ -70,33 +70,48 @@ def main(argv):
         if not os.path.isdir(d):
             continue
         exempt = load_exemptions(d)
-        files = sorted(os.path.join(r, n) for r, _ds, ns in os.walk(d)
-                       for n in ns if n.lower().endswith('.png'))
+        # One directory at a time. The same slot rendered at two sizes is one screen, not a
+        # stall, and comparing across directories named sixteen pairs on walkingplan where
+        # eight were ar-SA/designed-1179x2556/02 against ar-SA/designed/02. check_frames has
+        # always grouped by directory for the same reason; this now matches it.
+        by_dir = {}
+        for r, _ds, ns in os.walk(d):
+            for n in ns:
+                if n.lower().endswith('.png'):
+                    by_dir.setdefault(r, []).append(os.path.join(r, n))
+        files = sorted(f for group in by_dir.values() for f in group)
         if len(files) < 2:
             print('%s: %d frame(s), nothing to compare' % (d, len(files)))
             continue
-        prev_name, prev_sig = None, None
-        for f in files:
-            try:
-                sig = signature(f)
-            except Exception as exc:
-                print('UNREADABLE %s: %s' % (f, exc))
-                failures += 1
-                continue
-            if prev_sig is not None:
-                share = share_differing(prev_sig, sig)
-                if share <= NEAR_DUP_SHARE:
+        # Every shot against every earlier shot, not just the one before it. Measured on
+        # walkingplan's raw pass: slot 10 re-photographed slot 03's screen after the pass had
+        # already moved on, so comparing only the previous shot caught 1 of the 6 duplicates
+        # the frame check finds. Ten shots is at most 45 comparisons, and a stall is worth
+        # more than the arithmetic.
+        for dirname in sorted(by_dir):
+            seen = []
+            for f in sorted(by_dir[dirname]):
+                try:
+                    sig = signature(f)
+                except Exception as exc:
+                    print('UNREADABLE %s: %s' % (f, exc))
+                    failures += 1
+                    continue
+                for prev_name, prev_sig in seen:
+                    share = share_differing(prev_sig, sig)
+                    if share > NEAR_DUP_SHARE:
+                        continue
                     pair = (os.path.basename(prev_name), os.path.basename(f))
                     if pair in exempt or pair[::-1] in exempt:
                         print('EXEMPT %s and %s - the capture did not move, and the pair is '
-                              'named in %s' % (prev_name, f, EXEMPTIONS))
+                            'named in %s' % (prev_name, f, EXEMPTIONS))
                     else:
                         failures += 1
                         print('STALLED %s and %s are the same picture twice (%.2f%% of the '
-                              'screen area differs) - the capture did not move between these '
-                              'two shots, so the screen the second one owes was never '
-                              'photographed' % (prev_name, f, share))
-            prev_name, prev_sig = f, sig
+                            'screen area differs) - the capture did not move between these '
+                            'two shots, so the screen the later one owes was never '
+                            'photographed' % (prev_name, f, share))
+                seen.append((f, sig))
         print('%s: %d frame(s) compared' % (d, len(files)))
     if failures:
         print('::error::the capture did not move between %d pair(s) of shots; re-shoot rather '
