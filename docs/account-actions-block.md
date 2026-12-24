@@ -39,6 +39,17 @@ error, not a failing test, and not a guard that needs an allow. Do not add
 allows for it and do not "fix" the repo. The same applies to release workflows:
 a build on a private repo cannot run until billing is settled.
 
+## Confirmed again on 24 December
+
+neetmcq (private) ran its `Check` workflow three times in six minutes while an
+agent edited `test/screenshot_test.dart`: on the broken commit 7b834059ef, on the
+revert 3c338c93c7, and on the corrected commit c9429e2c04. All nine job records -
+check, push-guard, Store compliance, three runs each - show `steps: 0`, a start
+and a completion seven seconds apart, and a failure. The same workflow failed the
+same way on 3690a09dac on 23 December, before that file was touched at all. So
+the three red Xs on neetmcq are the billing state, not a code defect, and no
+re-run will clear them.
+
 ## What fixes it
 
 Billing on the org (Settings -> Billing & plans): a payment method that works
