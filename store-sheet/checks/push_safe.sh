@@ -26,6 +26,10 @@ remote="$1"; refspec="$2"
 target="${PUSH_SAFE_TARGET:-origin/main}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Never echo $remote: a lane passes it with a token in the userinfo, and a
+# token in a CI log is a token that has to be rotated.
+display="${remote#*://}"; display="${display##*@}"
+
 python3 "$here/push_guard.py" --target "$target"
-echo "push_safe: $target..HEAD removes nothing undeclared, pushing $refspec to $remote"
+echo "push_safe: $target..HEAD removes nothing undeclared, pushing $refspec to $display"
 git push "$remote" "$refspec"
