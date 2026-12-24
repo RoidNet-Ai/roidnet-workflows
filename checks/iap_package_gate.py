@@ -101,6 +101,11 @@ def entitlement_named(repo: str) -> str:
 
 
 def check(repo: str, apps: dict) -> tuple[str, str]:
+    # No lib/ is not "no paywall": it is a checkout that was never fetched, and
+    # reporting it as clean is the fault that read a repo with no lib/ as "no
+    # Arabic" and a repo with no test dir as "no tests".
+    if not os.path.isdir(os.path.join(repo, "lib")):
+        return "skip", "no lib/ in this checkout: not measured"
     if not has_paywall(repo):
         return "skip", "no RevenueCat key: no paywall to check"
     if not os.path.isdir(os.path.join(repo, "android")):
