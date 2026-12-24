@@ -378,6 +378,18 @@ jobs:
       - name: No file writes a releaseType of MANUAL
         run: python3 .shared-guard/.github/scripts/no_manual_release.py .
 
+      # An app whose paywall cannot complete a purchase does not go to review.
+      # One app carried a RevenueCat project id in source for a project that
+      # returns 404, with keys beside it that belonged to nothing, so its
+      # subscribe path could never complete - and the screen looked finished, so
+      # nothing invited a second look. The public SDK key in source is fine (the
+      # release lane's key_in_build exists for it, and 19 of 84 repos carry one);
+      # a project id in source is not, and no other repo has one.
+      - name: No RevenueCat project id in source
+        run: |
+          python3 .shared-guard/.github/scripts/iap_source_gate.py --selftest
+          python3 .shared-guard/.github/scripts/iap_source_gate.py .
+
       # The gates above are only gates while they are wired. A deleted step, a
       # reader pointed at a log nothing writes, a guard checkout that went
       # missing - all of it leaves every scan reporting clean. This reads the
