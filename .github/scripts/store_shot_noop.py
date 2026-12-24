@@ -78,6 +78,51 @@ ASSERTION = re.compile(r"matchesGoldenFile|expectLater|expect\s*\(|toImage\s*\("
 VISIBLE_SKIP = re.compile(r"skip\s*:\s*[^,\n]*|markTestSkipped\s*\(")
 
 
+def strip_comments(text):
+    """The same text with comments blanked, so a comment is never the evidence.
+
+    A comment that explains the fix - `// the body used to start if (!enabled)
+    return;` - is exactly the kind of line this gate would read as the defect it
+    was written to catch. Quotes are tracked so a `//` inside a string (a URL, a
+    golden path) does not swallow the rest of the line; offsets are preserved, so
+    every line number stays the line number in the file.
+    """
+    out = list(text)
+    i, n = 0, len(text)
+    quote = None
+    while i < n:
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in "'\"":
+            quote = c
+            i += 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                out[i] = " "
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "*":
+            while i < n and not (text[i] == "*" and i + 1 < n and text[i + 1] == "/"):
+                if text[i] != "\n":
+                    out[i] = " "
+                i += 1
+            for j in (i, i + 1):
+                if j < n:
+                    out[j] = " "
+            i += 2
+            continue
+        i += 1
+    return "".join(out)
+
+
 def flag_of(condition, hoisted):
     """The environment flag a guard condition tests, or None.
 
@@ -105,6 +150,7 @@ def scan_text(path, text):
     """
     if not (STORE_NAME.search(path) or STORE_CONTENT.search(text)):
         return "clean", []
+    text = strip_comments(text)
     hoisted = {}
     for m in HOISTED.finditer(text):
         # the flag name is written just past the `Platform.environment[` the
@@ -276,6 +322,12 @@ def selftest():
 
     v, _f = scan_text("test/rtl_root_test.dart", ORDINARY_FLUTTER)
     expect("ordinary Flutter is not a store shot at all", v == "clean", v)
+
+    commented = NOOP_HOISTED.replace(
+        "      if (!enabled) return;",
+        "      // the body used to start if (!enabled) return; - now a skip")
+    v, f = scan_text("test/screenshot_test.dart", commented)
+    expect("a guard that only exists in a comment is not evidence", v != "silent", str((v, f)))
 
     v, _f = scan_text("test/budget_math_test.dart", NOT_A_STORE_FILE)
     expect("a non-store file is left alone even with a flag in it", v == "clean", v)
