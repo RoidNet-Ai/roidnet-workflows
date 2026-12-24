@@ -231,6 +231,18 @@ matter how it was captured, so the copy has to change first and the capture
 follows. And a capture run needs a device, so it belongs in CI next to the build,
 not on a laptop.
 
+## Pushing by URL leaves the tracking ref behind
+
+A lane pushes with the remote URL, because that is where the token goes, and a push
+by URL does not update `refs/remotes/origin/*`. `git status` then reports the branch
+as "ahead 4" while the remote is level, and the obvious reading - push again - is the
+wrong one. Confirm a push against the remote itself:
+
+    git ls-remote <url> refs/heads/<branch>
+
+That prints the commit the remote actually has. It is the only check that answers the
+question, and it is the one to quote when reporting a push as landed.
+
 ## Pushing frames that LFS tracks
 
 `fastlane/**/*.png` is LFS-tracked in the app repos, so a push that adds or changes a
