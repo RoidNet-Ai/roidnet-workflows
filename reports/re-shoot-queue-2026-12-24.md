@@ -30,13 +30,27 @@ are not one picture twice" (check_shots.py --recursive --duplicates-only), which
 files. One re-shoot of the raw pass, with capture_moved in the lane so a stalled shot is refused as
 it is taken, clears both.
 
-## smallbusinessdeductions
+## smallbusinessdeductions - NOT a re-shoot. Corrected 24 December 08:48.
 
-The family slot is the full-library screen. Its capture came back as the home screen in both
-languages, pixel-identical to 01-deductions, and the ar-SA fastlane slot 10 failed the same way
-(en-US slot 10 differs by 2.63% and shows the library screen properly). `store/capture_repairs.md`
-records it; `store/art_config.json` still declares family, which is correct - the config wants the
-screen, the capture is what failed.
+This entry said the family capture "came back as the home screen". That reading does not survive the
+evidence, and it is corrected here rather than left for someone to act on.
+
+The frames are not captured off a device. test/store_frames_test.dart is a widget test: it pumps the
+widget it is given and writes the boundary. There is no timing, no emulator and no previous screen to
+photograph, so a widget-test capture cannot stall the way an emulator pass does. And the shot is
+`DeductionsTab(store: store, initialGroup: 'gifts')` while slot 01 is `DeductionsTab(store: store)`;
+lib/features/deductions_tab.dart:35 reads initialGroup into _group and :40 filters on it. So the two
+frames are 0.00% identical while the only difference between them is a parameter that is read and
+used. Either the filter renders the same first screen at 440x956, or the parameter does not reach the
+state - and the frames are identical either way.
+
+What that means: the fix is in the app or in the shot's arguments, not in a capture pass. A re-shoot
+reproduces it. The next step is to render the two shots with a different initialGroup and compare, or
+to assert in the test that the family frame differs from slot 01 by more than the pair threshold -
+which is a test that would have caught this before it shipped.
+
+Still true: the ar-SA fastlane slot 10 is pixel-identical to slot 01 while en-US slot 10 differs by
+2.63%, and store/art_config.json correctly still declares family.
 
 Reds: `fastlane/screenshots` ar-SA/designed/10 and designed-1179x2556/10 are pixel-identical to slot
 01 (2 pairs, unexempted). `store/frames` is green: the two search pairs are SUSPECT and named in
