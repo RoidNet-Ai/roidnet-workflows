@@ -184,8 +184,17 @@ def scan_text(path, text):
         if ASSERTION.search(before):
             continue
         silent_at = line_of(text, m.start())
+        us = unit_start(m.start())
+        body = bool(re.match(r"(?:testWidgets|test)\s*\(", text[us:us + 40]))
+        # The two shapes need different repairs, so the finding says which one it
+        # is: a test that returns is fixed by making the skip reported; a helper
+        # that returns leaves the test doing real work with the capture gated
+        # off, and that is the one case where only "the flag was on and nothing
+        # was written" can decide it.
         findings.append(("silent", silent_at, flag,
-                         "the test returns before it compares a frame"))
+                         "the test returns before it compares a frame" if body else
+                         "a helper returns before it captures the frame and the test "
+                         "carries on, so the test passes having captured nothing"))
         break
     if silent_at is None:
         for m in BARE_RETURN.finditer(text):
