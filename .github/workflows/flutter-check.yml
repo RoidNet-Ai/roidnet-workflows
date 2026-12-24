@@ -69,6 +69,24 @@ name: Flutter check
 #    ever said so. Parsing is seconds, needs no SDK and no Gradle, and catches
 #    the one class of defect that stops an app from existing. A repo with no
 #    manifest is not an offence, and a binary plist is skipped: it is not XML.
+# 7. The last step regenerates the app from its own generator in a scratch copy
+#    and diffs it against the committed tree. It exists because pregnancyguide's
+#    tools/content.json had lost two safety topics (sleep, meds) and four
+#    checklist items while the app still shipped them, so `python3 tools/gen.py` -
+#    the routine command a person runs to regenerate content they believe is
+#    current - would have deleted both screens, broken test/data_test.dart, and
+#    made whoever ran it conclude the test was stale rather than the data. The
+#    destructive action was the routine one and the alarm accused the wrong
+#    thing. Nothing in that repo would have noticed; this does, because it needs
+#    no knowledge of what any generator does. It runs here rather than in the
+#    app for the reason the glyph check does: the app cannot delete a check it
+#    does not own. Lands in audit mode (REGN_CHECK=block flips it fleet-wide or
+#    per repo) because a repo whose generator has never been run this way can
+#    fail for a reason that is not the app's fault, and a red on day one for
+#    everyone is a red everyone learns to ignore. A repo with no generator says
+#    SKIP, and SKIP is a finding rather than a pass: generators are not a shared
+#    convention here, so "no generator found" means nobody has established
+#    whether that repo can regenerate over itself.
 
 on:
   workflow_call:
@@ -245,6 +263,15 @@ jobs:
           mkdir -p test
           cp .shared-guard/checks/glyph_coverage_test.dart test/glyph_coverage_test.dart
           flutter test test/glyph_coverage_test.dart
+
+      # Runs in this job, after the suite, because it needs the Flutter SDK and a
+      # tree `flutter pub get` has already prepared. The app's own tree is the
+      # one under test; the checker copies it, runs whatever generator it ships,
+      # and compares. See decision 7 at the top of this file.
+      - name: The app regenerates to what is committed
+        env:
+          REGN_CHECK: ${{ vars.REGN_CHECK || 'audit' }}
+        run: python3 .shared-guard/checks/regen_check.py .
 
   # Its own job, not a step in `check`, for two reasons: it needs no Flutter SDK,
   # so it costs about ten seconds, and it must still report when analyze or the

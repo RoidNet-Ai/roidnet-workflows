@@ -29,8 +29,17 @@ and made the person running it conclude the test was stale rather than the data.
 Nothing in the repo would have noticed. This check notices, because it needs no
 knowledge of what any generator does.
 
-Usage: python3 regen_check.py <repo-dir> [<repo-dir> ...]
-Exit code 0 when every repo is PASS or SKIP, 1 when any repo DRIFTs or FAILs.
+Usage: python3 regen_check.py [--mode=audit|block] <repo-dir> [<repo-dir> ...]
+       python3 checks/regen_check.py .        # the repo you are standing in
+
+Modes, because landing a new fleet-wide gate in block mode reds every app it has
+never been run against, and a red that appears on day one for everyone is a red
+everyone learns to ignore:
+  audit (default)  DRIFT and FAIL are printed as ::warning:: and the exit is 0.
+                   The finding is recorded in the log and in the annotations.
+  block            DRIFT and FAIL are ::error:: and the exit is 1.
+REGN_CHECK=block (or --mode=block) flips it for the fleet or for one repo with no
+edit here. This mirrors TEST_TRUTH in the same workflow for the same reason.
 
 To widen coverage, add a repo's generator to CANDIDATES below - that is the whole
 of the discovery work this script does not do for you.
@@ -77,7 +86,11 @@ def check(repo):
         return 'SKIP', 'no generator found', []
     scratch = tempfile.mkdtemp(prefix='regen-')
     work = os.path.join(scratch, os.path.basename(repo))
-    shutil.copytree(repo, work, ignore=shutil.ignore_patterns(*SKIP_DIRS))
+    # .dart_tool is copied, not skipped: `flutter gen-l10n` needs the package
+    # config `flutter pub get` wrote, and a scratch tree without it fails the
+    # generator for a reason that has nothing to do with the app. It is still
+    # excluded from the comparison below, so its churn cannot show up as drift.
+    shutil.copytree(repo, work, ignore=shutil.ignore_patterns('.git', 'build'))
     ran = []
     for runner, rel in gens:
         try:
@@ -111,16 +124,33 @@ def check(repo):
 
 
 def main(argv):
-    if not argv:
+    mode = os.environ.get('REGN_CHECK', 'audit')
+    repos = []
+    for a in argv:
+        if a.startswith('--mode='):
+            mode = a.split('=', 1)[1]
+        else:
+            repos.append(a)
+    if not repos:
         print(__doc__)
         return 2
+    if mode not in ('audit', 'block'):
+        print(f'unknown mode {mode!r}; use audit or block')
+        return 2
     bad = 0
-    for repo in argv:
+    for repo in repos:
         status, msg, files = check(repo)
-        print(f'{status:6} {os.path.basename(repo.rstrip("/")):38} {msg}')
+        name = os.path.basename(os.path.abspath(repo.rstrip('/')))
+        print(f'{status:6} {name:38} {msg}')
         if status in ('DRIFT', 'FAIL'):
             bad += 1
-    return 1 if bad else 0
+            if mode == 'block':
+                print(f'::error title=regeneration {status}::{name}: {msg}')
+            else:
+                print(f'::warning title=regeneration {status}::{name}: {msg}')
+    if bad and mode == 'block':
+        return 1
+    return 0
 
 
 if __name__ == '__main__':
