@@ -58,3 +58,39 @@ stats-frame harness cannot be proved there until the account can run
 private-repo jobs. The four apps that do render - asvabprep, realestateprep,
 pmpprep, ykstytdeneme - are public, where Actions are free. That is the whole
 difference between the apps that produce frames and the apps that do not.
+
+## asvabprep was the last app keying by index, and no longer is
+
+Checked across the fleet on 24 December: asvabprep was the only app whose saved
+mistake list was a set of bank indexes. realestateprep, pmpprep and ykstytdeneme key
+by something that survives a reorder; asvabprep keyed by position, and its generator
+even carried a comment working around it ("The answer still starts at 2 hours.
+Raising it would change the text under a bank index, and answered history is stored
+by index, so the fix is to give the pool fractional values below a small answer
+instead"). That comment is the cost of the old scheme: it did not stop content work,
+it made content work contort itself.
+
+It now keys by `questionSignature(q)`, the stem's hash, with the prefs key bumped from
+`wrong` to `wrong_v2`. Three consequences worth copying to any app that still keys by
+index:
+
+- **The reset is visible and belongs in the release note.** The first build after this
+  ships drops the old key, so a learner loses their review list once. That is better
+  than a list pointing at questions they never got wrong, and the note should say what
+  is and is not affected: the mistake list is practice, not progress; scores, streak
+  and answered counts live under other keys and are untouched.
+- **Pick the signature for what it has to survive.** A stem hash survives a reorder,
+  an insert and a delete, and it does not survive an edit to a stem, which is correct
+  because an edited question is a different question. It also merges two questions
+  that share a stem, so the signature is only valid while stems are unique: asvabprep
+  has 1104 questions and 1104 distinct stems, and `test/wrong_signature_test.dart`
+  fails the day two of them share a signature. Where stems are not unique, use an
+  explicit id on the question instead.
+- **Test the promise, not the implementation.** The test records mistakes against one
+  bank order, shuffles the bank, and asserts each signature still resolves to the same
+  stem; it also inserts two questions at the ends, which moves every index after the
+  first, and asserts the signatures did not move with them. That last assertion is the
+  one that would have caught the original defect.
+
+Until a bank is keyed this way, the rule at the top of this page still holds: once a
+version has shipped, its order is frozen.
