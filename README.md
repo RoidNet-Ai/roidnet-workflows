@@ -338,6 +338,13 @@ A widget test that loads an asset over 50 KB never returns, because
 answers under `flutter_test`. The teardown noise makes it look like a runner
 flake. Read it before you conclude a suite hang is the machine.
 
+## checks/locale-ternaries.md
+
+A two-language conditional is a defect only where a third locale exists. The
+locale count is checked before the pattern, so a two-language repo is out of
+scope rather than flagged, and a repo whose ARB files cannot be read is not
+measured rather than reported. Fleet: 181 such lines, 4 of them defects.
+
 ## checks/widget-test-fonts.md
 
 A widget test ships no fonts: every glyph draws as an em box about twice the
