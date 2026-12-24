@@ -1,0 +1,21 @@
+# Three notes from 24 December 2026, none of them tonight's work
+
+Written down so they are there when someone has a week rather than an hour.
+
+## 1. Does every caption in a set have a frame that satisfies it?
+
+Measured on seven repos with duplicate frames: five of the seven had a caption promising a screen the set never photographs. realestateprep's frame said "588 questions across 7 rooms" over a question screen; satprep's said "revisit your mistakes" over a quiz; zakatcalculator's said "share your summary as an image" over the result screen. None of those is a duplicate in the 0.00% sense - each is a picture that does not support its own headline.
+
+The duplicate check only finds this class when the wrong screen happens to be used twice. A check that would find it properly has to know what each caption claims and what each frame shows, which is a much bigger problem than comparing pixels: the caption is text, the frame is an app screen, and nothing in the repo links them except the compositor's own list. Worth doing, not tonight.
+
+## 2. When a check's comment and its predicate disagree
+
+check_frames.py said the Flutter debug ribbon is "about rgb(244, 67, 54)" and tested `r > 200 and g < 90 and b < 90`. dgsprep's brand orange rgb(201, 83, 34) passes that, so four correct Arabic frames were refused as carrying a DEBUG banner. The comment and the code disagreed and nothing compared them, so the check passed its own review while being wrong.
+
+Fixed to closeness to 0xF44336, with a test that proves the narrowing both ways: the brand orange returns None and a synthetic ribbon drawn at the real colour is still caught. Any narrowing of a predicate should ship with that pair.
+
+## 3. Duplicate detection flags state changes
+
+The duplicate rule compares the middle band of two frames, so a frame that differs only by a typed query or a toggled control reads as 99.3% identical and is refused. Measured: real duplicates are 0.00%, state changes are 0.4-0.8%. smallbusinessdeductions' 10-search is the example - the query "المسافات" typed over the category section, which the app does filter (deductions_tab.dart:40).
+
+Nothing changed here on purpose: whether the rule should refuse a state change is a decision about what it is for, not a bug. A threshold between 0.0 and 0.4 would separate the two classes if that decision is taken.
