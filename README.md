@@ -338,6 +338,14 @@ A widget test that loads an asset over 50 KB never returns, because
 answers under `flutter_test`. The teardown noise makes it look like a runner
 flake. Read it before you conclude a suite hang is the machine.
 
+## checks/build-flag-promises.md
+
+A build flag must not change what the app promises. A feature gated off in
+release turns its chip, its counter, its empty state and its store copy off
+too - the app that shipped a "3 AI credits" chip it could never spend also
+shipped five store listings advertising a feature no release build renders.
+Each half is defensible alone; only the pair is a lie.
+
 ## checks/locale-ternaries.md
 
 A two-language conditional is a defect only where a third locale exists. The
