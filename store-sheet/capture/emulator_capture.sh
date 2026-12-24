@@ -55,8 +55,18 @@ shot() {
 }
 
 dump_ui() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/ui.xml "/tmp/ui-$1.xml" >/dev/null 2>&1 || true
+  local i=0
+  while [ "$i" -lt 3 ]; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml "/tmp/ui-$1.xml" >/dev/null 2>&1 || true
+    # A dump with no words in it is Flutter's semantics tree not being ready,
+    # not a screen with no text: budgetplanner got 19 wordless dumps in 34
+    # frames on 2026-12-24 while the same page dumped fine in the next job.
+    if grep -qE 'text="[^"]+"|content-desc="[^"]+"' "/tmp/ui-$1.xml" 2>/dev/null; then
+      break
+    fi
+    i=$((i + 1)); sleep 2
+  done
   cp "/tmp/ui-$1.xml" "$OUT/ui-$1.xml" 2>/dev/null || true
 }
 

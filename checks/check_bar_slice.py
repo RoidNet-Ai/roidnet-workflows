@@ -36,8 +36,10 @@ calls it per frame, and two copies that drift measure two different things.
 import argparse
 import json
 import re
+import struct
 import sys
 import xml.etree.ElementTree as ET
+import zlib
 from collections import Counter
 
 BOUNDS = re.compile(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]')
@@ -74,19 +76,86 @@ def parse(path):
     return nodes, h
 
 
-def row_colours(path):
-    """[(row, (r,g,b))] for every row, or None when PIL is not installed."""
+def png_top(path, rows):
+    """(width, height, rows decoded) for an 8-bit RGB/RGBA non-interlaced PNG.
+
+    No PIL. The capture runner has none, and the first version of this check
+    asked PIL for the frame's pixels: in CI the import failed, the band witness
+    did nothing, and 19 of 34 frames came back "the app bar's bottom edge could
+    not be measured" while the run looked like it had checked them. A witness
+    that silently does nothing where it runs is not a witness. This is the
+    decoder shape tool/bar_probe.py already uses on the same runner, limited to
+    the rows the bar can be in.
+    """
+    data = open(path, 'rb').read()
+    if data[:8] != b'\x89PNG\r\n\x1a\n':
+        raise ValueError('not a png')
+    pos, idat = 8, b''
+    w = h = depth = ctype = None
+    while pos < len(data):
+        (length,) = struct.unpack('>I', data[pos:pos + 4])
+        tag = data[pos + 4:pos + 8]
+        body = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if tag == b'IHDR':
+            w, h, depth, ctype, _, _, interlace = struct.unpack('>IIBBBBB', body)
+            if depth != 8 or ctype not in (2, 6) or interlace != 0:
+                raise ValueError('unsupported png: depth %s type %s interlace %s'
+                                 % (depth, ctype, interlace))
+        elif tag == b'IDAT':
+            idat += body
+        elif tag == b'IEND':
+            break
+    channels = 3 if ctype == 2 else 4
+    stride = w * channels
+    rows = min(rows, h)
+    raw = zlib.decompress(idat)
+    out = []
+    prev = bytearray(stride)
+    pos = 0
+    for y in range(rows):
+        f = raw[pos]
+        pos += 1
+        line = bytearray(raw[pos:pos + stride])
+        pos += stride
+        if f == 1:
+            for i in range(channels, stride):
+                line[i] = (line[i] + line[i - channels]) & 0xFF
+        elif f == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 0xFF
+        elif f == 3:
+            for i in range(stride):
+                left = line[i - channels] if i >= channels else 0
+                line[i] = (line[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif f == 4:
+            for i in range(stride):
+                a = line[i - channels] if i >= channels else 0
+                b = prev[i]
+                c = prev[i - channels] if i >= channels else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                line[i] = (line[i] + pr) & 0xFF
+        elif f != 0:
+            raise ValueError('bad filter %d' % f)
+        out.append(line)
+        prev = line
+    return w, h, out, channels
+
+
+def row_colours(path, h):
+    """The most common colour of each row, for the rows the bar can be in."""
     try:
-        from PIL import Image
+        w, _h, lines, channels = png_top(path, int(h * BAND_MAX_SHARE) + 8)
     except Exception:
         return None
-    im = Image.open(path).convert('RGB')
-    w, h = im.size
-    px = im.load()
-    step = max(1, w // 160)
+    step = max(1, w // 120)
+    xs = list(range(int(w * 0.05), int(w * 0.95), step))
     out = []
-    for y in range(h):
-        c = Counter(px[x, y] for x in range(0, w, step))
+    for line in lines:
+        c = Counter((line[x * channels], line[x * channels + 1],
+                     line[x * channels + 2]) for x in xs)
         out.append(c.most_common(1)[0][0])
     return out
 
@@ -145,7 +214,7 @@ def main():
     if not nodes or not h:
         print('UNMEASURED %s: the dump at %s is missing or has no bounds' % (a.name, a.dump))
         return 2
-    colours = row_colours(a.frame) if a.frame else None
+    colours = row_colours(a.frame, h) if a.frame else None
     row, witness = bar_bottom(nodes, h, colours)
 
     if not row:
