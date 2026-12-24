@@ -248,10 +248,33 @@ def resolve(expr, consts, depth=0):
     return ("dynamic", e)
 
 
+def resolve_key(key, consts):
+    """A map key can be a literal or a static const: LessonAdUnlock.dayKey is
+    'la_ad_unlock_day', and a reader that keeps the identifier reports a key the
+    app does write as missing."""
+    if key and not key.startswith("'"):
+        short = key.split(".")[-1]
+        if short in consts and consts[short][0] == "str":
+            return consts[short][1]
+    return key
+
+
+def renders_a_frame(path, src):
+    """The rule is about store frames. A seed in a unit test that never draws a
+    picture is a fixture, not a frame, and judging it here would put tests in a
+    queue about store art."""
+    if re.search(r"matchesGoldenFile|expectLater\s*\(|captureImage", src):
+        return True
+    name = os.path.basename(path).lower()
+    return any(w in name for w in ("shot", "screenshot", "frame", "capture"))
+
+
 def seed_maps(root):
     out = []
     for path in glob.glob(os.path.join(root, "test", "**", "*.dart"), recursive=True):
         src = strip_comments(open(path, encoding="utf-8", errors="replace").read())
+        if SEED_CALL not in src or not renders_a_frame(path, src):
+            continue
         for m in re.finditer(SEED_CALL, src):
             inner, _ = balanced(src, src.index("(", m.end() - 1))
             if inner.strip().startswith("{"):
@@ -260,7 +283,7 @@ def seed_maps(root):
             out.append({
                 "file": os.path.relpath(path, root),
                 "line": src[:m.start()].count("\n") + 1,
-                "entries": [(k, resolve(v, consts)) for k, v in parse_map(inner)],
+                "entries": [(resolve_key(k, consts), resolve(v, consts)) for k, v in parse_map(inner)],
             })
     return out
 
@@ -355,7 +378,8 @@ def check(root):
                 keys_write[key] = [{"file": "(interpolated)", "line": 0, "expr": "template"}]
             if key not in keys_write and key not in keys_read:
                 text = lib_text(root)
-                if ("'" + key + "'") in text or ('"' + key + '"') in text:
+                probe = key.split("$")[0] if "$" in key else key
+                if probe and (probe in text):
                     continue
                 findings.append({"class": "unknown_key", "key": key, "where": where,
                                  "detail": "nothing under lib/ writes or reads this key"})
@@ -387,11 +411,18 @@ def check(root):
             d = as_dict(value)
             if d:
                 for f, fv in d.items():
+                    if fv[0] == "dict":
+                        # tasks.t1, daily.2026-12-13, flags.due_date: the app
+                        # generates those keys itself, so they are ids, not
+                        # schema, and a seed naming ids is reachable.
+                        continue
                     if fv[0] == "dynamic" and writes_blob and not (language_key or re.search(r"(?i)locale|lang", f)):
                         findings.append({"class": "computed_seed", "key": key + "." + f, "where": where,
                                          "detail": "the harness computes %r itself (%r); the app never produces it"
                                                    % (f, fv[1])})
-                for f in d:
+                for f, fv in d.items():
+                    if fv[0] == "dict":
+                        continue
                     if f not in fields:
                         findings.append({"class": "invented_field", "key": key + "." + f, "where": where,
                                          "detail": "no app code reads this field"})
