@@ -145,6 +145,32 @@ jobs:
 
       # The marker is what makes "wrote nothing" different from "wrote the same
       # bytes": a file older than the marker was not written by this run.
+      # Art rendered from an older commit is a picture of an app that has changed since. budgetplanner
+      # shipped three-week-old frames that way: the lane commits what it renders, nobody compares the
+      # commit it rendered from to the head, and the set looks like art. A capture on the default branch
+      # must be built from the default branch's head; a capture on any other ref is a deliberate
+      # experiment and is left alone.
+      - name: The capture is built from the head of the default branch
+        run: |
+          ref="${{ github.ref }}"
+          default="${{ github.event.repository.default_branch }}"
+          if [ "$ref" != "refs/heads/$default" ]; then
+            echo "ref $ref is not the default branch, so this capture is an experiment and is not held to the head"
+            exit 0
+          fi
+          git fetch -q origin "+refs/heads/$default:refs/remotes/origin/$default" || true
+          head=$(git rev-parse HEAD)
+          upstream=$(git rev-parse "refs/remotes/origin/$default" 2>/dev/null || echo "")
+          echo "capture commit $head, $default head $upstream"
+          if [ -z "$upstream" ]; then
+            echo "::error::could not read the head of $default, so this run cannot say which commit it is capturing"
+            exit 1
+          fi
+          if [ "$head" != "$upstream" ]; then
+            echo "::error::this capture was built from $head, which is not the head of $default ($upstream). Art rendered from an older commit ships pictures of an app that has changed since - re-run on the head."
+            exit 1
+          fi
+
       - name: Mark the start
         run: touch /tmp/capture-start
 
@@ -262,32 +288,6 @@ jobs:
           repository: ${{ inputs.kit_checkout }}
           path: .shared-kit
           persist-credentials: false
-
-      # Art rendered from an older commit is a picture of an app that has changed since. budgetplanner
-      # shipped three-week-old frames that way: the lane commits what it renders, nobody compares the
-      # commit it rendered from to the head, and the set looks like art. A capture on the default branch
-      # must be built from the default branch's head; a capture on any other ref is a deliberate
-      # experiment and is left alone.
-      - name: The capture is built from the head of the default branch
-        run: |
-          ref="${{ github.ref }}"
-          default="${{ github.event.repository.default_branch }}"
-          if [ "$ref" != "refs/heads/$default" ]; then
-            echo "ref $ref is not the default branch, so this capture is an experiment and is not held to the head"
-            exit 0
-          fi
-          git fetch -q origin "+refs/heads/$default:refs/remotes/origin/$default" || true
-          head=$(git rev-parse HEAD)
-          upstream=$(git rev-parse "refs/remotes/origin/$default" 2>/dev/null || echo "")
-          echo "capture commit $head, $default head $upstream"
-          if [ -z "$upstream" ]; then
-            echo "::error::could not read the head of $default, so this run cannot say which commit it is capturing"
-            exit 1
-          fi
-          if [ "$head" != "$upstream" ]; then
-            echo "::error::this capture was built from $head, which is not the head of $default ($upstream). Art rendered from an older commit ships pictures of an app that has changed since - re-run on the head."
-            exit 1
-          fi
 
       # After the guard, not before: the guard judges the captures, and every
       # compositor in the fleet names its own missing capture when one is absent

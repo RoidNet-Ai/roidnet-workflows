@@ -345,3 +345,23 @@ A plugin class that "cannot be found" on Android, when the plugin is in
 was never compiled: AGP 9 plus the Flutter template's `android.builtInKotlin=false`
 leaves a plugin that skips `org.jetbrains.kotlin.android` on AGP 9 with no
 compiler at all. Read it before pinning, upgrading or touching the flag.
+
+## Ordering a lane's gates by cost
+
+A job runs its steps in order, and a failed step skips every later one. So a gate that needs
+nothing from the run - a comparison of two commit ids, a file that must exist, a parse - goes
+before the expensive work, never after it. It costs a second, it cannot be masked by a later
+failure, and it is provable on any dispatch rather than on a special repo.
+
+The head check in store-capture.yml was written after eight minutes of emulator capture and
+behind every frame guard. Three runs in a row failed at a different earlier guard, so the head
+check was skipped three times and never once ran. Cheap and fundamental first; expensive and
+derived last. Every lane that captures before it checks a precondition has the same shape.
+
+## An artifact consumer checks the run, not the name
+
+A cancelled run cannot produce a green tick - GitHub reports it as cancelled, and `needs:` skips
+whatever depended on it. But the capture lane uploads its artifact under `if: always()`, so a
+cancelled capture can still publish a partial `captures` artifact under the normal name. Any lane
+that downloads artifacts by name alone will read that partial set as the set. Before consuming an
+artifact, check the producing run's conclusion; if the conclusion is not `success`, refuse the set.
