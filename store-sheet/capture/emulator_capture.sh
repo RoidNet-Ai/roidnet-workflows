@@ -111,8 +111,37 @@ expect() {  # pattern label
   echo "FAIL: $2 -- expected '$1', screen is something else"; fail=1; return 1
 }
 
+# Where the shared cut-line check lives: the lane is in store-sheet/capture/,
+# the check in checks/. ENGINE points at the workflows checkout when a run sets
+# it, and a copy beside the lane wins if one is ever carried into an app repo.
+BAR_SLICE=${BAR_SLICE:-${ENGINE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}/checks/check_bar_slice.py}
+
 capture() {  # name pattern -- saves only if the screen is the expected one
-  if expect "$2" "$1"; then shot "$1"; dump_ui "$1"; else echo "not saving $1"; fi
+  if expect "$2" "$1"; then
+    shot "$1"; dump_ui "$1"
+    # A frame with a line of text cut through by the app bar's bottom edge is not
+    # a frame, and the eye that finds it is not in this lane. The app bar has NO
+    # bottom padding: the first ink of a page at its natural top is the row
+    # immediately under the bar, so any scroll at all puts a line under it and
+    # cuts it mid-glyph unless the scroll happens to land in a gap. Six of 32
+    # budgetplanner frames shipped cut that way on 2026-12-24 on a green run.
+    # The dump is the witness: a text node that starts above the bar's bottom row
+    # and ends below it is a line the bar cut. The frame is refused, not kept.
+    if [ -f "$BAR_SLICE" ]; then
+      python3 "$BAR_SLICE" --dump "/tmp/ui-$1.xml" --frame "$OUT/$1.png" --name "$1"
+      case $? in
+        1) rm -f "$OUT/$1.png"
+           echo "REFUSED $1: the app bar cut a line of text; the frame is not in the set"
+           fail=1
+           return 1 ;;
+        2) echo "UNVERIFIED $1: the app bar's bottom edge could not be measured, so nobody checked this frame for a cut line"
+           fail=1 ;;
+      esac
+    else
+      echo "no cut-line check at $BAR_SLICE: no frame in this run was checked for a line cut by the app bar"
+      fail=1
+    fi
+  else echo "not saving $1"; fi
 }
 
 tapw() {  # pattern fx% fy% [wait]
