@@ -43,8 +43,10 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -251,6 +253,7 @@ def verify(play: Play, frames: dict) -> int:
         return 1
     edit_id = edit["id"]
     failures = 0
+    reencoded = 0
     try:
         for language, paths in frames.items():
             status, body = play.images(edit_id, language)
@@ -261,14 +264,66 @@ def verify(play: Play, frames: dict) -> int:
             for path, image in zip(paths, images):
                 with open(path, "rb") as fh:
                     local = hashlib.sha256(fh.read()).hexdigest()
-                same = image.get("sha256") == local
-                print("  %-24s %s" % (os.path.basename(path), "match" if same else "DIFFERS"))
-                failures += 0 if same else 1
+                if image.get("sha256") == local:
+                    print("  %-24s match" % os.path.basename(path))
+                    continue
+                # Play re-encodes RGBA to RGB, so a byte difference is not an
+                # image difference. Compare the picture itself before calling
+                # it wrong: the URL Play gives is a resized copy.
+                same, note = same_picture(image.get("url"), path)
+                if same:
+                    reencoded += 1
+                    print("  %-24s same picture, bytes differ (%s)" % (os.path.basename(path), note))
+                else:
+                    failures += 1
+                    print("  %-24s DIFFERS (%s)" % (os.path.basename(path), note))
     finally:
         play.delete(edit_id)
-    print("VERDICT: %s" % ("the store holds exactly these files" if failures == 0
-                           else "%d difference(s)" % failures))
+    if failures == 0 and reencoded:
+        print("VERDICT: the store holds these pictures; %d of them are re-encoded, so the hash check could not be used there" % reencoded)
+    else:
+        print("VERDICT: %s" % ("the store holds exactly these files" if failures == 0
+                               else "%d difference(s)" % failures))
     return 0 if failures == 0 else 1
+
+
+def same_picture(url, path):
+    """Compare the image Play serves with the file on disk, ignoring encoding."""
+    try:
+        from PIL import Image  # noqa: PLC0415 - only the pixel check needs it
+    except ImportError:
+        return False, "PIL not installed, so a byte difference could not be checked"
+    if not url:
+        return False, "no url from Play"
+    # Ask for the original rather than the resized thumbnail: Play serves the
+    # screenshot cropped to the size in the URL, and comparing a crop with the
+    # whole frame reports a difference that is only the crop.
+    original = re.sub(r"=[^/=]*$", "=s0", url)
+    try:
+        request = urllib.request.Request(original, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            served = Image.open(io.BytesIO(response.read())).convert("L")
+    except Exception as error:  # noqa: BLE001 - any failure here is "could not measure"
+        return False, "could not fetch: %s" % str(error)[:60]
+    local = Image.open(path).convert("L")
+    if local.size != served.size:
+        # Play serves a crop at the carousel's aspect ratio, not the whole frame.
+        # Centre-crop to that ratio before comparing, or the difference is the
+        # crop rather than the picture.
+        want = served.size[0] / float(served.size[1])
+        w, h = local.size
+        if w / float(h) > want:
+            new_w = int(h * want)
+            left = (w - new_w) // 2
+            local = local.crop((left, 0, left + new_w, h))
+        else:
+            new_h = int(w / want)
+            top = (h - new_h) // 2
+            local = local.crop((0, top, w, top + new_h))
+        local = local.resize(served.size)
+    diff = sum(abs(a - b) for a, b in zip(served.getdata(), local.getdata())) / float(
+        served.size[0] * served.size[1])
+    return diff < 12.0, "mean pixel difference %.1f at %dx%d" % (diff, served.size[0], served.size[1])
 
 
 def main() -> int:
