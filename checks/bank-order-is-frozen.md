@@ -35,3 +35,18 @@ question text did not change.
   answered to.
 - Reordering a bank that has already shipped: this is a defect to find and
   report, not a refactor. Check whether any of the six exam apps did it.
+
+## Two holes left open on purpose
+
+**nclexrn's progress keying is unknown.** Its bank grew only ever upward
+(190 -> 340 -> 540 -> 1,328), so nothing has been repointed yet, and no
+`questionId` appears anywhere in its `lib`. Whether it keys by index or by id
+could not be established. That matters the day someone deletes a question from
+it, and not before - so read this before deleting one.
+
+**faadroneprep's screenshots workflow fails in seconds with an empty log
+archive.** A workflow that completes in seconds with no log reads like a passing
+workflow in every summary that does not look closely - the same shape as a green
+tick over a step that never ran. It is not a render that fails; it is a workflow
+that does not run, and it needs its own look before anyone counts it as a route
+to a new frame.
