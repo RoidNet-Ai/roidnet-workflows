@@ -1,0 +1,75 @@
+# Does Google Play actually have the product this app sells?
+#
+# Why: a paywall can be wired perfectly in code and still have nothing to sell,
+# because the product was never created or was never activated on the store
+# listing. Nothing in the repos can answer that - it needs the Play credential,
+# which lives here as an org secret beside the data-safety upload and is not
+# readable anywhere else.
+#
+# This is read-only by construction: it only ever GETs. The log prints the
+# product id and its status, never a price and never account material, because a
+# public workflow's log is public.
+#
+# Pair it with checks/iap_package_gate.py: that one asks RevenueCat whether an
+# app exists for the package and carries the entitlement the code names; this
+# one asks whether the store has the thing it would sell.
+name: Play product check
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: 'Package name, e.g. com.roidnet.pregnancytrackerdaybydaycalculator'
+        required: true
+        type: string
+      products:
+        description: 'Product ids, space separated, e.g. pro_lifetime'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out this workflow's own repo
+        uses: actions/checkout@v4
+        with:
+          repository: RoidNet-Ai/roidnet-workflows
+          ref: main
+          path: engine
+
+      - name: Find a service account secret
+        env:
+          A: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          B: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          C: ${{ secrets.FIREBASE_SA_JSON }}
+        run: |
+          found=""
+          [ -n "$A" ] && found=PLAY_SERVICE_ACCOUNT_JSON
+          [ -z "$found" ] && [ -n "$B" ] && found=GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+          [ -z "$found" ] && [ -n "$C" ] && found=FIREBASE_SA_JSON
+          if [ -z "$found" ]; then
+            echo "::error::no service account secret reached this job (checked PLAY_SERVICE_ACCOUNT_JSON, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, FIREBASE_SA_JSON). Nothing was measured."
+            exit 1
+          fi
+          echo "using secret $found"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install the auth client
+        run: pip install --quiet google-auth requests
+
+      - name: Ask Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON || secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || secrets.FIREBASE_SA_JSON }}
+          PACKAGE: ${{ inputs.package }}
+          PRODUCTS: ${{ inputs.products }}
+        run: |
+          # shellcheck disable=SC2086
+          python engine/.github/scripts/play_product_check.py "$PACKAGE" $PRODUCTS
