@@ -98,6 +98,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # lfs: true is not optional here. Repos that track store/** or fastlane/**
+          # through LFS get 131-byte pointer files without it, and every check that
+          # reads a graphic then fails on a file it cannot decode - a red that says
+          # nothing about the repo. Reproduced on finiquito.calculator: check_frames.py
+          # printed "unreadable: cannot identify image file" ten times and exited 1.
+          lfs: true
 
       # First, before the SDK: a manifest that does not parse makes everything
       # after it pointless, and this costs about a second. The message names the
@@ -235,6 +242,13 @@ jobs:
     steps:
       # The app's own tree, which is what gets scanned.
       - uses: actions/checkout@v4
+        with:
+          # lfs: true is not optional here. Repos that track store/** or fastlane/**
+          # through LFS get 131-byte pointer files without it, and every check that
+          # reads a graphic then fails on a file it cannot decode - a red that says
+          # nothing about the repo. Reproduced on finiquito.calculator: check_frames.py
+          # printed "unreadable: cannot identify image file" ten times and exited 1.
+          lfs: true
 
       # The guard, fetched from the commit of THIS workflow file - not from the
       # caller, which has no copy of it, and not from `main`, so a run always
