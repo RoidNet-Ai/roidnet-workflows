@@ -40,3 +40,27 @@ until `git ls-tree` says the same thing.
 Related: a sparse clone also stages every path it never checked out as a
 deletion, so a two-file change can commit the whole repo away. That is what
 `store-sheet/checks/push_guard.py` refuses.
+
+## The other half: a clone that has not fetched
+
+Written 2026-12-24, the third false absence of the day. Same mistake, different
+axis: the first two read a commit that was not on disk, this one read a branch
+that was not in the clone.
+
+migrainediary's clone sat on `main` at `900a61b` while `origin/main` was at
+`f0134ba`, four commits further on, with the whole designed store set among
+them. A `git log main` in that clone reads as if the store work never landed,
+and it is as convincing as a real absence because it is the same command.
+
+`git ls-tree` does not save you here: it answers about the commit you are
+pointed at, and the commit is the stale part. Fetch first, then ask the remote's
+branch, not your own:
+
+    git -C <repo> fetch origin <branch>
+    git -C <repo> merge-base --is-ancestor <sha> origin/<branch>   # exit 0 = it is there
+    git -C <repo> ls-remote <url> refs/heads/<branch>              # what the remote holds now
+
+Before a commit is reported missing, or a repo reported to be behind, the read
+that produced it names `origin/<branch>` and the sha the remote is at. A claim
+about `main` that only ever looked at a local `main` is a claim about this
+clone's last fetch, not about the repo.
