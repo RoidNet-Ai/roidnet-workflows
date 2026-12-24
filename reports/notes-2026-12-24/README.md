@@ -66,3 +66,23 @@ comparison symbol in a string, which wants the same treatment.
 smallbusinessdeductions no longer reproduces: its last three Check runs have the glyph step at
 success (51512888382, 51511842672, 51510450401). The population is three repos, not four, and a count
 taken before those runs would have sent someone to fix a repo that is already green.
+
+## The same symptom has a different cause depending on how the frame was made (08:49)
+
+A duplicate frame means one thing off an emulator and another out of a widget test.
+
+An emulator pass that repeats a frame failed to navigate or failed to wait: the screen it owed was
+never photographed, and a re-shoot is the fix. A widget-test golden that repeats a frame pumped the
+boundary it was handed and drew the same thing twice, so there is no previous screen and no timing to
+fail: a parameter did not change what was drawn, and a re-shoot reproduces it exactly.
+
+smallbusinessdeductions is the second kind. The family slot is `DeductionsTab(store: store,
+initialGroup: 'gifts')` against slot 01's `DeductionsTab(store: store)`; deductions_tab.dart:35 reads
+initialGroup into _group and :40 filters on it; the two frames measure 0.00% apart at 1320x2868. The
+fix is in the app or in the shot's arguments - and per the parent's rule, pick the change that makes
+the frame useful rather than the one that merely makes it different.
+
+The refusal already happens at the moment of production, which is where it belongs: the capture lane
+runs capture_moved.py on the frames before the compositor, so a widget-test generator that writes two
+identical frames is refused before any art is composed. Proven on the two real files: SUSPECT, 0.00%,
+exit 1.

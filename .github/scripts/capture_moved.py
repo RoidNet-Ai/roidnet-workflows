@@ -6,6 +6,15 @@ changed. walkingplan's en-US raw 01, 08 and 09 are one picture across three slot
 not three spare slots and not three screens - it is a pass that produced nothing, wearing a
 log that says it produced nine frames.
 
+How the frames were produced decides what a repeat means, and the reader of this message needs to
+know which case they are in. An emulator pass that repeats a frame failed to navigate or failed to
+wait. A widget-test golden that repeats a frame is a parameter that did not change what was drawn -
+it pumps the boundary it is handed, so there is no previous screen to photograph and no timing to
+fail. smallbusinessdeductions' family slot is the second kind: the shot passes initialGroup 'gifts',
+the widget reads and filters on it, and the frame is identical to slot 01 anyway. A re-shoot does
+nothing for that one; the app or the shot's arguments are what needs fixing. Check the repo's capture
+command before re-shooting.
+
 So the frame is refused by name at the moment it is produced, before the compositor can turn
 it into shipping art. The threshold is the frame check's own (checks/check_frames.py), so the
 capture lane and the check lane cannot disagree about what "the same picture" means, and a
