@@ -336,6 +336,14 @@ def lib_scan(root):
                     "file": rel, "line": src[:m.start()].count("\n") + 1, "expr": "remove"})
         fields.update(m.group(1) for m in FIELD_READ.finditer(src))
         fields.update(m.group(1) for m in FIELD_ARG.finditer(src))
+        # A field name can be held in a constant: flags[kDueDateKey] is a read of
+        # 'due_date'. Only a constant actually used as an index counts - treating
+        # every string constant as a field name hides a dead key that happens to
+        # share its text with an unrelated constant.
+        for im in re.finditer(r"\[\s*([A-Za-z_][\w.]*)\s*\]", src):
+            v = consts.get(im.group(1).split(".")[-1])
+            if isinstance(v, tuple) and v[0] == "str":
+                fields.add(v[1])
         if DAY_INC.search(src):
             increments.add("day")
         if ITEM_INC.search(src):
