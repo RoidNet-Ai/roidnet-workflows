@@ -118,7 +118,7 @@ def main(argv):
     for repo in argv:
         status, msg, files = check(repo)
         print(f'{status:6} {os.path.basename(repo.rstrip("/")):38} {msg}')
-        if status == 'DRIFT':
+        if status in ('DRIFT', 'FAIL'):
             bad += 1
     return 1 if bad else 0
 
