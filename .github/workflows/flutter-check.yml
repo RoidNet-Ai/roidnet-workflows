@@ -500,25 +500,30 @@ jobs:
         env:
           STORE_SETS: ${{ inputs.store_sets }}
         run: |
-          rc=0
+          # No `||` on the check itself: gate_wiring.py refuses a check whose failure is
+          # swallowed, and it was right to refuse this one - the first version of this step
+          # collected failures into a variable, which a reader cannot tell apart from a step
+          # that always passes. The shipping step above stops at the first bad directory for
+          # the same reason, and this one now matches it.
           checked=0
           for d in $STORE_SETS; do
             if [ -d "$d" ]; then
-              python3 .shared-guard/checks/check_frames.py --only=raw "$d" || rc=1
+              echo "measuring $d"
+              python3 .shared-guard/checks/check_frames.py --only=raw "$d"
               checked=$((checked + 1))
             fi
           done
           if [ "$checked" -eq 0 ]; then
             found=$(python3 .shared-guard/.github/scripts/has_store_set.py . --dirs)
             for d in $found; do
-              python3 .shared-guard/checks/check_frames.py --only=raw "$d" || rc=1
+              echo "measuring discovered $d"
+              python3 .shared-guard/checks/check_frames.py --only=raw "$d"
               checked=$((checked + 1))
             done
           fi
           if [ "$checked" -eq 0 ]; then
             echo "no store set in this repo, no raw capture to audit"
           fi
-          exit $rc
 
       - name: A seed names only ids this app has
         env:
