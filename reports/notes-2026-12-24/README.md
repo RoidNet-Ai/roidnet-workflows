@@ -47,3 +47,22 @@ because the caller passes no store_sets and the shared workflow's default direct
 the step falls back to discovery and measures two trees. Reporting "2 pairs" without naming the
 directory was wrong for the repo even though it was right for the tree - the same defect as a fill
 number quoted without the row it was measured on.
+
+## Glyph coverage: the code points, read from the run logs (08:46)
+
+The guard fails with the file and the code point, so no dispatch was needed to get the list. Read
+from the failing step logs of the last red run in each repo:
+
+- nclexrn (run 51371180159, job 158716174402): lib/core/answer_layout.dart U+011F U+0131;
+  lib/core/widgets/roidnet_settings_section.dart U+011F U+0131 U+015F; lib/core/questions.dart U+2260.
+- series7series63 (run 51371243482, job 158716394936): lib/features/quiz/results_page.dart U+2713 U+2717.
+- yds (run 51371284477, job 158716546003): lib/features/quiz/results_page.dart U+2713 U+2717.
+
+Two different faults under one label. U+011F, U+0131 and U+015F are Turkish letters: the app ships a
+Latin face without the extended set, so it draws boxes on its own locale's alphabet. U+2713 and U+2717
+are icons typed as characters - the fix is Icons.check and Icons.close, not a font hunt. U+2260 is a
+comparison symbol in a string, which wants the same treatment.
+
+smallbusinessdeductions no longer reproduces: its last three Check runs have the glyph step at
+success (51512888382, 51511842672, 51510450401). The population is three repos, not four, and a count
+taken before those runs would have sent someone to fix a repo that is already green.
