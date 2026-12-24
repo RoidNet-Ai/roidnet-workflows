@@ -386,8 +386,20 @@ def check(root):
                 keys_write[key] = [{"file": "(interpolated)", "line": 0, "expr": "template"}]
             if key not in keys_write and key not in keys_read:
                 text = lib_text(root)
+                # The literal, not a substring: 'locale' is inside 'localeCode',
+                # and a substring probe would clear every key that shares a
+                # prefix with a real one - which is how three locale seeds went
+                # quiet in one run.
                 probe = key.split("$")[0] if "$" in key else key
-                if probe and (probe in text):
+                # Quoted only. A bare word is not a key: kpssales' app.dart has
+                # `locale:` as a MaterialApp argument, and a word-boundary probe
+                # read that as the key and cleared three real findings.
+                if "$" in key:
+                    # a seeded key built by interpolation: the app writes
+                    # 'dd_day_$...', so the prefix is the thing to look for
+                    if probe and probe in text:
+                        continue
+                elif probe and (("'" + probe + "'") in text or ('"' + probe + '"') in text):
                     continue
                 findings.append({"class": "unknown_key", "key": key, "where": where,
                                  "detail": "nothing under lib/ writes or reads this key"})
@@ -431,7 +443,8 @@ def check(root):
                 for f, fv in d.items():
                     if fv[0] == "dict":
                         continue
-                    if f not in fields:
+                    text = lib_text(root)
+                    if f not in fields and not re.search(r"\b" + re.escape(f) + r"\b", text):
                         findings.append({"class": "invented_field", "key": key + "." + f, "where": where,
                                          "detail": "no app code reads this field"})
                 if {"day", "item"} <= increments and "daily" in d and "attempts" in d:
