@@ -262,16 +262,23 @@ draws a picture is a fixture, not a frame; the rule is about store art, so only
 harnesses that render are judged.
 
 Measured on 24 December over all 893 apps that carry a SharedPreferences seed:
-620 clean, 265 with findings, 2 with no seed at all. 259 of the 265 carry only
+629 clean, 262 with findings, 2 with no seed at all. 259 of the 262 carry only
 `computed_seed` - a demo state the harness builds itself - which is a standard,
-not a defect, and is not being swept. Ten apps carry the defect classes: three
-whose shot harness seeds `locale`, a key their app never reads because it keeps
-the language inside its progress blob as `localeCode` (kpssales, learnarabic,
-series7series63 - the frame draws the device language while the harness believes
-it set Turkish), four dead keys (neetmcq `upsc_acc`, physicsformulas `x`,
-rosaryapp `nov_holy_spirit`), two apps whose seed sets keys the app only reads
-(einbuergerungstest `ui`/`help`/`state`/`exam_date`, emeklilikhesap `retAsOf`),
-and one invented blob field (pregnancytracker `flags.due_date`).
+not a defect, and is not being swept. Five apps carry the defect classes:
+
+- kpssales, learnarabic, series7series63 seed `locale`, a key their app never
+  reads: the language lives inside the progress blob as `localeCode`
+  (app.dart, `locale: progress.localeCode`), so the harness believes it shot
+  Turkish while the frame draws the device language. The fix is to seed the
+  app's own field, not to delete the line, and it needs a render to confirm.
+- neetmcq `upsc_acc` and rosaryapp `nov_holy_spirit` seed a key that appears
+  nowhere in the app: dead, and safe to delete because nothing reads it.
+- einbuergerungstest (`ui`, `help`, `state`, `exam_date`) and emeklilikhesap
+  (`retAsOf`) seed keys the app reads but never writes, so the frame shows a
+  state no user can produce; each needs the write side looked at, not a delete.
+- pregnancytracker `flags.due_date` is the one invented field left, and it is
+  probably my reader: the app reads that key through `kDueDateKey` in
+  gestation.dart. Read before calling it a defect.
 
 The `examples_seeded` seeds removed on 24 December (coparenting, renovationledger,
 giftplanner, six files) were removed on a static basis - no code under `lib/`
