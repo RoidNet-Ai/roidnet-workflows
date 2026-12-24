@@ -217,6 +217,21 @@ jobs:
           fi
           python3 .shared-guard/.github/scripts/test_truth.py $args --newer-than /tmp/capture-start
 
+      # A capture pass that does not advance is a pass that produced nothing, whatever its log
+      # says. Three repos in one night shipped a set where two or three slots were one picture,
+      # because the driver tapped, waited for something and shot without ever checking that the
+      # screen had changed. This refuses the frame by name at the moment it is produced, which is
+      # before the compositor below can turn it into shipping art - the same finding caught as a
+      # re-shoot instead of as a broken store page. The threshold is the frame check's own, so the
+      # capture lane and the check lane cannot disagree about what "the same picture" means.
+      - name: The capture moved between shots
+        run: |
+          args=""
+          for d in ${{ inputs.artifact_dirs }}; do
+            args="$args $d"
+          done
+          python3 .shared-guard/.github/scripts/capture_moved.py $args
+
       # A compositor that imports the shared kit (store-sheet) needs it beside
       # the workspace. actions/checkout cannot write outside GITHUB_WORKSPACE, so
       # it lands in .shared-kit and STORE_SHEET_PATH points the compose at it -

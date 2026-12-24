@@ -340,13 +340,39 @@ def _same_pair(a, b, x, y):
 
 
 def main(argv):
+    # A set has two kinds of file in it: the frames that ship, and the raw capture
+    # output a compositor turns into them. They are measured by two steps, because a
+    # red that includes a file nobody will ever see is a red people scroll past.
+    only = 'all'
+    args = []
+    for a in argv:
+        if a.startswith('--only='):
+            only = a.split('=', 1)[1]
+            if only not in ('all', 'shipping', 'raw'):
+                raise SystemExit('--only must be all, shipping or raw, not %r' % only)
+        else:
+            args.append(a)
+    argv = args
+
+    def wanted(path):
+        is_raw = 'raw' in os.path.normpath(path).split(os.sep)
+        if only == 'shipping':
+            return not is_raw
+        if only == 'raw':
+            return is_raw
+        return True
+
     files = []
     for d in argv:
         if os.path.isfile(d):
-            files.append(d)
-        for root, _dirs, names in os.walk(d):
+            if wanted(d):
+                files.append(d)
+            continue
+        for root, dirs, names in os.walk(d):
+            if only == 'shipping':
+                dirs[:] = [x for x in dirs if x != 'raw']
             for n in names:
-                if n.lower().endswith('.png'):
+                if n.lower().endswith('.png') and wanted(os.path.join(root, n)):
                     files.append(os.path.join(root, n))
     bad = []
     misfits = []
@@ -377,6 +403,12 @@ def main(argv):
     for i, (x, y, reason) in enumerate(exemptions):
         if i in used:
             continue
+        # Judged only by a run that measured the directory the pair lives in: a
+        # --only=raw pass is not evidence about a shipping pair, and reporting it
+        # as stale would make the scope flag fail the run it was meant to sharpen.
+        if not any(_tail_eq(os.path.dirname(x), os.path.dirname(f)) for f in files):
+            print('NOT JUDGED %s - this run did not measure that directory' % x)
+            continue
         if not y:
             stale.append('%s: %s' % (x, reason))
         else:
@@ -392,10 +424,10 @@ def main(argv):
     for a, b, share in dups:
         print('DUP %s and %s are the same picture twice (%.2f%% of the screen area differs)'
               % (a, b, share))
-    print('store-frame check: %d files, %d carrying the banner, %d misfiled in graphics/, '
-          '%d set(s) not matching the frame count their config declares, '
+    print('store-frame check [%s]: %d files, %d carrying the banner, %d misfiled in '
+          'graphics/, %d set(s) not matching the frame count their config declares, '
           '%d pair(s) showing one screen twice, %d exempted by name%s'
-          % (len(files), len(bad), len(misfits), len(counts), len(dups), len(used),
+          % (only, len(files), len(bad), len(misfits), len(counts), len(dups), len(used),
              '' if NEAR_DUP_BLOCKING else ' (audit: reported, not failing the run)'))
     for st in stale:
         print('STALE EXEMPTION %s - the pair is gone; delete the exemption or the pair is not '

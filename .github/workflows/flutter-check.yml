@@ -462,7 +462,7 @@ jobs:
           for d in $STORE_SETS; do
             if [ -d "$d" ]; then
               echo "measuring $d"
-              python3 .shared-guard/checks/check_frames.py "$d"
+              python3 .shared-guard/checks/check_frames.py --only=shipping "$d"
               checked=$((checked + 1))
             fi
           done
@@ -479,7 +479,7 @@ jobs:
             found=$(python3 .shared-guard/.github/scripts/has_store_set.py . --dirs)
             for d in $found; do
               echo "measuring discovered $d"
-              python3 .shared-guard/checks/check_frames.py "$d"
+              python3 .shared-guard/checks/check_frames.py --only=shipping "$d"
               checked=$((checked + 1))
             done
           fi
@@ -488,6 +488,37 @@ jobs:
             # goldens has nothing for this check to measure.
             echo "no store set in this repo, nothing to measure"
           fi
+
+      # The other half of the same set, split out on purpose. raw/ is the capture
+      # output a compositor turns into shipping frames; it never ships itself. A
+      # red that includes a file nobody will ever see is a red people learn to
+      # scroll past, which is why the step above measures shipping frames only.
+      # This one holds raw/, and it is where a stalled capture pass is caught as a
+      # re-shoot rather than as a broken set: walkingplan's en-US raw 01, 08 and 09
+      # are one picture across three slots.
+      - name: Capture audit - the raw pass moved between shots
+        env:
+          STORE_SETS: ${{ inputs.store_sets }}
+        run: |
+          rc=0
+          checked=0
+          for d in $STORE_SETS; do
+            if [ -d "$d" ]; then
+              python3 .shared-guard/checks/check_frames.py --only=raw "$d" || rc=1
+              checked=$((checked + 1))
+            fi
+          done
+          if [ "$checked" -eq 0 ]; then
+            found=$(python3 .shared-guard/.github/scripts/has_store_set.py . --dirs)
+            for d in $found; do
+              python3 .shared-guard/checks/check_frames.py --only=raw "$d" || rc=1
+              checked=$((checked + 1))
+            done
+          fi
+          if [ "$checked" -eq 0 ]; then
+            echo "no store set in this repo, no raw capture to audit"
+          fi
+          exit $rc
 
       - name: A seed names only ids this app has
         env:
