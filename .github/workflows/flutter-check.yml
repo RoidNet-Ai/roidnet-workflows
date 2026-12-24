@@ -457,6 +457,7 @@ jobs:
           python3 .shared-guard/.github/scripts/store_shot_noop.py --selftest
           python3 .shared-guard/.github/scripts/gate_wiring.py --selftest
           python3 .shared-guard/.github/scripts/zero_seed.py --selftest
+          python3 .shared-guard/.github/scripts/seed_reach.py --selftest
           python3 .shared-guard/.github/scripts/empty_state.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
@@ -881,6 +882,34 @@ jobs:
           else
             python3 .shared-guard/.github/scripts/futurebuilder_in_build.py .
           fi
+
+      # The zero-seed gate catches a frame drawn from an all-zero seed. This one
+      # catches the opposite mistake: a seed that populates the frame with a key
+      # the app never writes, a key it only reads, a blob field no code reads, or
+      # a blob the harness computes itself. In each case the widget falls back to
+      # its default and the store frame shows a picture that is not the app's
+      # state - a default dressed as a populated screen.
+      #
+      # Why it is not another re-run of the generator: the capture job compares
+      # the widget test to the committed PNGs, so the generator is producer and
+      # oracle at once and can only ever catch drift. This reads the seed and the
+      # app's write sites, which are two different files written by two different
+      # hands.
+      #
+      # Audit, not blocking. A fleet pass on 24 December read all 893 seeded apps:
+      # 568 clean, 325 with findings. Of those, 274 are `computed_seed` - a demo
+      # state the harness builds itself - which is a standard rather than a
+      # defect and is not being swept. The 70 or so carrying unknown_key,
+      # inert_key or invented_field are the defect class this gate exists for, and
+      # they are the queue for whoever flips SEED_REACH=block.
+      - name: No seed sets a key the app does not use
+        id: gate-30
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        env:
+          SEED_REACH: ${{ vars.SEED_REACH || 'audit' }}
+        run: python3 .shared-guard/.github/scripts/seed_reach.py . --mode=$SEED_REACH
 
       # Every gate above records its own outcome and cannot stop the ones after it.
       # This step is the only thing that can fail the job, and it names every gate
