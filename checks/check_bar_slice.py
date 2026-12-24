@@ -245,6 +245,17 @@ def dark_ink_below(path, bar_row, rows=CLEAR_ROWS, luma=DARK_LUMA):
     return total, first
 
 
+def is_text_line(n, h):
+    """Is this node a line of text, rather than a container that has a label?
+
+    A modal barrier carries content-desc "Scrim" and covers the screen: bounds
+    [0,102][1080,1292] on the expense sheet's frame, which straddles the app bar
+    trivially and had the check refusing a frame with nothing cut in it (run
+    51497425488, all four jobs). A line of text is a few dozen rows tall.
+    """
+    return 4 <= (n['y2'] - n['y1']) <= int(h * 0.06)
+
+
 def bar_bottom(nodes, h, colours, dpi=DEFAULT_DPI):
     """(row, witness) or (None, why-not)."""
     if colours:
@@ -262,7 +273,8 @@ def bar_bottom(nodes, h, colours, dpi=DEFAULT_DPI):
     # on a scrolled page the line the bar cut also starts in that strip, and
     # taking the max of the strip put the boundary below the cut line, which
     # read a sliced frame as clean.
-    titles = [n for n in nodes if n['text'] and n['y1'] < int(h * 0.06)]
+    titles = [n for n in nodes if n['text'] and is_text_line(n, h)
+              and n['y1'] < int(h * 0.06)]
     if titles:
         t = min(titles, key=lambda n: (n['y1'], n['y2']))
         if t['y2'] <= int(h * 0.09):
@@ -287,7 +299,8 @@ def measure(frame=None, dump=None, dpi=DEFAULT_DPI):
     if not row:
         return {'code': 2, 'why': witness, 'height': h}
     crossed = [n for n in nodes
-               if n['text'] and n['y1'] < row - 2 and n['y2'] > row + 2]
+               if n['text'] and is_text_line(n, h)
+               and n['y1'] < row - 2 and n['y2'] > row + 2]
     ink, ink_row = dark_ink_below(frame, row) if frame else (None, None)
     ink_near, _near = dark_ink_below(frame, row, rows=INK_ROWS) if frame else (None, None)
     bg_luma = None
