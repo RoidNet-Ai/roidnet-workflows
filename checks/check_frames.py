@@ -127,7 +127,12 @@ def analyse(path):
     # ribbon in eighteen Arabic frames and none of the English ones, because the
     # Arabic headline wraps and changes the fragment's height. Colour is exact
     # where a ratio is a threshold.
-    red = (r > 200) & (g < 90) & (b < 90)
+    # 24 December: this was (r > 200) & (g < 90) & (b < 90), which is wide enough
+    # to catch a brand orange. dgsprep's accent is rgb(201, 83, 34) and its four
+    # Arabic Apple frames were refused as banners while the corner they would carry
+    # one in had no red pixel at all. Flutter's ribbon is 0xF44336 = (244, 67, 54),
+    # so the test is now closeness to that colour rather than 'reddish'.
+    red = (abs(r - 244) <= 18) & (abs(g - 67) <= 22) & (abs(b - 54) <= 22)
     if not red.any():
         return None
     ys, xs = np.where(red)
