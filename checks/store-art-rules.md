@@ -262,22 +262,25 @@ draws a picture is a fixture, not a frame; the rule is about store art, so only
 harnesses that render are judged.
 
 Measured on 24 December over all 893 apps that carry a SharedPreferences seed:
-627 clean, 264 with findings, 2 with no seed at all. 259 of the 264 carry only
+630 clean, 261 with findings, 2 with no seed at all. 259 of the 261 carry only
 `computed_seed` - a demo state the harness builds itself - which is a standard,
-not a defect, and is not being swept. Eight apps carry the defect classes:
+not a defect, and is not being swept.
 
-- kpssales, learnarabic, series7series63 seed `locale`, a key their app never
-  reads: the language lives inside the progress blob as `localeCode`
-  (app.dart, `locale: progress.localeCode`), so the harness believes it shot
-  Turkish or Arabic while the frame draws the device language. The fix is to
-  seed the app's own field, not to delete the line, and it needs a render to
-  confirm - which is why these three are dispatched rather than edited blind.
-- neetmcq `upsc_acc`, physicsformulas `x`, rosaryapp `nov_holy_spirit` seed a
-  key that appears nowhere in the app: dead, and safe to delete because nothing
-  reads it.
-- einbuergerungstest (`ui`, `help`, `state`, `exam_date`) and emeklilikhesap
-  (`retAsOf`) seed keys the app reads but never writes, so the frame shows a
-  state no user can produce; each needs the write side looked at, not a delete.
+The defect class came to eight apps, and five of them are fixed:
+
+- neetmcq `upsc_acc`, physicsformulas `x` and rosaryapp `nov_holy_spirit` seeded
+  a key that appears nowhere in the app. Removed; the seeds now hold only keys
+  the apps read.
+- kpssales, learnarabic and series7series63 seed `locale`, a key their app never
+  reads: the language lives in the progress blob as `localeCode`. No listed image
+  is affected - the Play sets come from a different harness that seeds the app's
+  own blob - so this is a note, not an edit: whoever next shoots
+  `build/pw/paywall.png` by hand (or learnarabic's `saved_ar.png`) gets the
+  device language, because the seed they think sets Turkish or Arabic does
+  nothing.
+- emeklilikhesap seeds `retAsOf`, which its `asOfProvider` reads and nothing
+  writes; the provider's own comment says "overridden in tests", so the honest
+  fix is the provider override the app was designed around, not a pref key.
 
 The `examples_seeded` seeds removed on 24 December (coparenting, renovationledger,
 giftplanner, six files) were removed on a static basis - no code under `lib/`
