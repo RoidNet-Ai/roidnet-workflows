@@ -58,11 +58,23 @@ ENV_KEY = re.compile(r"environment\s*\[\s*['\"]([A-Za-z0-9_]+)['\"]|fromEnvironm
 SKIP = re.compile(r"skip\s*:\s*([^,\n]+)")
 CONST_SKIP = re.compile(r"skip\s*:\s*(?:true|['\"][^'\"]*['\"])\s*[,)]")
 MARK_SKIP = re.compile(r"markTestSkipped\s*\(")
+HOISTED = re.compile(
+    r"(?:final|const|var|late\s+final)\s+(?:bool\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[^;]*?"
+    r"(?:Platform\.environment\s*\[|fromEnvironment\s*\()")
 EARLY_RETURN = re.compile(
     r"if\s*\([^)]*(?:Platform\.environment|fromEnvironment)[^)]*\)\s*(?:\{[^{}]{0,200}\})?\s*return")
 FLAG_CONST = re.compile(
-    r"(?:final|const)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[^;]*"
+    r"(?:final|const|var|late\s+final)\s+(?:bool\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[^;]*"
     r"(?:fromEnvironment|Platform\.environment)")
+# The same guard with the flag read once into a variable and tested later:
+#   final enabled = Platform.environment['STORE_SHOTS'] == '1';
+#   ...  if (!enabled) return;
+# EARLY_RETURN requires the environment read inside the if, so this shape was
+# invisible to the 23 December pass: nclexrn read clean while its store-shot test
+# returned before comparing a frame. Worse than a skip, because it reports as
+# passed - see .github/scripts/store_shot_noop.py.
+RETURN_ON_NAME = re.compile(
+    r"if\s*\(\s*!?\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*(?:\{[^{}]{0,300}\}\s*)?return")
 STORE_NAME = re.compile(r"(?:^|/)(?:qa_|store_|shot|frame|screenshot|capture)", re.I)
 FLAG_TOKEN = re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b")
 STORE_CONTENT = re.compile(r"matchesGoldenFile|toImage\s*\(|RepaintBoundary|store/frames|store_shots")
@@ -121,9 +133,15 @@ def classify(path, text):
                 evidence_flags(ev) or sorted(flags), ev)
     early = EARLY_RETURN.search(text)
     if env and early:
-        ev = ["early return before the tests: " + early.group(0)[:80]]
+        ev = ["silent early return before the tests: " + early.group(0)[:80]]
         return ("flag-guarded-store-shot" if store else "flag-guarded-other",
                 evidence_flags(ev) or sorted(flags), ev)
+    hoisted = set(HOISTED.findall(text))
+    for m in RETURN_ON_NAME.finditer(text):
+        if m.group(1) in hoisted:
+            ev = ["silent early return on a hoisted flag: " + m.group(0)[:80]]
+            return ("flag-guarded-store-shot" if store else "flag-guarded-other",
+                    evidence_flags(ev) or sorted(flags), ev)
     if MARK_SKIP.search(text):
         # markTestSkipped under an environment check is the same defect by
         # another route: the test is declared, and it does not run unless the

@@ -234,6 +234,24 @@ jobs:
           TEST_TRUTH: ${{ vars.TEST_TRUTH || 'audit' }}
         run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
 
+      # The step above can only say what the report says, and a store-shot test
+      # can pass without comparing a frame: nclexrn reads STORE_SHOTS into a
+      # variable at file scope and its test body starts `if (!enabled) return;`,
+      # so the suite reports 43 passed, 0 skipped, exit 0, and the goldens were
+      # never opened. No report-reading gate can see that, because the report is
+      # accurate. This reads the test sources instead, needs no SDK and no log,
+      # and names the file, the line and the flag.
+      #
+      # Lands in audit for the same reason test_truth did: it has to be measured
+      # on the fleet before it reds anything. STORE_SHOT_NOOP=block flips it for
+      # the fleet or for one repo. A skip: on a flag is named and not failed here
+      # - test_truth owns that one, and an app that fails both gates for one
+      # defect learns to read neither.
+      - name: A store shot cannot pass without comparing a frame
+        env:
+          STORE_SHOT_NOOP: ${{ vars.STORE_SHOT_NOOP || 'audit' }}
+        run: python3 .shared-guard/.github/scripts/store_shot_noop.py .
+
       # A character no shipped font carries draws an empty box (.notdef). It is
       # invisible in review and obvious to a user, and no other gate sees it.
       # The guard was written on 18 December and has run zero times since:
@@ -377,6 +395,7 @@ jobs:
           python3 .shared-guard/.github/scripts/seed_ids.py --selftest
           python3 .shared-guard/.github/scripts/bank_manifest.py --selftest
           python3 .shared-guard/.github/scripts/test_truth.py --selftest
+          python3 .shared-guard/.github/scripts/store_shot_noop.py --selftest
           python3 .shared-guard/.github/scripts/gate_wiring.py --selftest
           python3 .shared-guard/.github/scripts/zero_seed.py --selftest
           python3 .shared-guard/.github/scripts/empty_state.py --selftest
