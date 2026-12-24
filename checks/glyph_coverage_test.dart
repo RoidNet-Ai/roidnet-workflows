@@ -92,6 +92,7 @@ void main() {
         if (rune < 0x20 || rune == 0x0A || rune == 0x09) continue;
         if (_isFormat(rune)) continue;
         if (_platformDraws.contains(rune)) continue;
+        if (_isEmojiPresentation(rune)) continue;
         if (drawable.contains(rune)) continue;
         missing.putIfAbsent(source, () => <int>{}).add(rune);
       }
@@ -256,8 +257,55 @@ Set<int> _wholeFamily(Map<String, Set<int>> files) {
   return common ?? <int>{};
 }
 
-/// Emoji and pictographs: drawn by the store's UI in store text, never by the
-/// app's own fonts.
+/// Emoji and pictographs, the ones that are emoji by default.
+///
+/// A character with Emoji_Presentation=Yes is drawn by the platform's emoji
+/// font on every phone and by no text font anywhere, so the app's own font
+/// lacking it says nothing about what a reader sees. `_platformDraws` listed
+/// three symbols of this kind by hand (U+2713, U+2717, U+2260) and the paid and
+/// unpaid markers U+2705 and U+2B1C reddened an app for the same reason, which
+/// is how this predicate came to exist: the rule was written here as a comment
+/// and never as code, so the comment hid the omission.
+///
+/// The set is Unicode's Emoji_Presentation=Yes ranges and nothing wider. A
+/// character that is emoji only when followed by U+FE0F stays out, because
+/// without the selector it is drawn as text and the app's font has to carry it.
+/// That keeps the arrow (U+2190) failing: it is the defect this guard was
+/// written for, and an exemption that swallowed it would be worse than the red.
+const List<List<int>> _emojiPresentation = [
+  [0x231A, 0x231B], [0x23E9, 0x23EC], [0x23F0, 0x23F0], [0x23F3, 0x23F3],
+  [0x25FD, 0x25FE], [0x2614, 0x2615], [0x2648, 0x2653], [0x267F, 0x267F],
+  [0x2693, 0x2693], [0x26A1, 0x26A1], [0x26AA, 0x26AB], [0x26BD, 0x26BE],
+  [0x26C4, 0x26C5], [0x26CE, 0x26CE], [0x26D4, 0x26D4], [0x26EA, 0x26EA],
+  [0x26F2, 0x26F3], [0x26F5, 0x26F5], [0x26FA, 0x26FA], [0x26FD, 0x26FD],
+  [0x2705, 0x2705], [0x270A, 0x270B], [0x2728, 0x2728], [0x274C, 0x274C],
+  [0x274E, 0x274E], [0x2753, 0x2755], [0x2757, 0x2757], [0x2795, 0x2797],
+  [0x27B0, 0x27B0], [0x27BF, 0x27BF], [0x2B1B, 0x2B1C], [0x2B50, 0x2B50],
+  [0x2B55, 0x2B55], [0x1F004, 0x1F004], [0x1F0CF, 0x1F0CF],
+  [0x1F18E, 0x1F18E], [0x1F191, 0x1F19A], [0x1F1E6, 0x1F1FF],
+  [0x1F201, 0x1F201], [0x1F21A, 0x1F21A], [0x1F22F, 0x1F22F],
+  [0x1F232, 0x1F236], [0x1F238, 0x1F23A], [0x1F250, 0x1F251],
+  [0x1F300, 0x1F320], [0x1F32D, 0x1F335], [0x1F337, 0x1F37C],
+  [0x1F37E, 0x1F393], [0x1F3A0, 0x1F3CA], [0x1F3CF, 0x1F3D3],
+  [0x1F3E0, 0x1F3F0], [0x1F3F4, 0x1F3F4], [0x1F3F8, 0x1F43E],
+  [0x1F440, 0x1F440], [0x1F442, 0x1F4FC], [0x1F4FF, 0x1F53D],
+  [0x1F54B, 0x1F54E], [0x1F550, 0x1F567], [0x1F57A, 0x1F57A],
+  [0x1F595, 0x1F596], [0x1F5A4, 0x1F5A4], [0x1F5FB, 0x1F64F],
+  [0x1F680, 0x1F6C5], [0x1F6CC, 0x1F6CC], [0x1F6D0, 0x1F6D2],
+  [0x1F6D5, 0x1F6D7], [0x1F6DC, 0x1F6DF], [0x1F6EB, 0x1F6EC],
+  [0x1F6F4, 0x1F6FC], [0x1F7E0, 0x1F7EB], [0x1F7F0, 0x1F7F0],
+  [0x1F90C, 0x1F93A], [0x1F93C, 0x1F945], [0x1F947, 0x1F9FF],
+  [0x1FA70, 0x1FA7C], [0x1FA80, 0x1FA88], [0x1FA90, 0x1FABD],
+  [0x1FABF, 0x1FAC5], [0x1FACE, 0x1FADB], [0x1FAE0, 0x1FAE8],
+  [0x1FAF0, 0x1FAF8],
+];
+
+bool _isEmojiPresentation(int rune) {
+  for (final range in _emojiPresentation) {
+    if (rune >= range[0] && rune <= range[1]) return true;
+  }
+  return false;
+}
 
 /// Format characters: no width, nothing drawn, so a font without a glyph for
 /// one is not a defect. An Arabic right-to-left mark (U+200F) keeping a formula
@@ -268,6 +316,7 @@ bool _isFormat(int rune) =>
     (rune >= 0x202A && rune <= 0x202E) ||
     (rune >= 0x2060 && rune <= 0x2064) ||
     (rune >= 0x2066 && rune <= 0x2069) ||
+    (rune >= 0xFE00 && rune <= 0xFE0F) ||
     rune == 0xFEFF;
 
 /// The code points a font maps to a real glyph, from its `cmap` table.
