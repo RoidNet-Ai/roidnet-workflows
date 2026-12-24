@@ -130,6 +130,10 @@ jobs:
       # Generated trees (build/, .dart_tool/, Pods/) are skipped - they are not
       # authored manifests - and a repo with none is clean, not red.
       - name: Manifests are well-formed XML
+        id: gate-1
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: |
           python3 - <<'PY'
           import sys, glob, os, xml.etree.ElementTree as ET
@@ -182,9 +186,17 @@ jobs:
       - name: Dependencies
         run: flutter pub get
       - name: Analyze
+        id: gate-2
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         # Errors and warnings fail the job; infos are reported and are not fatal.
         run: flutter analyze --no-fatal-infos lib test
       - name: Test
+        id: gate-3
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         # The whole suite, so a guard that fails on a developer machine fails here too.
         # The output is kept for the step below: a summary that reads "All tests
         # passed!" while also reading "~11" is a green tick over eleven checks
@@ -230,6 +242,10 @@ jobs:
       # red them all at once and bury whatever else was red. TEST_TRUTH=block
       # flips it for the whole fleet, or for one repo, with no edit here.
       - name: The report says what actually ran
+        id: gate-4
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           TEST_TRUTH: ${{ vars.TEST_TRUTH || 'audit' }}
         run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
@@ -248,6 +264,10 @@ jobs:
       # - test_truth owns that one, and an app that fails both gates for one
       # defect learns to read neither.
       - name: A store shot cannot pass without comparing a frame
+        id: gate-5
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           STORE_SHOT_NOOP: ${{ vars.STORE_SHOT_NOOP || 'audit' }}
         run: python3 .shared-guard/.github/scripts/store_shot_noop.py .
@@ -277,6 +297,10 @@ jobs:
       # code point; a guard that reds an app for a character it does not draw is
       # the guard's bug and is fixed in checks/glyph_coverage_test.dart.
       - name: Every shipped character exists in the app's fonts
+        id: gate-6
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: |
           mkdir -p test
           cp .shared-guard/checks/glyph_coverage_test.dart test/glyph_coverage_test.dart
@@ -287,6 +311,10 @@ jobs:
       # one under test; the checker copies it, runs whatever generator it ships,
       # and compares. See decision 7 at the top of this file.
       - name: The app regenerates to what is committed
+        id: gate-7
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           REGN_CHECK: ${{ vars.REGN_CHECK || 'audit' }}
         run: python3 .shared-guard/checks/regen_check.py .
@@ -294,6 +322,28 @@ jobs:
   # Its own job, not a step in `check`, for two reasons: it needs no Flutter SDK,
   # so it costs about ten seconds, and it must still report when analyze or the
   # suite is red on the same commit.
+
+      # Every gate above records its own outcome and cannot stop the ones after it.
+      # This step is the only thing that can fail the job, and it names every gate
+      # that failed rather than the first one. A single red at step 10 of 22 used to
+      # hide thirteen checks, so a run took N runs to reveal N problems.
+      - name: Every gate reported
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          python3 - "$STEPS" <<'GATES'
+          import json, sys
+          steps = json.loads(sys.argv[1])
+          gates = [(k, v) for k, v in steps.items() if k.startswith('gate-')]
+          bad = sorted((k, v.get('outcome')) for k, v in gates if v.get('outcome') != 'success')
+          print('%d gate(s) recorded, %d not successful' % (len(gates), len(bad)))
+          for k, outcome in bad:
+              print('::error::%s -> %s' % (k, outcome))
+          if bad:
+              sys.exit(1)
+          GATES
+
   push-guard:
     # The guard that refuses a push which removes paths the job never meant to
     # remove. A sparse or partial clone stages every path it never checked out as
@@ -385,6 +435,10 @@ jobs:
       # one throwaway tree per offence, plus the shapes that must keep passing. A guard that has been blunted fails here instead of reporting
       # "clean".
       - name: The guard still catches what it is for
+        id: gate-8
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: |
           # Every path this workflow runs out of the guard checkout exists there.
           # A step that is wired but cannot find its file fails here, not in the
@@ -423,6 +477,10 @@ jobs:
       # else, naming the file and line so the warning is a to-do and not noise.
       # CLOCK_SEAM=block flips the whole fleet, CLOCK_SEAM=audit downgrades it.
       - name: No date read behind a picture that can drift
+        id: gate-9
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           CLOCK_SEAM: ${{ vars.CLOCK_SEAM || 'auto' }}
         run: python3 .shared-guard/.github/scripts/clock_seam.py . --mode=$CLOCK_SEAM
@@ -434,6 +492,10 @@ jobs:
       # Every repo in the fleet is clean as of 23 December 2026, so this starts
       # blocking rather than in audit.
       - name: No directory claims to be ignored while it is tracked
+        id: gate-10
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/.github/scripts/ignored_but_tracked.py .
 
       # A composed frame can change without a red, and then it ships: awscloudpractitioner's
@@ -442,6 +504,10 @@ jobs:
       # the sha256 of every shipping graphic; --check fails naming the path. A repo with no
       # manifest passes with a note, because this verifies a claim and does not invent one.
       - name: No shipping graphic changed without the manifest
+        id: gate-11
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/.github/scripts/art_manifest.py --check .
 
       # The banner rule lands in audit: it reports and does not fail, because
@@ -450,6 +516,10 @@ jobs:
       # variable, BANNER_GUARD=block, when the apps are fixed - no per-repo edit
       # and no change to this file. A variable that is unset means audit.
       - name: No test ad units, no ATT prompt, no tracking
+        id: gate-12
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           BANNER_GUARD: ${{ vars.BANNER_GUARD || 'audit' }}
         run: python3 .shared-guard/.github/scripts/store_compliance.py .
@@ -463,6 +533,10 @@ jobs:
       # this. Nothing is exempt: a line that needs the string carries
       # `# no-manual-allow: <reason>` and the exception shows up in the diff.
       - name: No file writes a releaseType of MANUAL
+        id: gate-13
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/.github/scripts/no_manual_release.py .
 
       # An app whose paywall cannot complete a purchase does not go to review.
@@ -473,6 +547,10 @@ jobs:
       # release lane's key_in_build exists for it, and 19 of 84 repos carry one);
       # a project id in source is not, and no other repo has one.
       - name: No RevenueCat project id in source
+        id: gate-14
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: |
           python3 .shared-guard/.github/scripts/iap_source_gate.py --selftest
           python3 .shared-guard/.github/scripts/iap_source_gate.py .
@@ -482,6 +560,10 @@ jobs:
       # missing - all of it leaves every scan reporting clean. This reads the
       # workflow it was called with and fails when one of them is not there.
       - name: Every gate is wired and reads something real
+        id: gate-15
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: |
           python3 .shared-guard/.github/scripts/gate_wiring.py \
             --workflow "$GITHUB_WORKSPACE/.shared-guard/.github/workflows/flutter-check.yml" \
@@ -501,6 +583,10 @@ jobs:
       # repos, 62 with a seed file, none failed, 22 counted separately. SEED_IDS=audit
       # per repo is the escape hatch.
       - name: The app and its store listing use the same name
+        id: gate-16
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/.github/scripts/name_gate.py .
 
       # Apple rejected pinkwallpaper under 2.3.7 for screenshots that said
@@ -510,6 +596,10 @@ jobs:
       # no SDK. A repo with committed frames and no readable config is named
       # unverified, not skipped - a list to migrate, not a red.
       - name: No price and no free claim in the store set's copy
+        id: gate-17
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/store-sheet/checks/price_gate.py .
 
       # The render has to work offline, so every app keeps its own copy of the
@@ -525,6 +615,10 @@ jobs:
       # whenever a repo is touched for its own reasons; until then this says so
       # in the log, by name.
       - name: Report any copy of the frame check that differs from the canonical one
+        id: gate-18
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/checks/verify_check_frames.py . --warn
 
       # The rules every set is held to are copied byte for byte into each repo,
@@ -540,6 +634,10 @@ jobs:
       # must not need. A repo that carries no rules file is a note, not a red:
       # absence is not drift, and 62 repos have never had a copy.
       - name: Every copy of the rules matches the canonical file
+        id: gate-19
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/checks/verify_rules.py --local .
 
       # card_fill measures the card inside every frame: a frame whose card is cut,
@@ -549,6 +647,10 @@ jobs:
       # pointed it at and no workflow said so. Audit by default; CARD_FILL=block
       # flips it to failing the run.
       - name: Every store frame's card is measured
+        id: gate-20
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           CARD_FILL: ${{ vars.CARD_FILL || 'audit' }}
         # The check measures pixels, so it needs numpy. Without this the first run
@@ -566,6 +668,10 @@ jobs:
       # wiring - 14 repos, 340 frames, 0 duplicate pairs, 0 banner, 0 misfiled,
       # 0 count mismatches - so this lands failing rather than auditing.
       - name: Every committed store frame passes the frame check
+        id: gate-21
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           STORE_SETS: ${{ inputs.store_sets }}
         run: |
@@ -613,6 +719,10 @@ jobs:
       # re-shoot rather than as a broken set: walkingplan's en-US raw 01, 08 and 09
       # are one picture across three slots.
       - name: Capture audit - the raw pass moved between shots
+        id: gate-22
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           STORE_SETS: ${{ inputs.store_sets }}
         run: |
@@ -648,6 +758,10 @@ jobs:
       # in both languages, and a set that renders its currency as an Arabic word is not caught here -
       # the check says so in its own docstring rather than implying coverage it does not have.
       - name: No screen shows one amount in two currencies
+        id: gate-23
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: |
           command -v tesseract >/dev/null || sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
           found=$(python3 .shared-guard/.github/scripts/has_store_set.py . --dirs)
@@ -661,6 +775,10 @@ jobs:
           done
 
       - name: A seed names only ids this app has
+        id: gate-24
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           SEED_IDS: ${{ vars.SEED_IDS || 'block' }}
         run: python3 .shared-guard/.github/scripts/seed_ids.py . --mode=$SEED_IDS
@@ -677,6 +795,10 @@ jobs:
       # counted separately and are not cleared. A repo that starts failing sets
       # ZERO_SEED=audit for itself, which is why the variable still exists.
       - name: No store frame is drawn from an all-zero seed
+        id: gate-25
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           ZERO_SEED: ${{ vars.ZERO_SEED || 'block' }}
         run: python3 .shared-guard/.github/scripts/zero_seed.py . --mode=$ZERO_SEED
@@ -696,6 +818,10 @@ jobs:
       # least one page from home, none failed, 8 walked none and are counted
       # separately rather than cleared. EMPTY_STATE=audit per repo is the escape.
       - name: No page draws an empty list, chart or count
+        id: gate-26
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           EMPTY_STATE: ${{ vars.EMPTY_STATE || 'block' }}
         run: python3 .shared-guard/.github/scripts/empty_state.py . --mode=$EMPTY_STATE
@@ -707,6 +833,10 @@ jobs:
       # thing that reads it. Warns rather than fails; fleet count on 22 December
       # was 2 apps and 10 files.
       - name: No question bank the manifest never declares
+        id: gate-27
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/.github/scripts/bank_manifest.py .
 
       # A future made inside build() is a future started again on every rebuild:
@@ -727,9 +857,17 @@ jobs:
       # red would mean a new regression rather than a census. New apps are
       # covered either way: they copy the fixed template in the skills repo.
       - name: The FutureBuilder guard still catches what it is for
+        id: gate-28
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         run: python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --selftest
 
       - name: No future created in build()
+        id: gate-29
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
         env:
           FUTUREBUILDER_GUARD: ${{ vars.FUTUREBUILDER_GUARD || 'audit' }}
         run: |
@@ -738,3 +876,24 @@ jobs:
           else
             python3 .shared-guard/.github/scripts/futurebuilder_in_build.py .
           fi
+
+      # Every gate above records its own outcome and cannot stop the ones after it.
+      # This step is the only thing that can fail the job, and it names every gate
+      # that failed rather than the first one. A single red at step 10 of 22 used to
+      # hide thirteen checks, so a run took N runs to reveal N problems.
+      - name: Every gate reported
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          python3 - "$STEPS" <<'GATES'
+          import json, sys
+          steps = json.loads(sys.argv[1])
+          gates = [(k, v) for k, v in steps.items() if k.startswith('gate-')]
+          bad = sorted((k, v.get('outcome')) for k, v in gates if v.get('outcome') != 'success')
+          print('%d gate(s) recorded, %d not successful' % (len(gates), len(bad)))
+          for k, outcome in bad:
+              print('::error::%s -> %s' % (k, outcome))
+          if bad:
+              sys.exit(1)
+          GATES
