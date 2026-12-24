@@ -44,6 +44,10 @@ READ = re.compile(
     r"\.(?:getStringList|getString|getInt|getBool|getDouble|getNum|containsKey)\(\s*(?:'([^']+)'|([A-Za-z_][\w.]*))"
 )
 REMOVE = re.compile(r"\.remove\(\s*(?:'([^']+)'|([A-Za-z_][\w.]*))")
+# A store wrapper writes the key through a method of its own: s.set('exam_date', v)
+# is a write of 'exam_date', and a reader that only knows SharedPreferences calls
+# it a key the app never writes.
+WRAPPER_SET = re.compile(r"\.set\(\s*(?:'([^']+)'|([A-Za-z_][\w.]*))")
 CONST = re.compile(r"(?:static\s+)?(?:const|final)\s+([A-Za-z_]\w*)\s*=\s*(?:'([^']*)'|(true|false|\d+))")
 FIELD_READ = re.compile(r"\[\s*'([^']+)'\s*\]")
 FIELD_ARG = re.compile(r"[(]\s*'([^']+)'\s*[,)]")
@@ -329,6 +333,11 @@ def lib_scan(root):
             k = key_of(m.group(1), m.group(2))
             if k:
                 keys_read.setdefault(k, []).append({"file": rel, "line": src[:m.start()].count("\n") + 1})
+        for m in WRAPPER_SET.finditer(src):
+            k = key_of(m.group(1), m.group(2))
+            if k:
+                keys_write.setdefault(k, []).append({
+                    "file": rel, "line": src[:m.start()].count("\n") + 1, "expr": "wrapper"})
         for m in REMOVE.finditer(src):
             k = key_of(m.group(1), m.group(2))
             if k:
