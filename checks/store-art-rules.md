@@ -238,10 +238,27 @@ The rule, in terms a generator can apply without asking:
 5. **A language pass is not a fiction.** Choosing which translation the frame is
    shot in is a capture decision, not a state the user had.
 
-What a script can check, and what it cannot: `checks/fleet/seed_reach.py` reads
-the seed and the app's write sites and fails on a key nothing writes, a key only
-read, a blob field nothing reads, a literal contradiction, and a blob the harness
-computes itself. It cannot prove reachability - a seed of literals can still be a
-history nobody had - and it cannot evaluate arithmetic the harness performs, so
-it fails those by construction instead of guessing. The rule that covers what the
-script cannot is rule 4: state comes from the app, not from the test.
+What a script can check, and what it cannot: `.github/scripts/seed_reach.py` reads
+the seed and the app's write sites and fails on a key the app does not use, a key
+only read, a blob field nothing reads, a literal contradiction, and a blob the
+harness computes itself. It cannot prove reachability - a seed of literals can
+still be a history nobody had - and it cannot evaluate arithmetic the harness
+performs, so it fails those by construction instead of guessing. The rule that
+covers what the script cannot is rule 4: state comes from the app, not from the
+test.
+
+The check counts a key as dead on strict absence only: the literal must appear
+nowhere under `lib/` - not as a constant, not as a parameter, not as an
+interpolation prefix. A reader that cannot see every write must not claim a key
+is unused, so a key that appears anywhere in the app is not a finding. That
+leaves the class small and certain, which is what a gate in audit mode over a
+thousand repos needs.
+
+Measured on 24 December over all 893 apps that carry a SharedPreferences seed:
+620 clean, 272 with findings. 263 of those carry only `computed_seed` - a demo
+state the harness builds itself - which is a standard, not a defect, and is not
+being swept. The defect class is 12 apps whose seed sets a key that is nowhere in
+the app (the bank-unlock pair in three apps, `examples_seeded` in three,
+and a handful of one-offs), plus 7 with an invented blob field and 2 with a key
+the app only reads. The fleet is not worse than that, and the number is here so
+the next reader does not assume it is.
