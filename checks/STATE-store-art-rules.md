@@ -51,3 +51,13 @@ mine and its copy is still to add.
 ## Why it stopped here
 The run's time budget ran out. The doc is the part that had to be written by hand; the rest is
 mechanical and safe to finish on this branch.
+
+## Process, learned the hard way on 24 December
+
+An agent pushes a branch and merges it; it never edits a file straight to a
+default branch. On 24 December a seed line was removed from neetmcq by a
+line-based deleter that mis-tracked a multi-line list, the broken commit went
+straight to main because main is that repo's default, and it had to be reverted
+there. On a branch the same mistake is a branch nobody merges; on main it is in
+the history of a repo everyone reads. The tool was wrong - exact block
+replacement plus a readback is the right one - but the route made it visible.
