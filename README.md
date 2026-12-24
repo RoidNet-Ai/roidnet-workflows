@@ -338,6 +338,14 @@ A widget test that loads an asset over 50 KB never returns, because
 answers under `flutter_test`. The teardown noise makes it look like a runner
 flake. Read it before you conclude a suite hang is the machine.
 
+## checks/widget-test-fonts.md
+
+A widget test ships no fonts: every glyph draws as an em box about twice the
+width of the real face, so any test that asserts on text metrics - line breaks,
+fit, glyph coverage - measures a different app. Register the theme's families in
+`setUpAll`, and give the detector a control that must fail. Read it before
+fixing a layout defect a test reported and a frame does not show.
+
 ## checks/agp9-built-in-kotlin.md
 
 A plugin class that "cannot be found" on Android, when the plugin is in
