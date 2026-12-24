@@ -237,17 +237,18 @@ jobs:
       # script now parses all three formats, `--mode=audit` downgrades only the
       # skip finding, and a log it cannot read fails in every mode.
       #
-      # Lands in audit, and the number is why: a scan of the fleet found hundreds
-      # of apps whose tests carry a skip, so blocking on the day it lands would
-      # red them all at once and bury whatever else was red. TEST_TRUTH=block
-      # flips it for the whole fleet, or for one repo, with no edit here.
+      # Landed in audit on 22 December and blocks from 24 December, and the order
+      # is the point: a scan found 774 apps whose store-shot tests were skipped,
+      # blocking on the day it landed would have redded them all at once, and the
+      # count came down to zero before the default changed. TEST_TRUTH=audit
+      # downgrades it for the whole fleet, or for one repo, with no edit here.
       - name: The report says what actually ran
         id: gate-4
         # Every gate runs whether or not an earlier one failed, records its own
         # outcome, and one summary step at the end names every gate that failed.
         continue-on-error: true
         env:
-          TEST_TRUTH: ${{ vars.TEST_TRUTH || 'audit' }}
+          TEST_TRUTH: ${{ vars.TEST_TRUTH || 'block' }}
         run: python3 .shared-guard/.github/scripts/test_truth.py --log /tmp/flutter-test.log
 
       # The step above can only say what the report says, and a store-shot test
@@ -258,18 +259,19 @@ jobs:
       # accurate. This reads the test sources instead, needs no SDK and no log,
       # and names the file, the line and the flag.
       #
-      # Lands in audit for the same reason test_truth did: it has to be measured
-      # on the fleet before it reds anything. STORE_SHOT_NOOP=block flips it for
-      # the fleet or for one repo. A skip: on a flag is named and not failed here
-      # - test_truth owns that one, and an app that fails both gates for one
-      # defect learns to read neither.
+      # Landed in audit for the same reason test_truth did, and blocks once the
+      # fleet measured clean: a pass over all 1,164 repos with this gate found
+      # nothing left to fail, so the default is block. STORE_SHOT_NOOP=audit
+      # downgrades it for the fleet or for one repo. A skip: on a flag is named
+      # and not failed here - test_truth owns that one, and an app that fails both
+      # gates for one defect learns to read neither.
       - name: A store shot cannot pass without comparing a frame
         id: gate-5
         # Every gate runs whether or not an earlier one failed, records its own
         # outcome, and one summary step at the end names every gate that failed.
         continue-on-error: true
         env:
-          STORE_SHOT_NOOP: ${{ vars.STORE_SHOT_NOOP || 'audit' }}
+          STORE_SHOT_NOOP: ${{ vars.STORE_SHOT_NOOP || 'block' }}
         run: python3 .shared-guard/.github/scripts/store_shot_noop.py .
 
       # A character no shipped font carries draws an empty box (.notdef). It is
