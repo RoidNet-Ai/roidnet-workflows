@@ -1,22 +1,25 @@
 # Direct DateFormat/NumberFormat/MaterialLocalizations calls per repo, as measured
-# on 25 December 2026: 28 repos, 77 call sites, 1,115 repos at zero.
+# by this detector on 25 December 2026: 20 repos, 28 call sites.
 #
-# It is a ratchet: the count must EQUAL the line. One more call than the line
-# says is a new direct formatter and fails; one fewer is a conversion that did
-# not lower the line, which would hand the repo free calls back, and that fails
-# too. So converting a call forces the number down in the same commit, and the
-# list can only reach zero. A repo not listed here may not format at all, and
-# adding one is a decision that needs a reason in the commit.
+# The first version of this file said 28 repos and 77 call sites, measured with an
+# earlier detector that counted calls already wrapped in a digit helper and did not
+# know the module. With the ratchet live those stale numbers are not a rounding
+# error, they are a red: five repos - bruttonetto, codicefiscale, islamicinheritance,
+# rescisao, zakatcalculator - already had lib/core/format.dart and read as zero while
+# the file claimed two, one, two, one and two. Recounted with the detector that runs
+# in CI, every line now equals what CI will measure.
+#
+# It is a ratchet: the count must EQUAL the line. One more call than the line says is
+# a new direct formatter and fails; one fewer is a conversion that did not lower the
+# line, which would hand the repo free calls back, and that fails too. So converting
+# a call forces the number down in the same commit, and the list can only reach zero.
+# A repo not listed here may not format at all, and adding one is a decision that
+# needs a reason in the commit.
 
-invoice 5
-auscitizenshiptest 3
-savingscircle.organizer 3
-codicefiscale 2
-islamicinheritance 2
-zakatcalculator 2
 appliancecourse 1
-bruttonetto 1
+auscitizenshiptest 3
 dieselcourse 1
+invoice 5
 kpssales 1
 linemancourse 1
 locksmithcourse 1
@@ -25,7 +28,7 @@ mloprep 1
 motorcyclepermit 1
 polisakademisi 1
 qiyada 1
-rescisao 1
+savingscircle.organizer 3
 solarprep 1
 srcbelgesi 1
 tahsili 1
