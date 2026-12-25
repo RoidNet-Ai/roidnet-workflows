@@ -37,7 +37,14 @@ from PIL import Image, ImageDraw
 
 ABOVE = 200
 BELOW = 30
-PAPER = 200
+# What counts as content, not what counts as dark. The threshold was 200 - the
+# composer's own ink rule - and that rule is blind to the pale fills the fleet's
+# cards are built from: a row icon is #D8D9DB, luma 216, so a gap in "ink" can
+# hold the top five rows of the next row's icon and report paper. 235 keeps the
+# app's own paper (245) and the frame's canvas as background and counts a pale
+# fill as the shape it is. This is a hint, not the gate: the tile is the gate,
+# and the rule exists to point the eye at the rows worth looking at.
+PAPER = 235
 MIN_RUN = 60
 MIN_BAND = 3
 SLICE_RATIO = 0.6
