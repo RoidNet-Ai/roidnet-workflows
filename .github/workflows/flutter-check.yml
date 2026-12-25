@@ -847,6 +847,13 @@ jobs:
       # moved. That is the honest size of it: there is no live instance in the
       # fleet, and this catches a trap rather than a defect happening now.
       #
+      # The rule it replaces is worth recording, because the old one looked right:
+      # the app's own test required every intl format to carry 'en', on the
+      # reasoning that an English locale is how the digits stay Latin. It did keep
+      # them Latin, and it would have passed an English month on an Arabic screen
+      # for as long as the app lived. A check written to stop one defect can end up
+      # enforcing its mirror image, and a green run never says which one it is.
+      #
       # What it enforces: a month or weekday name takes its locale from the
       # current language, and a formatter that does so converts the digits. What
       # it does NOT cover: the 76 apps that format dates from their own month-name

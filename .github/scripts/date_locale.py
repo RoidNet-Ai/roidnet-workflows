@@ -24,6 +24,13 @@ site must satisfy both:
 migrainediary is the reference shape: languageCode into DateFormat, then
 latinDigits over the output. Both clauses, one line.
 
+What this replaced, because the old rule looked right and is the reason the
+defect survived: travel.packinglist's test required every intl format to carry
+'en', on the reasoning that an English locale is how you keep the digits Latin.
+It did keep them Latin, and it would have passed an Arabic screen saying "Dec"
+for as long as the app lived. A check written to stop one defect can end up
+enforcing its mirror image, and nothing in a green run says which one it is.
+
 The line that keeps this honest: a numeric-only pattern is not scanned for a
 language. DateFormat('yyyy-MM-dd') has no month name to get wrong, and most of
 the fleet's numeric sites are CSV and PDF export formats where a localised digit
