@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """Static scan: which apps' store-set copy carries a price or free claim."""
 import ast, json, os, re, sys, threading, time, urllib.request, urllib.error
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, '..', '..', '.github', 'scripts'),
+              os.path.join(_HERE, '..', '.github', 'scripts')):
+    if os.path.isfile(os.path.join(_cand, 'frame_paths.py')):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+import frame_paths  # noqa: E402  (states where the frames live)
 from concurrent.futures import ThreadPoolExecutor
 TOKEN = open("/home/sandbox/.vault/github-token-roidnet-ai-bcab37/password").read().strip()
 OWNER = "RoidNet-Ai"; OUT = "/workspace/price_audit.jsonl"
@@ -36,7 +44,9 @@ def one(repo):
         tree = api(f"/repos/{OWNER}/{repo}/git/trees/HEAD?recursive=1")
         paths = [t["path"] for t in tree.get("tree", []) if t["type"] == "blob"]
         cfg = "store/sheet_config.py" in paths
-        frames = sum(1 for p in paths if p.startswith("store/") and p.endswith(".png"))
+        # Every layout, not just store/: the old test was p.startswith("store/"),
+        # which made every fastlane frame in the fleet invisible to this count.
+        frames = len(frame_paths.match_paths(paths))
         if not cfg and not frames:
             rec.update({"verdict": "no-store-set"}); return rec
         if not cfg:

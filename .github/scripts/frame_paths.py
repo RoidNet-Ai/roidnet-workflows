@@ -99,6 +99,28 @@ def sets(root=".", kind=None):
     return sorted((label, path) for path, (label, _k) in seen.items())
 
 
+def match_paths(paths, kind=None):
+    """The repo-relative paths in `paths` that sit in a known layout.
+
+    Gates that read a repo through the API get a listing rather than a working
+    directory; they need the same answer from the same list. fleet_price counted
+    a frame only when its path started with store/, so every fastlane frame in the
+    fleet was invisible to a fleet-wide count.
+    """
+    import fnmatch
+
+    out = []
+    for path in paths:
+        for label, pattern, this_kind in LAYOUTS:
+            if kind is not None and this_kind != kind:
+                continue
+            if fnmatch.fnmatch(path, pattern + "/*.png") or \
+                    fnmatch.fnmatch(path, pattern + "/**/*.png"):
+                out.append(path)
+                break
+    return out
+
+
 def layouts(root=".", kind=None):
     """The distinct layout labels that matched, in LAYOUTS order."""
     found = {label for label, _ in sets(root, kind)}

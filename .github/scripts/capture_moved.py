@@ -36,13 +36,19 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 from check_frames import (  # noqa: E402
     NEAR_DUP_SHARE, _same_bytes, frame_signature, share_differing)
 
-EXEMPTIONS = 'store/frame_exemptions.txt'
+# An exemption a repo cannot write is a rule it cannot answer: a fastlane set had
+# no place to name a pair that is genuinely two states, so its only option was a
+# red. Every layout the frames live in gets a file, and the first one found wins.
+EXEMPTIONS = ('store/frame_exemptions.txt',
+              'store/screenshots/frame_exemptions.txt',
+              'fastlane/frame_exemptions.txt')
 
 
 def load_exemptions(start):
     d = os.path.abspath(start)
     for _ in range(5):
-        path = os.path.join(d, EXEMPTIONS)
+        path = next((os.path.join(d, e) for e in EXEMPTIONS
+                     if os.path.isfile(os.path.join(d, e))), os.path.join(d, EXEMPTIONS[0]))
         if os.path.isfile(path):
             out = []
             for line in open(path, encoding='utf-8'):
@@ -119,7 +125,7 @@ def main(argv):
                         continue
                     if pair in exempt or pair[::-1] in exempt:
                         print('EXEMPT %s and %s - SUSPECT, and the pair is named in %s'
-                            % (prev_name, f, EXEMPTIONS))
+                            % (prev_name, f, ', '.join(EXEMPTIONS)))
                     else:
                         failures += 1
                         print('SUSPECT %s and %s are near-identical (%.2f%% of the screen area '
@@ -132,7 +138,7 @@ def main(argv):
     if failures:
         print('::error::the capture did not move between %d pair(s) of shots; re-shoot rather '
               'than dropping the slot, and name a pair that is genuinely two states in %s'
-              % (failures, EXEMPTIONS))
+              % (failures, ', '.join(EXEMPTIONS)))
         return 1
     return 0
 
