@@ -482,6 +482,7 @@ jobs:
           python3 .shared-guard/.github/scripts/seed_reach.py --selftest
           python3 .shared-guard/.github/scripts/empty_state.py --selftest
           python3 .shared-guard/.github/scripts/date_locale.py --selftest
+          python3 .shared-guard/.github/scripts/tee_pipefail.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
           python3 .shared-guard/.github/scripts/clock_seam.py --selftest
@@ -597,6 +598,32 @@ jobs:
           python3 .shared-guard/.github/scripts/gate_wiring.py \
             --workflow "$GITHUB_WORKSPACE/.shared-guard/.github/workflows/flutter-check.yml" \
             --app .
+
+      # A step that runs `cmd 2>&1 | tee log` reports tee's status, and tee
+      # succeeds whenever it can write. GitHub's default shell for `run` is
+      # `bash -e {0}`, with no pipefail, so that step is green whatever the
+      # command did - 29 of them were, across 12 repos, while the logs underneath
+      # said the tests had failed. This is the class that started the sweep of
+      # 23 December, and it is the reason docs/a-step-that-cannot-fail.md exists.
+      #
+      # It reads each workflow's steps rather than its lines, because a line pass
+      # splits multi-line run blocks and substitutions and inflates the count. A
+      # piped `echo` and `echo x | sudo tee` are counted as writes, not offences:
+      # neither swallows a command's status, because there is no command in the
+      # pipeline to swallow, and changing correct code to satisfy a scanner is how
+      # a fleet learns to ignore scanners.
+      #
+      # BLOCKING from the day it landed, on a full count rather than a sample: 84
+      # repos, 30 tee steps with pipefail, 4 informational writes, 0 swallowed,
+      # and 3 in this repository. TEE_PIPEFAIL=audit per repo is the escape.
+      - name: A piped step reports its own command, not tee
+        id: gate-31
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        env:
+          TEE_PIPEFAIL: ${{ vars.TEE_PIPEFAIL || 'block' }}
+        run: python3 .shared-guard/.github/scripts/tee_pipefail.py . --mode=$TEE_PIPEFAIL
 
       # A store seed may name only ids the app's own content has. A seed that
       # invents one counts a question as answered that belongs to nothing: the
