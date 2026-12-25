@@ -459,6 +459,7 @@ jobs:
           python3 .shared-guard/.github/scripts/zero_seed.py --selftest
           python3 .shared-guard/.github/scripts/seed_reach.py --selftest
           python3 .shared-guard/.github/scripts/empty_state.py --selftest
+          python3 .shared-guard/.github/scripts/date_locale.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
           python3 .shared-guard/.github/scripts/clock_seam.py --selftest
@@ -831,6 +832,38 @@ jobs:
         env:
           EMPTY_STATE: ${{ vars.EMPTY_STATE || 'block' }}
         run: python3 .shared-guard/.github/scripts/empty_state.py . --mode=$EMPTY_STATE
+
+      # An Arabic screen that says "Dec" is wrong for the same reason an English
+      # one that says "ديسمبر" is, and no image check can see it: the frame is
+      # drawn, the pixels are real, and the month is in the other language. It
+      # happens when a formatter is given a fixed locale instead of the language
+      # the screen is in.
+      #
+      # travel.packinglist held the class of it on 25 December: seven DateFormats
+      # pinned to 'en' to keep the digits Latin - every ar locale canonicalises to
+      # Arabic-Indic digits - which also pinned the month name to English. Its four
+      # name-bearing paths were overridden with Arabic month names, so no screen
+      # showed it; the literals were a fallback nothing reached until one override
+      # moved. That is the honest size of it: there is no live instance in the
+      # fleet, and this catches a trap rather than a defect happening now.
+      #
+      # What it enforces: a month or weekday name takes its locale from the
+      # current language, and a formatter that does so converts the digits. What
+      # it does NOT cover: the 76 apps that format dates from their own month-name
+      # tables. A table can be right and the flag passed to it wrong, and only a
+      # test that renders a date in each language can tell - nothing tests that
+      # today. Number formatters are out of scope too: invoice and
+      # savingscircle.organizer choose their digits deliberately, invoice under a
+      # recorded owner rule, and a gate should not overrule a recorded decision.
+      #
+      # BLOCKING from the day it landed, on a measured count: block mode against
+      # all 80 public repos with a lib/ found 1 red (travel.packinglist, 4 sites),
+      # fixed in the same wave, and 0 red after. DATE_LOCALE=audit per repo is the
+      # escape.
+      - name: A month name is formatted in the language on screen
+        env:
+          DATE_LOCALE: ${{ vars.DATE_LOCALE || 'block' }}
+        run: python3 .shared-guard/.github/scripts/date_locale.py . --mode=$DATE_LOCALE
 
       # An app that ships a question bank its manifest never declares has
       # content in the APK no user can reach: it ships, it costs size, and it is
