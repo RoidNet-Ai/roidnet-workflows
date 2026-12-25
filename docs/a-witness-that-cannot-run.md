@@ -39,3 +39,16 @@ decodes a png, measures the geometry, judges ink and parses a dump; it prints
 one line per witness and the lane treats a missing line as a failed run. Before
 that existed, a run went green with the frame check blind: 34 frames, zero
 measured, and a report that would have called them clean.
+
+## A skipped job is the same lie one level up
+
+2026-12-25: run 51837043083 was dispatched to prove a test fix and reported
+`completed/success`. Its check job never ran - `check / check skipped` - and
+only the push guard executed. A green conclusion is not evidence that anything
+ran, so a merge made on it is a merge made on nothing.
+
+The rule: before merging on a run, read its jobs, not its conclusion. The job
+that carries the check you are relying on has to say `success`, and `skipped`
+is not `success`. The same applies to a gate with `continue-on-error`: it
+cannot be told from a passed step in the API, which is why such a step has to
+print its own warning annotation.
