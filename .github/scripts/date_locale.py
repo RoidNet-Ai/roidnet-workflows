@@ -24,6 +24,16 @@ site must satisfy both:
 migrainediary is the reference shape: languageCode into DateFormat, then
 latinDigits over the output. Both clauses, one line.
 
+Count a helper by its call sites, not by its definition. A sweep on 24 December
+reported fifteen repos defining a latinDigits-style helper and one reaching a
+screen; the second number was wrong, because it counted calls inside l10n.dart.
+migrainediary alone calls latinDigits from nine places including
+pages/insights_page.dart and pages/red_flags_page.dart. A repo can define the
+helper, call it from its own wrapper and still never reach a page, and the only
+measure that answers "does a user see Arabic-Indic digits" is a call site on a
+screen's path - or a framework that formats before our code runs, which is what
+MaterialLocalizations.formatTimeOfDay does.
+
 What this replaced, because the old rule looked right and is the reason the
 defect survived: travel.packinglist's test required every intl format to carry
 'en', on the reasoning that an English locale is how you keep the digits Latin.
