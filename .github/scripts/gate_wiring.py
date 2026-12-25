@@ -204,6 +204,18 @@ def selftest():
         if not cond:
             fails.append(f'{label}{": " + detail if detail else ""}')
 
+    # GOOD is hand-written, so it has to name every gate in GATES, and it has
+    # drifted: seed_reach.py joined GATES on 24 December (3ed732f) and the
+    # fixture was not updated, so this selftest failed on main for a day and
+    # every app's "the guard still catches what it is for" step went red with
+    # it. Report the fixture by name, so the next person is told which entry is
+    # missing instead of reading it as the real workflow being unwired.
+    stale = [g for g in GATES
+             if not any(g in ln and '--selftest' not in ln
+                        for ln in GOOD.splitlines())]
+    expect('the selftest fixture names every gate in GATES', not stale,
+           'add to GOOD in this file: ' + ', '.join(stale))
+
     good = put('good/flutter-check.yml', GOOD)
     f, _ = check_workflow(good)
     expect('a fully wired workflow passes', not f, str(f))
