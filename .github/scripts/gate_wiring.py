@@ -46,7 +46,8 @@ GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.p
 # step since it was written, and no gate noticed, because this registry had never
 # been told it existed.
 WIRED_ONLY = ('verify_check_frames.py', 'check_frames.py', 'card_fill_gate.py',
-              'has_store_set.py', 'verify_rules.py', 'glyph_coverage_test.dart')
+              'has_store_set.py', 'verify_rules.py', 'glyph_coverage_test.dart',
+              'format_calls.py')
 
 # The glyph guard is a Dart test rather than a script, so it is wired as a file
 # the workflow copies in and runs. It lives in WIRED_ONLY with the scripts.
@@ -173,6 +174,7 @@ GOOD = """jobs:
           python3 .shared-guard/checks/check_frames.py store/screenshots
           python3 .shared-guard/.github/scripts/has_store_set.py . --dirs
           python3 .shared-guard/checks/verify_rules.py --local .
+          python3 .shared-guard/.github/scripts/format_calls.py .
           cp .shared-guard/checks/glyph_coverage_test.dart test/ && flutter test test/glyph_coverage_test.dart
       - name: Scans
         run: |

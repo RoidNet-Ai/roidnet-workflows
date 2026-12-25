@@ -735,6 +735,20 @@ jobs:
         continue-on-error: true
         run: python3 .shared-guard/checks/verify_rules.py --local .
 
+      # A date or a number formatted anywhere but lib/core/format.dart is a screen
+      # that can come back in Arabic-Indic digits: intl hands Arabic month names
+      # AND Arabic digits together, and MaterialLocalizations formats a time
+      # before any code of ours sees the string. Measured when this landed: 28
+      # repos formatted somewhere outside the module, 77 call sites between them,
+      # 1,115 repos at zero. The allowlist is a ceiling per repo and only shrinks;
+      # a repo it does not name may not format at all.
+      - name: Every date and number is formatted by the format module
+        id: gate-31
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        run: python3 .shared-guard/.github/scripts/format_calls.py .
+
       # card_fill measures the card inside every frame: a frame whose card is cut,
       # or whose capture is drawn narrower than the card, is a store image that
       # ships broken. It was a step a person ran by hand before signing a set off,

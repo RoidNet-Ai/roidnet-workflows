@@ -1,0 +1,37 @@
+# Direct DateFormat/NumberFormat/MaterialLocalizations calls per repo, as measured
+# on 25 December 2026: 28 repos, 77 call sites, 1,115 repos at zero.
+#
+# The number is a CEILING, not a licence. A repo that formats one more time than
+# its line says is red; a repo not listed here may not format at all. Lower a
+# number when the calls move into lib/core/format.dart, and delete the line when
+# it reaches zero. Adding a repo to this file is a decision that needs a reason
+# in the commit, because it is the one way a new app could skip the module.
+
+mileagetracker 28
+dogvaccineschedule 7
+migrainediary 6
+invoice 5
+auscitizenshiptest 3
+savingscircle.organizer 3
+codicefiscale 2
+islamicinheritance 2
+zakatcalculator 2
+appliancecourse 1
+bruttonetto 1
+dieselcourse 1
+kpssales 1
+linemancourse 1
+locksmithcourse 1
+maintechprep 1
+mloprep 1
+motorcyclepermit 1
+polisakademisi 1
+qiyada 1
+rescisao 1
+solarprep 1
+srcbelgesi 1
+tahsili 1
+thanaweyaprep 1
+travel.packinglist 1
+yds 1
+ykstytdeneme 1
