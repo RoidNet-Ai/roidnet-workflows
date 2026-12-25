@@ -346,3 +346,51 @@ What to do:
   three runs, because a dropped text layer changes the count without changing the rest.
 - a run that disagrees with the others is discarded, not committed, and the frame it disagreed on is
   named in the report.
+
+## 12. An offset must land in a band that is blank in the capture
+
+A frame's offset is a row in the capture, and it is usually chosen by eye. The eye picks a row that
+looks blank in the region it is looking at, which is not the same as a row that is blank in the
+capture.
+
+Incident, 25 December, petrecords: five of twenty-four frames began on a half-glyph. `app-store/en/04`
+and `google-play/en/04` opened with "Setup" cut through; `app-store/ar/04` and `google-play/ar/04`
+with "الإعدادات" cut through; `ipad/ar/01` with "خط الصحة" cut through. The offsets for those captures
+landed inside the screen's own title. The title is the topmost ink in the capture, so the only blank
+band above it is the screen's own top margin - every other candidate is blank only because the ink
+that belongs there is above the crop.
+
+Why it survived: every check in this lane read the bottom of the card. A slice at the top of a card
+reads as a deliberate bleed - store art often bleeds the app under the headline - so the eye accepts
+it and the measurement never looked.
+
+What to do:
+- choose the offset from the capture's own ink bands, computed, not by eye.
+- read the TOP of every frame as well as the bottom: the first row inside the card that carries text,
+  and what it says. A half-glyph there is a defect, not a bleed.
+- when the offset is 0, say so and mean it: the card then starts at the screen's top edge and the
+  screen's own title is in the frame.
+
+## 13. The card is the canvas's visible line, not the composer's cap
+
+A card's height comes from the composer's cap, but the canvas can cut the card before the cap is
+reached, so the rows a frame actually shows are `min(card cap, canvas height - card top)`.
+
+Incident, 25 December, petrecords: after sizing cards to the cap, `ipad/en/02` still ended on a sliced
+"Weight check" row, because the iPad canvas cuts the card 48px before the card's own cap. Sizing to
+the cap alone leaves the clip 48px below where the frame really ends.
+
+Two more shapes of the same mistake, both measured on the same set:
+- passing the image's height as the card height without the profile's `phone_scale` made every card
+  clamp to the profile's floor: 454px of bare canvas under every frame.
+- passing it with the scale but no crop put the card's bottom 453px short of the canvas on
+  `app-store/en/03` - a slice traded for a hole, and neither is a frame.
+
+What to do:
+- read the cap back from the composer (`data-card-cap` in the HTML) rather than estimating it per
+  profile: the cap moves with the headline, because the card's top is clamped to a band.
+- compute the visible line, cut the capture to a blank row just above it, and pad the band's own
+  dominant colour up past it, so the clip lands in paper. One pixel is not the band: sampling the
+  centre pixel of a row a table crosses painted a dark olive strip under a card.
+- measure the committed png: the card must reach the canvas's last row, and the last row carrying
+  ink must have paper under it.
