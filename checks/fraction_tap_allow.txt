@@ -1,0 +1,6 @@
+# Files still carrying a tap by fraction of the screen instead of a node's rect.
+# One path per line, relative to the repo root.
+#
+# This list only shrinks. The check fails when a file on it no longer offends, so
+# an entry cannot be left behind after the fix - a stale entry is how a list of
+# known defects becomes a list of places where defects are allowed.

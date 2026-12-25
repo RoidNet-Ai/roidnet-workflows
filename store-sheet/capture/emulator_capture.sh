@@ -107,7 +107,11 @@ clear_paywall() {
   while [ "$i" -lt 2 ] && paywall_up; do
     c=$(find_node 'Close|إغلاق|Dismiss|^×$')
     if [ -n "$c" ]; then echo "sheet in front; tapping close at $c"; adb shell input tap $c || true
-    else echo "sheet in front; tapping close at $((W*95/100)),$((H*6/100))"; adb shell input tap $((W*95/100)) $((H*6/100)) || true; fi
+    else
+      echo "sheet in front and no close label on it: not tapping a fraction of the"
+      echo "  screen to guess where close is. The sheet stays and the run says so."
+      fail=1; return 1
+    fi
     sleep 4; i=$((i+1))
   done
   if paywall_up; then echo "FAIL: purchase sheet still in front after $i close taps"; fail=1; return 1; fi
@@ -154,19 +158,66 @@ capture() {  # name pattern -- saves only if the screen is the expected one
   else echo "not saving $1"; fi
 }
 
-tapw() {  # pattern fx% fy% [wait]
-  local pat="$1" fx="$2" fy="$3" wait="${4:-3}" i=0 coords
+# What the screen actually offered. A refusal that does not say what was there
+# costs a 40-minute run to explain, and the next person guesses.
+dump_labels() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+  python3 - <<'PYLABELS' || true
+import xml.etree.ElementTree as ET
+try:
+    root = ET.parse('/tmp/ui.xml').getroot()
+except Exception:
+    raise SystemExit
+seen = []
+for n in root.iter('node'):
+    for k in ('text', 'content-desc'):
+        v = (n.get(k) or '').strip()
+        if v and v not in seen:
+            seen.append(v)
+print('  on screen: ' + ' | '.join(seen[:40]))
+PYLABELS
+}
+
+# Tap the node that carries this label, and refuse when there is no such node.
+#
+# This used to take a fallback pair of screen fractions and tap them when the
+# label was not found. A tap by fraction cannot fail: it always sends something,
+# always reports that it was sent, and the only thing it can do is move the walk
+# to a screen nobody chose and carry on as if it had. On 25 December a walk in
+# another app tapped the centre of exam options at four fixed heights, landed in
+# the gaps between the rows 90 times out of 90, and reported success on every one
+# of them, twice, while someone read the log.
+#
+# The fractions are still accepted so an existing copy keeps running, and they
+# are ignored: there is no coordinate fallback any more.
+tapw() {  # pattern [unused fx% unused fy%] [wait]
+  local pat="$1" wait=3 i=0 coords
+  # tapw PATTERN WAIT, or the old tapw PATTERN fx fy [WAIT]. The fractions are
+  # dropped, so a four-argument call keeps its own wait and a three-argument one
+  # keeps the default rather than waiting the old fy.
+  if [ "$#" -ge 4 ]; then wait="$4"; elif [ "$#" -eq 2 ]; then wait="$2"; fi
+  case "$wait" in ''|*[!0-9]*) wait=3 ;; esac
   while [ "$i" -lt 3 ]; do
     coords=$(find_node "$pat"); [ -n "$coords" ] && break
     sleep 3; i=$((i+1))
   done
-  if [ -n "$coords" ]; then echo "tapw '$pat' at $coords"; adb shell input tap $coords || true
-  else echo "tapw '$pat' missed; tapping $((W*fx/100)),$((H*fy/100))"; adb shell input tap $((W*fx/100)) $((H*fy/100)) || true; fi
+  if [ -z "$coords" ]; then
+    echo "TAPW FOUND NO '$pat': no node on this screen carries that label, so no"
+    echo "  tap is sent and the walk stops here rather than guessing a coordinate."
+    dump_labels
+    fail=1
+    return 1
+  fi
+  echo "tapw '$pat' at $coords"
+  adb shell input tap $coords || true
   sleep "$wait"
   if paywall_up; then
     clear_paywall || true
     echo "re-tapping '$pat' after dismissing the sheet"
-    if [ -n "$coords" ]; then adb shell input tap $coords || true; else adb shell input tap $((W*fx/100)) $((H*fy/100)) || true; fi
+    coords=$(find_node "$pat")
+    if [ -n "$coords" ]; then adb shell input tap $coords || true
+    else echo "TAPW FOUND NO '$pat' after the sheet: not re-tapping a guess"; fail=1; return 1; fi
     sleep "$wait"
   fi
 }
@@ -174,7 +225,7 @@ tapw() {  # pattern fx% fy% [wait]
 walk() {
   # Replace with the app's own walk. One line per screenshot:
   #   capture 01-home 'Welcome|Start a round'
-  #   tapw 'Start a round' 50 55 8
+  #   tapw 'Start a round' 8
   #   capture 02-round 'Question 1 of'
   echo "no walk defined: copy this file into the app and write walk()"
   fail=1
