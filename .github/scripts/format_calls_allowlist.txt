@@ -1,11 +1,12 @@
 # Direct DateFormat/NumberFormat/MaterialLocalizations calls per repo, as measured
 # on 25 December 2026: 28 repos, 77 call sites, 1,115 repos at zero.
 #
-# The number is a CEILING, not a licence. A repo that formats one more time than
-# its line says is red; a repo not listed here may not format at all. Lower a
-# number when the calls move into lib/core/format.dart, and delete the line when
-# it reaches zero. Adding a repo to this file is a decision that needs a reason
-# in the commit, because it is the one way a new app could skip the module.
+# It is a ratchet: the count must EQUAL the line. One more call than the line
+# says is a new direct formatter and fails; one fewer is a conversion that did
+# not lower the line, which would hand the repo free calls back, and that fails
+# too. So converting a call forces the number down in the same commit, and the
+# list can only reach zero. A repo not listed here may not format at all, and
+# adding one is a decision that needs a reason in the commit.
 
 mileagetracker 28
 dogvaccineschedule 7

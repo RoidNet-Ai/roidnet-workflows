@@ -15,10 +15,12 @@ call in lib/ that is not in the format module is red. The module is
 lib/core/format.dart, which basics-template renders into every new app.
 
 The allowlist is the fleet as it stood when the gate landed, one line per repo
-with its count. It only shrinks: a count above the entry fails, a count below it
-prints a note saying the entry can be lowered, and a repo with no entry may not
-format at all. Deleting an entry is how a repo leaves the list, and adding one
-is a decision that needs a reason in the commit.
+with its count, and it is a ratchet: the count must EQUAL the entry. More calls
+than the entry is a new direct formatter; fewer is a conversion that did not
+lower the entry, which would quietly hand the repo free calls back. Both fail,
+so converting a call forces the entry down in the same commit and the list can
+only reach zero. A repo with no entry may not format at all, and adding one is a
+decision that needs a reason in the commit.
 
 Usage:
     format_calls.py <repo-root> [<repo-root> ...]
@@ -91,21 +93,28 @@ def load_allowlist(path):
     return allowed
 
 
+FIX = ("move it into %s - tools/format_module.py --write creates the module - "
+       "and lower this repo's line in format_calls_allowlist.txt" % MODULE)
+
+
 def check(root, allowed):
     name = os.path.basename(os.path.abspath(root))
     hits = calls_in(root)
     limit = allowed.get(name, 0)
     if len(hits) > limit:
         for rel, line, text in hits:
-            print("::error file=%s,line=%d::%s formats outside %s"
-                  % (rel, line, text, MODULE))
+            print("::error file=%s,line=%d::%s formats outside %s; %s"
+                  % (rel, line, text, MODULE, FIX))
         print("%s: %d direct format call(s), allowlist %d" % (name, len(hits), limit))
         return 1
     if len(hits) < limit:
-        print("note: %s has %d direct call(s), allowlist says %d - the entry can be lowered"
-              % (name, len(hits), limit))
-    else:
-        print("%s: %d direct call(s), allowlist %d" % (name, len(hits), limit))
+        # The ratchet. A repo that converts a call and leaves its entry alone has
+        # bought itself free direct calls, and the list would never reach zero.
+        print("::error::%s has %d direct format call(s) and the allowlist says %d; "
+              "lower the entry to %d in this commit - the list only shrinks"
+              % (name, len(hits), limit, len(hits)))
+        return 1
+    print("%s: %d direct call(s), allowlist %d" % (name, len(hits), limit))
     return 0
 
 
@@ -144,11 +153,14 @@ def selftest():
     expect("a repo over its allowlist fails",
            check(app("allowed", "var a = DateFormat('d'); var b = NumberFormat('#0');"
                                " var c = DateFormat('M');\n"), allowed), 1)
+    expect("a repo under its allowlist fails, so a conversion has to lower the entry",
+           check(app("allowed", "var a = DateFormat('d');\n"), allowed), 1)
     if not ok:
         return 1
     print("format calls self-test: a call outside the module fails, the module's own "
-          "calls pass, a Material time formatter counts, a comment does not, and an "
-          "allowlist entry is a ceiling rather than a licence")
+          "calls pass, a Material time formatter counts, a comment does not, an "
+          "allowlist entry is a ceiling rather than a licence, and a repo that converts "
+          "a call without lowering its entry fails too")
     return 0
 
 
