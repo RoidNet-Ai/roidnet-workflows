@@ -34,6 +34,7 @@ fleet-wide credential in the least private place available.
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -52,17 +53,27 @@ def token():
     return None, None
 
 
-def api(path, tok):
-    req = urllib.request.Request("https://api.github.com" + path)
-    req.add_header("Authorization", "Bearer " + tok)
-    req.add_header("Accept", "application/vnd.github+json")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as fh:
-            return json.load(fh), None
-    except urllib.error.HTTPError as e:
-        return None, "HTTP %s" % e.code
-    except Exception as e:  # network, timeout, JSON
-        return None, str(e)
+def api(path, tok, tries=4):
+    """One call, with backoff. The Actions API throttles well before the core
+    limit says it should: a 1,163-repo walk with eight threads got 403s on every
+    request while core still reported 4,183 remaining, and the run then read
+    nothing while looking like it had measured the org."""
+    for attempt in range(tries):
+        req = urllib.request.Request("https://api.github.com" + path)
+        req.add_header("Authorization", "Bearer " + tok)
+        req.add_header("Accept", "application/vnd.github+json")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as fh:
+                return json.load(fh), None
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429) and attempt < tries - 1:
+                wait = int(e.headers.get("Retry-After") or 0) or 5 * (attempt + 1)
+                time.sleep(min(wait, 30))
+                continue
+            return None, "HTTP %s" % e.code
+        except Exception as e:  # network, timeout, JSON
+            return None, str(e)
+    return None, "gave up after %d tries" % tries
 
 
 def bucket(run, jobs):
@@ -84,22 +95,39 @@ def org_size(org, tok):
     return (data.get("public_repos") or 0) + (data.get("total_private_repos") or 0), None
 
 
-def repos(org, tok, only):
+def repos(org, tok, only, since):
+    """The repos worth asking about: unarchived, and pushed inside the window.
+
+    The org is 1,163 repos. Walking all of them is 1,163 Actions calls, and the
+    Actions API throttles long before the core limit is reached - a full walk read
+    nothing and reported 1,163 not-read, which is the shape this file exists to
+    stop. A repo with no push in the window has no push-triggered run in it either,
+    and that is the whole population these runs come from.
+
+    What this cannot see: a repo whose only runs are scheduled or dispatched with
+    no push in the window. It is named here rather than silently missed.
+    """
     if only:
-        return list(only), []
-    found, problems, page = [], [], 1
+        return list(only), [], 0
+    found, problems, page, seen = [], [], 1, 0
     while page <= 20:
         data, err = api("/orgs/%s/repos?per_page=100&page=%d" % (org, page), tok)
         if err:
             problems.append("listing page %d: %s" % (page, err))
-            return found, problems
+            return found, problems, seen
         batch = data or []
-        found.extend(r["name"] for r in batch if not r.get("archived"))
+        seen += len(batch)
+        for r in batch:
+            if r.get("archived"):
+                continue
+            pushed = r.get("pushed_at") or ""
+            if pushed and pushed >= since:
+                found.append(r["name"])
         if len(batch) < 100:
-            return found, problems
+            return found, problems, seen
         page += 1
     problems.append("listing stopped at %d pages" % 20)
-    return found, problems
+    return found, problems, seen
 
 
 def one_repo(org, name, since, tok):
@@ -136,9 +164,9 @@ def one_repo(org, name, since, tok):
 
 def audit(org, hours, tok, only=None):
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    names, problems = repos(org, tok, only)
+    names, problems, seen = repos(org, tok, only, since)
     expected, size_err = (None, None) if only else org_size(org, tok)
-    result = {"since": since, "repos": len(names), "expected": expected,
+    result = {"since": since, "repos": len(names), "expected": expected, "seen": seen,
               "could_not_start": [], "failed": [], "passed": 0, "skipped": 0,
               "cancelled": 0, "running": 0, "not_read": [], "truncated": [],
               "problems": problems}
@@ -146,7 +174,7 @@ def audit(org, hours, tok, only=None):
         result["problems"].append("org size: %s" % size_err)
     # Eight at a time: 85 repos one after another is two minutes of waiting for a
     # report that should arrive with the morning.
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         for one in pool.map(lambda n: one_repo(org, n, since, tok), names):
             result["could_not_start"].extend(one["could-not-start"])
             result["failed"].extend(one["failed"])
@@ -164,7 +192,8 @@ def render(result):
     A selftest that prints a sample report into a log is a false reading of the
     very thing this audit exists to stop: a number that looks measured and is not.
     """
-    lines = ["runs since %s across %d repo(s)" % (result["since"], result["repos"])]
+    lines = ["runs since %s in %d repo(s) of %s listed (pushed in the window)"
+             % (result["since"], result["repos"], result.get("seen", "?"))]
     for label in result["could_not_start"]:
         lines.append("::warning title=Could not start::%s" % label)
     for label in result["failed"]:
@@ -204,11 +233,12 @@ def selftest():
     assert bucket({"status": "completed", "conclusion": "skipped"}, []) == "skipped"
     assert bucket({"status": "completed", "conclusion": "neutral"}, []) == "skipped"
     assert bucket({"status": "in_progress", "conclusion": None}, []) == "running"
-    result = {"since": "x", "repos": 2, "expected": 4,
+    result = {"since": "x", "repos": 2, "expected": 4, "seen": 4,
               "could_not_start": ["a 1#51778991235 5d740b83a84520f5fc841510ef7b38dde08017fe failure"],
               "failed": [], "passed": 3, "skipped": 1, "cancelled": 2, "running": 0,
               "not_read": [("b#2", "HTTP 404")], "truncated": [{}], "problems": []}
     lines = render(result)
+    assert "in 2 repo(s) of 4 listed" in lines[0], lines[0]
     assert lines[1].startswith("::warning title=Could not start::"), lines
     assert "5d740b83a84520f5fc841510ef7b38dde08017fe" in lines[1], "the sha is not shortened"
     assert "passed 3, skipped 1, cancelled 2" in lines[-1], lines[-1]
