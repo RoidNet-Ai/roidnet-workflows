@@ -303,6 +303,7 @@ def lib_text(root):
 
 def lib_scan(root):
     keys_write, keys_read, fields, counter_pairs = {}, {}, set(), set()
+    blob_fields = set()
     increments = set()
     paths = glob.glob(os.path.join(root, "lib", "**", "*.dart"), recursive=True)
     # Key constants are declared wherever their owner lives, so a per-file table
@@ -345,6 +346,25 @@ def lib_scan(root):
                     "file": rel, "line": src[:m.start()].count("\n") + 1, "expr": "remove"})
         fields.update(m.group(1) for m in FIELD_READ.finditer(src))
         fields.update(m.group(1) for m in FIELD_ARG.finditer(src))
+        # The keys the app itself puts inside a blob it encodes. A harness that
+        # builds the inner maps programmatically - looping over real question ids -
+        # writes a value the resolver cannot fold to a literal, and the reader that
+        # called every such value fabricated also called the app's own writer
+        # fabricated: realestateprep seeds attempts/correct/missedStreak, which
+        # app_state.dart writes in the same encoded map, and the gate failed main
+        # for it. The authority is the app's own encoder, so read its keys here.
+        for m in re.finditer(r"jsonEncode\s*\(", src):
+            inner, _ = balanced(src, m.end() - 1)
+            brace = inner.find("{")
+            if brace < 0:
+                continue
+            body, _ = balanced(inner, brace, "{", "}")
+            for k, _v in parse_map(body):
+                kk = k.strip()
+                if len(kk) >= 2 and kk[0] == kk[-1] and kk[0] in ("'", '"'):
+                    kk = kk[1:-1]
+                if re.fullmatch(r"[A-Za-z_]\w*", kk):
+                    blob_fields.add(kk)
         # A field name can be held in a constant: flags[kDueDateKey] is a read of
         # 'due_date'. Only a constant actually used as an index counts - treating
         # every string constant as a field name hides a dead key that happens to
@@ -369,7 +389,7 @@ def lib_scan(root):
             if per_day and per_item:
                 counter_pairs.add((per_day[0], per_item[0][0]))
     templates = {k for k in keys_write if "$" in k}
-    return keys_write, keys_read, fields, counter_pairs, increments, templates
+    return keys_write, keys_read, fields, counter_pairs, increments, templates, blob_fields
 
 
 def as_dict(value):
@@ -379,7 +399,7 @@ def as_dict(value):
 
 
 def check(root):
-    keys_write, keys_read, fields, counter_pairs, increments, templates = lib_scan(root)
+    keys_write, keys_read, fields, counter_pairs, increments, templates, blob_fields = lib_scan(root)
     seeds = seed_maps(root)
     repo = os.path.basename(root.rstrip("/"))
     findings = []
@@ -445,7 +465,8 @@ def check(root):
                         # generates those keys itself, so they are ids, not
                         # schema, and a seed naming ids is reachable.
                         continue
-                    if fv[0] == "dynamic" and writes_blob and not (language_key or re.search(r"(?i)locale|lang", f)):
+                    if (fv[0] == "dynamic" and writes_blob and f not in blob_fields
+                            and not (language_key or re.search(r"(?i)locale|lang", f))):
                         findings.append({"class": "computed_seed", "key": key + "." + f, "where": where,
                                          "detail": "the harness computes %r itself (%r); the app never produces it"
                                                    % (f, fv[1])})
@@ -480,6 +501,11 @@ LIB_REC = (
     "  await _save(); } }\n"
 )
 
+LIB_BLOB = (
+    "class S { Future<void> save() => _p.setString('p',"
+    " jsonEncode({'attempts': s.attempts, 'daily': s.daily})); }\n"
+)
+
 FIXTURES = {
     "clean": ("class S { Future<void> setLocale(String v) => _p.setString('locale', v); }\n",
               "void main(){ SharedPreferences.setMockInitialValues({'locale': 'ar'}); }\n", "clean"),
@@ -490,6 +516,19 @@ FIXTURES = {
     "invented": (LIB_REC,
                  "void main(){ SharedPreferences.setMockInitialValues({'p': jsonEncode({'attempts': {'a': 1}, 'daily': {'d': 1}, 'ghost': 3})}); }\n",
                  "invented_field"),
+    # A harness that builds the inner maps itself is not fabricating them: the app's
+    # own encoder writes those fields (realestateprep's app_state.dart encodes
+    # attempts/correct/missedStreak and the seed computes all three). The gate must
+    # still refuse a computed field the app's encoder never writes, which is the
+    # fixture below it - otherwise the widening would be a gate that proves nothing.
+    "computed_nested_ok": (LIB_BLOB,
+                           "void main(){ final demo = {'a': 1};"
+                           " SharedPreferences.setMockInitialValues({'p': jsonEncode({'attempts': demo, 'daily': {'d': 1}})}); }\n",
+                           "clean"),
+    "computed_nested_ghost": (LIB_BLOB,
+                              "void main(){ final demo = {'a': 1};"
+                              " SharedPreferences.setMockInitialValues({'p': jsonEncode({'attempts': demo, 'ghost': demo})}); }\n",
+                              "computed_seed"),
     "contradiction": (LIB_REC,
                       "void main(){ SharedPreferences.setMockInitialValues({'p': jsonEncode({'attempts': {'a': 1, 'b': 1, 'c': 1}, 'daily': {'d': 1}})}); }\n",
                       "contradiction"),
