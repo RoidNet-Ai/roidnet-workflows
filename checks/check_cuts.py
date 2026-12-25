@@ -38,6 +38,13 @@ import importlib.util
 import os
 import sys
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, '..', '.github', 'scripts'),):
+    if os.path.isfile(os.path.join(_cand, 'frame_paths.py')):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+import frame_paths  # noqa: E402  (states where the frames live)
+
 import numpy as np
 from PIL import Image
 
@@ -177,9 +184,19 @@ def main(argv):
     for line in allbad:
         print('CUT ' + line)
     for repo in unmeasured:
-        print('CUT-NOT-MEASURED %s: store frames are committed but tools/set_config.py '
-              'is missing or declares no FRAMES, so no row was checked here'
-              % os.path.basename(os.path.abspath(repo)))
+        # Recorded as well as printed: a not-measurable line that nobody counts is
+        # silence with better manners, so the run summary carries it beside the
+        # pass count.
+        found = frame_paths.sets(repo, 'shipping') + frame_paths.sets(repo, 'capture')
+        n = 0
+        for _label, d in found:
+            for _r, _d, names in os.walk(os.path.join(repo, d)):
+                n += sum(1 for f in names if f.lower().endswith('.png'))
+        print(frame_paths.note_not_measurable(
+            'check_cuts', os.path.basename(os.path.abspath(repo)),
+            '%d frame(s) in %s' % (n, ', '.join(sorted({d for _l, d in found})) or 'none'),
+            'reads store/screenshots/tools/set_config.py for the cut rows, and this repo '
+            'has none that declares FRAMES'))
     if total:
         note = ''
     elif unmeasured:
