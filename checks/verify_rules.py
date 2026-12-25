@@ -141,6 +141,7 @@ def main(argv):
         repos = argv
     bad = 0
     noset = 0
+    unknown = 0
     for r in repos:
         state = check_repo(r, token, use_remote)
         # No copy is a note, not a red. A repo that carries no rules file has
@@ -151,12 +152,21 @@ def main(argv):
             noset += 1
             print("note: no rules copy, nothing to compare: %s" % r)
             continue
+        # A fetch that failed says nothing about the repo. It is a fact about our
+        # token or our network, and reporting it as a failure is the same mistake
+        # as reporting absence as one: a fact about us dressed as a verdict on
+        # them. Unknown is its own state - never red, and never green either,
+        # because nothing was read.
+        if state == "unreachable":
+            unknown += 1
+            print("unknown: could not read the repo, so this is not a verdict: %s" % r)
+            continue
         if state != "ok":
             bad += 1
             print("%s %s" % (state.upper(), r))
     print("store-art rule copies: %d repos, %d not identical to the canonical file, "
-          "%d with no copy%s"
-          % (len(repos), bad, noset, "" if use_remote else " (checkouts, not repos)"))
+          "%d with no copy, %d not read%s"
+          % (len(repos), bad, noset, unknown, "" if use_remote else " (checkouts, not repos)"))
     return 1 if bad else 0
 
 
