@@ -293,3 +293,56 @@ unit tests rather than capture harnesses, so they were never frame defects. The
 empirical answer arrives with giftplanner's next capture: if its frames come back
 byte-identical the removal was free, and if they move, the reader was wrong and
 one render said so.
+
+## 10. A frame that could not be measured is not a clean frame
+
+Three outcomes, three different outputs. A frame measured clean stays. A frame measured with a cut
+is re-cut or deleted. A frame that could not be measured keeps its pixels, is marked `UNVERIFIED`,
+and fails the run. The middle case must never be reported as the first: "14 of 15 pass" is a
+sentence that names what was measured, not what was skipped.
+
+Why it is a rule and not a preference, from 25 December:
+- the composer's ink rule is `luma < 200`, and the row icons in these apps are luma 216. A gap in
+  ink can hold five rows of the next icon, so "no ink at the edge" answered a question nobody asked.
+  The container question - does the surface under the last row close - is a pixel test on the last
+  twelve rows plus an eye on the frame.
+- three of five real cuts that day were content *continuing* past the edge, which a line test
+  passes. A check that only asks "is the last row complete" reports them clean.
+- two absence claims were nearly made on one source. An absence needs two: the git tree for a path,
+  pagination to exhaustion for a list, and the method named in the sentence.
+- the same day, an Arabic frame was reported fixed from a composite panel in which the next panel's
+  heading sat where the frame's bottom edge should have been. The rule that catches it: read the
+  committed png, find the last row inside the card that carries text, name that text, and count the
+  paper under it. A heading or a title as the last text means the frame is not fixed.
+
+Scriptable: the twelve-row pixel strip and the paper count under the last text row, per frame, in
+both languages, on the committed file rather than the render. Not scriptable: whether the last text
+is a heading, a title or a finished sentence - which is why the count and the name are reported
+together.
+
+## 11. A render is not proof until it repeats
+
+One render proves a frame was drawn once. It does not prove the frame is what the config produces,
+and it does not prove it is not damaged.
+
+Incident, 25 December, menopausetracker: a full render drew `app-store/ar/03` with a white block
+below the card - about card-width, flush to the canvas's bottom edge, on the frame's own background.
+The frame's config had not been touched in that run. The same config re-rendered byte-identical to
+the committed frame, and six narrower runs of the same five frames were identical to it too. One
+glitch in three full renders, so far.
+
+Cause: `chrome --headless=new --screenshot` with `--virtual-time-budget=1500` takes the picture when
+*virtual* time expires, which does not wait for an image decode or a compositor paint. A layer that
+has not painted is simply absent from the picture. A white block is visible and got caught. The same
+fault dropping a text layer produces a frame that is missing a line and looks like a perfectly
+legitimate crop - that is the version that ships.
+
+What to do:
+- the composer passes `--run-all-compositor-stages-before-draw`, which forces every compositor stage
+  to finish before the screenshot. Proved frame-neutral on the full set: byte-identical to the
+  committed frames with and without it.
+- a set that will ship is rendered three times, and all three must be byte-identical.
+- bytes are not the whole test: the number of text rows per frame must also be identical across the
+  three runs, because a dropped text layer changes the count without changing the rest.
+- a run that disagrees with the others is discarded, not committed, and the frame it disagreed on is
+  named in the report.
