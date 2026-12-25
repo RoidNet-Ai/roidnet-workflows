@@ -23,6 +23,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 try:
@@ -71,34 +72,48 @@ def repos(org, tok, only):
         page += 1
 
 
+def one_repo(org, name, since, tok):
+    """Every run of one repo in the window, already classified."""
+    could_not_start, failed, not_read, passed = [], [], [], 0
+    data, err = api("/repos/%s/%s/actions/runs?created=%%3E%%3D%s&per_page=100"
+                    % (org, name, since), tok)
+    if err:
+        return [], [], 0, [(name, err)]
+    runs = (data or {}).get("workflow_runs", [])
+    for run in runs:
+        if run.get("conclusion") in QUIET:
+            passed += 1
+            continue
+        jobs, err = api("/repos/%s/%s/actions/runs/%s/jobs" % (org, name, run["id"]), tok)
+        if err:
+            not_read.append(("%s#%s" % (name, run["id"]), err))
+            continue
+        state = classify(run, (jobs or {}).get("jobs") or [])
+        label = "%s %s#%s %s %s" % (name, run["run_number"], run["id"],
+                                    run["head_sha"][:7], run["conclusion"])
+        if state == "could-not-start":
+            could_not_start.append(label)
+        elif state == "failed":
+            failed.append(label)
+        elif state == "passed":
+            passed += 1
+    return could_not_start, failed, passed, not_read
+
+
 def audit(org, hours, tok, only=None):
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     names, problems = repos(org, tok, only)
-    could_not_start, failed, passed, not_read = [], [], 0, []
-    for name in names:
-        data, err = api("/repos/%s/%s/actions/runs?created=%%3E%%3D%s&per_page=100"
-                        % (org, name, since), tok)
-        if err:
-            not_read.append((name, err))
-            continue
-        runs = (data or {}).get("workflow_runs", [])
-        for run in runs:
-            if run.get("conclusion") in QUIET:
-                passed += 1
-                continue
-            jobs, err = api("/repos/%s/%s/actions/runs/%s/jobs" % (org, name, run["id"]), tok)
-            if err:
-                not_read.append(("%s#%s" % (name, run["id"]), err))
-                continue
-            state = classify(run, (jobs or {}).get("jobs") or [])
-            label = "%s %s#%s %s %s" % (name, run["run_number"], run["id"],
-                                        run["head_sha"][:7], run["conclusion"])
-            if state == "could-not-start":
-                could_not_start.append(label)
-            elif state == "failed":
-                failed.append(label)
-            elif state == "passed":
-                passed += 1
+    could_not_start, failed, not_read = [], [], []
+    passed = 0
+    # Eight at a time: 85 repos one after another is two minutes of waiting for a
+    # report that should arrive with the morning, and the API is happy with this.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for cns, bad, ok, missed in pool.map(
+                lambda n: one_repo(org, n, since, tok), names):
+            could_not_start.extend(cns)
+            failed.extend(bad)
+            passed += ok
+            not_read.extend(missed)
     return {
         "since": since,
         "repos": len(names),
