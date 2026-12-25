@@ -189,6 +189,20 @@ def repo_name(root):
 
 # --- the rule --------------------------------------------------------------
 
+# A seam's own plumbing, wherever the seam lives. The exemption used to be the one
+# path lib/core/clock.dart, so an app that put its clock in lib/ui/clock.dart - the
+# shape the kit documents - was flagged for having adopted the seam at all, and
+# migrainediary was: its own `static DateTime Function() _now = DateTime.now` read
+# as a violation. A rule that reds the fix cannot reach zero, which is why this is
+# a property of the line rather than a path somebody has to know.
+SEAM_PLUMBING = re.compile(r"(?:\?\?\s*DateTime\.now\(\)|=+\s*DateTime\.now\s*;)")
+
+
+def is_seam_plumbing(line):
+    """True for the default and fallback of a clock, false for a read."""
+    return bool(SEAM_PLUMBING.search(line))
+
+
 def judge(root, mode="auto", verbose=False):
     """(verdict, live reads, exempt reads, goldens, repo name).
 
@@ -201,7 +215,10 @@ def judge(root, mode="auto", verbose=False):
     live, exempt = [], []
     for rel in dart_files(root, "lib"):
         for n, line in reads(os.path.join(root, rel)):
-            (exempt if rel == SEAM else live).append((rel, n, line))
+            if rel == SEAM or is_seam_plumbing(line):
+                exempt.append((rel, n, line))
+            else:
+                live.append((rel, n, line))
     if not live:
         return "clean", [], exempt, goldens, name
     if mode == "audit":
