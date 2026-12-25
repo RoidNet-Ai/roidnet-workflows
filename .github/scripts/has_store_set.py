@@ -8,6 +8,7 @@ failing it for that is a red nobody caused - rubricmaker went red for it this
 morning. This is the same set-of-places verify_check_frames.py already knows, so the
 two cannot disagree about what a store set is.
 """
+import glob
 import os
 import sys
 
@@ -29,6 +30,17 @@ FRAME_ROOTS = (os.path.join("store", "screenshots"),
                os.path.join("store", "apple"),
                os.path.join("fastlane", "screenshots"))
 
+# The Play layout carries a language segment, so it cannot be a fixed path: the
+# frames live at fastlane/metadata/android/<lang>/images/phoneScreenshots. On 25
+# December this was the difference between 29 public repos with a store set and
+# 42: 1,163 shopper-visible frames across 42 public repos were outside every frame
+# gate, not because anyone decided they should be, but because a path in a list
+# was wrong and the check reported the absence as clean.
+FRAME_GLOBS = (os.path.join("fastlane", "metadata", "*", "images",
+                            "phoneScreenshots"),
+               os.path.join("fastlane", "metadata", "*", "*", "images",
+                            "phoneScreenshots"))
+
 
 def _pngs(path):
     for _root, _dirs, names in os.walk(path):
@@ -45,8 +57,10 @@ def frame_dirs(root):
     it both a parent and its child would count every frame twice.
     """
     found = []
-    for rel in FRAME_ROOTS:
-        d = os.path.join(root, rel)
+    candidates = [os.path.join(root, rel) for rel in FRAME_ROOTS]
+    for pattern in FRAME_GLOBS:
+        candidates += sorted(glob.glob(os.path.join(root, pattern)))
+    for d in candidates:
         if not os.path.isdir(d) or not _pngs(d):
             continue
         if any(d == p or d.startswith(p + os.sep) for p in found):
