@@ -9,14 +9,27 @@ page, and only if someone opened it. This walks the org's recent runs and report
 a run with an empty jobs list as could-not-start, separately from a run that ran
 and failed - the same distinction as unreachable versus drifted in verify_rules.
 
+Four things it will not do, each of them a way the answer could look complete and
+not be:
+
+  * call a cancelled, skipped, neutral or stale run a pass. It is none of them,
+    and it is counted on its own line.
+  * read one page of a busy repo and stop. Runs are paged until a short page, and
+    a repo still full at the cap is reported as truncated rather than counted.
+  * shorten a commit to seven characters. A report gets quoted; a full sha does
+    not need to be guessed at.
+  * treat "the repos this token can see" as the org. The org's own count is
+    compared against what was listed, and the difference is reported as repos
+    this token could not read - names unknown, which is the point.
+
     run_audit.py --org RoidNet-Ai --hours 26
     run_audit.py --org RoidNet-Ai --repos mileagetracker,attendance
     run_audit.py --selftest
 
-Needs a token that can read Actions across the org: GITHUB_TOKEN from inside one
-repo cannot see another repo's runs, so the scheduled workflow reads
-secrets.FLEET_READ_TOKEN and says so plainly when it is absent. A run it could
-not read is counted as not-read, never as passed.
+Needs a token that can read Actions across the org. It is meant to run from the
+agent side with the org token from the vault, not from a repository secret: a
+secret readable by every workflow in the repo a thousand callers point at is a
+fleet-wide credential in the least private place available.
 """
 import json
 import os
@@ -26,13 +39,9 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-try:
-    from check_workflows import classify
-except ImportError:  # run from somewhere else
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from check_workflows import classify
-
-QUIET = ("success", "neutral", "skipped", "cancelled", "stale")
+PAGES = 10          # 1,000 runs per repo; past this the repo is called truncated
+QUIET = {"success": "passed", "neutral": "skipped", "skipped": "skipped",
+         "stale": "skipped", "cancelled": "cancelled"}
 
 
 def token():
@@ -56,79 +65,103 @@ def api(path, tok):
         return None, str(e)
 
 
+def bucket(run, jobs):
+    """One run's state, and never a pass it did not earn."""
+    if run.get("status") != "completed":
+        return "running"
+    conclusion = run.get("conclusion")
+    if conclusion in QUIET:
+        return QUIET[conclusion]
+    if conclusion == "failure":
+        return "could-not-start" if not jobs else "failed"
+    return "failed"  # timed_out, action_required, startup_failure
+
+
+def org_size(org, tok):
+    data, err = api("/orgs/%s" % org, tok)
+    if err:
+        return None, err
+    return (data.get("public_repos") or 0) + (data.get("total_private_repos") or 0), None
+
+
 def repos(org, tok, only):
     if only:
         return list(only), []
     found, problems, page = [], [], 1
-    while True:
+    while page <= 20:
         data, err = api("/orgs/%s/repos?per_page=100&page=%d" % (org, page), tok)
         if err:
-            problems.append("%s: %s" % (org, err))
+            problems.append("listing page %d: %s" % (page, err))
             return found, problems
         batch = data or []
         found.extend(r["name"] for r in batch if not r.get("archived"))
         if len(batch) < 100:
             return found, problems
         page += 1
+    problems.append("listing stopped at %d pages" % 20)
+    return found, problems
 
 
 def one_repo(org, name, since, tok):
-    """Every run of one repo in the window, already classified."""
-    could_not_start, failed, not_read, passed = [], [], [], 0
-    data, err = api("/repos/%s/%s/actions/runs?created=%%3E%%3D%s&per_page=100"
-                    % (org, name, since), tok)
-    if err:
-        return [], [], 0, [(name, err)]
-    runs = (data or {}).get("workflow_runs", [])
-    for run in runs:
-        if run.get("conclusion") in QUIET:
-            passed += 1
-            continue
-        jobs, err = api("/repos/%s/%s/actions/runs/%s/jobs" % (org, name, run["id"]), tok)
+    """Every run of one repo in the window, bucketed. Pages until a short page."""
+    out = {"could-not-start": [], "failed": [], "passed": 0, "skipped": 0,
+           "cancelled": 0, "running": 0, "not-read": [], "truncated": False}
+    page = 1
+    while page <= PAGES:
+        data, err = api("/repos/%s/%s/actions/runs?created=%%3E%%3D%s&per_page=100&page=%d"
+                        % (org, name, since, page), tok)
         if err:
-            not_read.append(("%s#%s" % (name, run["id"]), err))
-            continue
-        state = classify(run, (jobs or {}).get("jobs") or [])
-        label = "%s %s#%s %s %s" % (name, run["run_number"], run["id"],
-                                    run["head_sha"][:7], run["conclusion"])
-        if state == "could-not-start":
-            could_not_start.append(label)
-        elif state == "failed":
-            failed.append(label)
-        elif state == "passed":
-            passed += 1
-    return could_not_start, failed, passed, not_read
+            out["not-read"].append((name, err))
+            return out
+        runs = (data or {}).get("workflow_runs", [])
+        for run in runs:
+            state = bucket(run, None)
+            if state in ("failed", "could-not-start"):
+                jobs, jerr = api("/repos/%s/%s/actions/runs/%s/jobs" % (org, name, run["id"]), tok)
+                if jerr:
+                    out["not-read"].append(("%s#%s" % (name, run["id"]), jerr))
+                    continue
+                state = bucket(run, (jobs or {}).get("jobs") or [])
+            if state in ("could-not-start", "failed"):
+                out[state].append("%s %s#%s %s %s" % (name, run["run_number"], run["id"],
+                                                      run["head_sha"], run["conclusion"]))
+            else:
+                out[state] += 1
+        if len(runs) < 100:
+            return out
+        page += 1
+    out["truncated"] = True
+    return out
 
 
 def audit(org, hours, tok, only=None):
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     names, problems = repos(org, tok, only)
-    could_not_start, failed, not_read = [], [], []
-    passed = 0
+    expected, size_err = (None, None) if only else org_size(org, tok)
+    result = {"since": since, "repos": len(names), "expected": expected,
+              "could_not_start": [], "failed": [], "passed": 0, "skipped": 0,
+              "cancelled": 0, "running": 0, "not_read": [], "truncated": [],
+              "problems": problems}
+    if size_err:
+        result["problems"].append("org size: %s" % size_err)
     # Eight at a time: 85 repos one after another is two minutes of waiting for a
-    # report that should arrive with the morning, and the API is happy with this.
+    # report that should arrive with the morning.
     with ThreadPoolExecutor(max_workers=8) as pool:
-        for cns, bad, ok, missed in pool.map(
-                lambda n: one_repo(org, n, since, tok), names):
-            could_not_start.extend(cns)
-            failed.extend(bad)
-            passed += ok
-            not_read.extend(missed)
-    return {
-        "since": since,
-        "repos": len(names),
-        "could_not_start": could_not_start,
-        "failed": failed,
-        "passed": passed,
-        "not_read": not_read,
-        "problems": problems,
-    }
+        for one in pool.map(lambda n: one_repo(org, n, since, tok), names):
+            result["could_not_start"].extend(one["could-not-start"])
+            result["failed"].extend(one["failed"])
+            result["not_read"].extend(one["not-read"])
+            for key in ("passed", "skipped", "cancelled", "running"):
+                result[key] += one[key]
+            if one["truncated"]:
+                result["truncated"].append(one)
+    return result
 
 
 def render(result):
     """The report as lines, so the selftest can check it without printing it.
 
-    A selftest that prints a sample report into a CI log is a false reading of the
+    A selftest that prints a sample report into a log is a false reading of the
     very thing this audit exists to stop: a number that looks measured and is not.
     """
     lines = ["runs since %s across %d repo(s)" % (result["since"], result["repos"])]
@@ -140,9 +173,16 @@ def render(result):
         lines.append("::notice title=Not read::%s: %s" % (name, why))
     for why in result["problems"]:
         lines.append("::error::%s" % why)
-    lines.append("could-not-start %d, failed %d, passed %d, not read %d"
-                 % (len(result["could_not_start"]), len(result["failed"]),
-                    result["passed"], len(result["not_read"])))
+    unreadable = ""
+    if result.get("expected") and result["expected"] > result["repos"]:
+        unreadable = ", %d repo(s) this token cannot see (names unknown)" % (
+            result["expected"] - result["repos"])
+    if result["truncated"]:
+        unreadable += ", %d repo(s) truncated at %d pages" % (len(result["truncated"]), PAGES)
+    lines.append("could-not-start %d, failed %d, passed %d, skipped %d, cancelled %d, "
+                 "not read %d%s"
+                 % (len(result["could_not_start"]), len(result["failed"]), result["passed"],
+                    result["skipped"], result["cancelled"], len(result["not_read"]), unreadable))
     return lines
 
 
@@ -152,27 +192,31 @@ def report(result):
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:
-            fh.write("### Runs\n\n**could-not-start %d**, failed %d, passed %d, not read %d\n\n"
-                     % (len(result["could_not_start"]), len(result["failed"]),
-                        result["passed"], len(result["not_read"])))
-            for label in result["could_not_start"]:
-                fh.write("- could not start: `%s`\n" % label)
+            fh.write("### Runs\n\n%s\n" % render(result)[-1])
 
 
 def selftest():
     empty = {"status": "completed", "conclusion": "failure"}
-    assert classify(empty, []) == "could-not-start"
-    assert classify(empty, [{"name": "check"}]) == "failed"
-    assert classify({"status": "completed", "conclusion": "success"}, []) == "passed"
-    assert classify({"status": "in_progress", "conclusion": None}, []) == "running"
-    result = {"since": "x", "repos": 2, "could_not_start": ["a#1 51778991235 5d740b8 failure"],
-              "failed": [], "passed": 3, "not_read": [("b#2", "HTTP 404")], "problems": []}
+    assert bucket(empty, []) == "could-not-start"
+    assert bucket(empty, [{"name": "check"}]) == "failed"
+    assert bucket({"status": "completed", "conclusion": "success"}, []) == "passed"
+    assert bucket({"status": "completed", "conclusion": "cancelled"}, []) == "cancelled"
+    assert bucket({"status": "completed", "conclusion": "skipped"}, []) == "skipped"
+    assert bucket({"status": "completed", "conclusion": "neutral"}, []) == "skipped"
+    assert bucket({"status": "in_progress", "conclusion": None}, []) == "running"
+    result = {"since": "x", "repos": 2, "expected": 4,
+              "could_not_start": ["a 1#51778991235 5d740b83a84520f5fc841510ef7b38dde08017fe failure"],
+              "failed": [], "passed": 3, "skipped": 1, "cancelled": 2, "running": 0,
+              "not_read": [("b#2", "HTTP 404")], "truncated": [{}], "problems": []}
     lines = render(result)
     assert lines[1].startswith("::warning title=Could not start::"), lines
-    assert lines[-1] == "could-not-start 1, failed 0, passed 3, not read 1", lines
-    print("run audit self-test: an empty jobs list is could-not-start and never failed, "
-          "a run that ran and failed is separate, and a run that could not be read is "
-          "counted as not read rather than as passed")
+    assert "5d740b83a84520f5fc841510ef7b38dde08017fe" in lines[1], "the sha is not shortened"
+    assert "passed 3, skipped 1, cancelled 2" in lines[-1], lines[-1]
+    assert "2 repo(s) this token cannot see" in lines[-1], lines[-1]
+    assert "1 repo(s) truncated" in lines[-1], lines[-1]
+    print("run audit self-test: could-not-start needs an empty jobs list, cancelled and "
+          "skipped are their own counts and never a pass, the sha is whole, and both a repo "
+          "the token cannot see and a truncated repo are reported rather than dropped")
     return 0
 
 
