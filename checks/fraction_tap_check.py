@@ -21,6 +21,7 @@ Usage:
   fraction_tap_check.py <file> [<file> ...]        scan these files
   fraction_tap_check.py --repo DIR                 scan DIR for capture walks
   fraction_tap_check.py --selftest                 prove the checker
+  fraction_tap_check.py --repo DIR --warn          report and never fail (first run)
 
 Exit 0 = clean, 1 = a fraction tap was found, 2 = usage.
 
@@ -101,6 +102,8 @@ def main(argv):
               and not scan(good))
         print('selftest %s' % ('ok' if ok else 'FAILED'))
         return 0 if ok else 1
+    warn = '--warn' in argv
+    argv = [a for a in argv if a != '--warn']
     name = None
     if len(argv) >= 3 and argv[1] == '--repo':
         root = argv[2]
@@ -142,7 +145,14 @@ def main(argv):
         if not hits and key in allow:
             stale.append(key)
     for f in failures:
-        print('FRACTION TAP: ' + f)
+        if warn:
+            # A warning annotation, because a step with continue-on-error is
+            # invisible in the API: it cannot be told from a passed step. The
+            # first fleet run reports, it does not block, and the count comes from
+            # these lines.
+            print('::warning title=Fraction tap::' + f)
+        else:
+            print('FRACTION TAP: ' + f)
     for s in stale:
         print('ALLOWLIST STALE: %s no longer has a fraction tap; remove it from %s'
               % (s, ALLOW))
@@ -150,6 +160,10 @@ def main(argv):
         print('%d fraction tap(s), %d stale allowlist entr(y/ies). A tap by '
               'fraction cannot fail, so it is a step whose success is assumed.'
               % (len(failures), len(stale)))
+        if warn:
+            print('WARN ONLY on this run: reported, not blocked. Classify every hit '
+                  'as a real fallback or a false positive, then flip it.')
+            return 0
         return 1
     print('no fraction taps in %d file(s)' % len(files))
     return 0
