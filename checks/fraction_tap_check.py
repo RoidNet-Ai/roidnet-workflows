@@ -24,9 +24,11 @@ Usage:
 
 Exit 0 = clean, 1 = a fraction tap was found, 2 = usage.
 
-The allowlist is checks/fraction_tap_allow.txt: one path per line, # comments.
-It only shrinks. An entry whose file no longer offends is itself a failure, so
-the list cannot quietly become a place where defects go to be forgotten.
+The allowlist is checks/fraction_tap_allow.txt: one `<repo>/<path>` per line,
+with optional `:lines` for the reader (matching ignores line numbers, so a line
+that moves does not resurrect a false red). It only shrinks. An entry whose file
+no longer offends is itself a failure, so the list cannot quietly become a place
+where defects go to be forgotten.
 """
 import os
 import re
@@ -37,7 +39,18 @@ import tempfile
 PATTERNS = [
     re.compile(r'input tap\s+\$\(\(', ),          # adb shell input tap $((W*95/100)) ...
     re.compile(r'tap_frac\b'),
-    re.compile(r'input tap\s+\$\(\s*W\s*\*'),
+    re.compile(r'input tap\s+\$\s*W\s*\*'),
+    # The same fallback spelled through python rather than shell arithmetic:
+    #   adb shell input tap $(python3 -c "print(int($w*$fx))") $(python3 -c ...)
+    # One repo writes it this way, and a pattern that only knows W*fx/100 finds
+    # three of the four and calls the fleet clean with a live fallback in it.
+    re.compile(r'print\(\s*int\(\s*\$'),
+    # And the bare absolute pair: a helper that takes x,y from its caller and taps
+    # them when the label is not found, spelled `input tap $fx $fy` and logged as
+    # `tapping $fx,$fy`. Three spellings in the fleet; a pattern that knows one of
+    # them declares a clean fleet with live fallbacks in it.
+    re.compile(r'input tap\s+\$\{?[A-Za-z_]+\}?\s+\$\{?[A-Za-z_]+\}?'),
+    re.compile(r'tapping\s+\$fx\s*,\s*\$fy'),
 ]
 # A file only counts as a walk if it also taps something.
 IS_WALK = re.compile(r'input tap|tapw\s|tap_frac')
@@ -56,32 +69,51 @@ def scan(text):
 
 
 def load_allow(root):
-    path = os.path.join(root, ALLOW)
-    if not os.path.exists(path):
+    """{repo/path: lines-as-written} for every allowlisted capture walk.
+
+    Read from the scanned repo when it carries one, otherwise from beside this
+    checker: an app repo has no copy of the allowlist, and the shared checkout
+    does. Without the fallback every app would be told its allowlisted file is a
+    new defect.
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = next((p for p in (os.path.join(root, ALLOW), os.path.join(here, ALLOW))
+                 if os.path.exists(p)), None)
+    if path is None:
         return {}
     out = {}
     for line in open(path, encoding='utf-8'):
         line = line.strip()
-        if line and not line.startswith('#'):
-            out[line] = True
+        if not line or line.startswith('#'):
+            continue
+        key, _, lines = line.partition(':')
+        out[key] = lines
     return out
 
 
 def main(argv):
     if len(argv) >= 2 and argv[1] == '--selftest':
         bad = 'if [ -n "$c" ]; then adb shell input tap $c; else adb shell input tap $((W*95/100)) $((H*6/100)); fi\n'
+        bad_py = 'adb shell input tap $(python3 -c "print(int($w*$fx))") 200\n'
+        bad_abs = 'echo "tapping $fx,$fy"; adb shell input tap $fx $fy\n'
         good = 'if [ -n "$c" ]; then adb shell input tap $c; else echo "no label"; return 1; fi\n'
-        ok = bool(scan(bad)) and not scan(good)
+        ok = (bool(scan(bad)) and bool(scan(bad_py)) and bool(scan(bad_abs))
+              and not scan(good))
         print('selftest %s' % ('ok' if ok else 'FAILED'))
         return 0 if ok else 1
+    name = None
     if len(argv) >= 3 and argv[1] == '--repo':
         root = argv[2]
+        if len(argv) >= 5 and argv[3] == '--name':
+            name = argv[4]
         files = []
         for base, dirs, names in os.walk(root):
             dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules', 'build')]
-            for name in names:
-                if name.endswith(('.sh', '.dart', '.py')):
-                    files.append(os.path.join(base, name))
+            # Not `name`: that is the repo name the allowlist is keyed by, and
+            # reusing it made every key the last file's basename.
+            for fname in names:
+                if fname.endswith(('.sh', '.dart', '.py')):
+                    files.append(os.path.join(base, fname))
     elif len(argv) >= 2:
         root = os.getcwd()
         files = argv[1:]
@@ -89,6 +121,9 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     allow = load_allow(root)
+    # The allowlist is keyed by repo, because one file serves the whole fleet and
+    # every app has a tool/emulator_shots.sh.
+    repo = name or os.path.basename(os.path.abspath(root))
     failures, stale = [], []
     for path in files:
         # The checker names the patterns it looks for, so it matches itself.
@@ -100,11 +135,12 @@ def main(argv):
             continue
         hits = scan(text)
         rel = os.path.relpath(path, root)
-        if hits and rel not in allow:
+        key = '%s/%s' % (repo, rel)
+        if hits and key not in allow:
             for n, line in hits:
                 failures.append('%s:%d: %s' % (rel, n, line))
-        if not hits and rel in allow:
-            stale.append(rel)
+        if not hits and key in allow:
+            stale.append(key)
     for f in failures:
         print('FRACTION TAP: ' + f)
     for s in stale:

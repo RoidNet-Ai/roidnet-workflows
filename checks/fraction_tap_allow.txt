@@ -1,6 +1,23 @@
-# Files still carrying a tap by fraction of the screen instead of a node's rect.
-# One path per line, relative to the repo root.
+# Capture walks that still tap a fraction of the screen instead of a node's rect.
+# One <repo>/<path> per line, with :lines for the reader. Matching is by repo and
+# path: line numbers are documentation, so a line that moves does not resurrect a
+# false red, and a file that is fixed goes stale whether or not the numbers moved.
 #
 # This list only shrinks. The check fails when a file on it no longer offends, so
 # an entry cannot be left behind after the fix - a stale entry is how a list of
 # known defects becomes a list of places where defects are allowed.
+#
+# Seeded 25 December 2026 from a scan by the lane that holds 85 clones, not from
+# the two repos this repo's own CI can see. Coverage of that scan: 78 of 84 repos
+# carry a capture walk; it selects Dart walks by filename and shell walks by
+# `adb input tap`, so a walk that taps another way is invisible to it.
+# Nine fallback sites in five files across four repos, in three spellings: shell
+# arithmetic, python3 print(int($w*$fx)), and a bare absolute pair via tapbox.
+# (The nine is the scan's count; the enumeration behind it lists eight, so the
+# files below are what it pins. The difference changes nothing here because the
+# match is by file - but it is written down rather than rounded away.)
+photo.pdf.scan/tool/emulator_shots.sh:70
+budgetplanner/tool/emulator_shots.sh:41
+islamicquiz/tool/emulator_shots.sh:100,105
+home.cleaning.rotation/tool/emulator_shots.sh:96-97
+home.cleaning.rotation/tool_release.sh:48-49
