@@ -509,6 +509,7 @@ jobs:
           python3 .shared-guard/.github/scripts/empty_state.py --selftest
           python3 .shared-guard/.github/scripts/date_locale.py --selftest
           python3 .shared-guard/.github/scripts/tee_pipefail.py --selftest
+          python3 .shared-guard/.github/scripts/intl_locale_lock.py --selftest
           python3 .shared-guard/store-sheet/checks/price_gate.py --selftest
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
           python3 .shared-guard/.github/scripts/clock_seam.py --selftest
@@ -663,6 +664,23 @@ jobs:
         env:
           TEE_PIPEFAIL: ${{ vars.TEE_PIPEFAIL || 'block' }}
         run: python3 .shared-guard/.github/scripts/tee_pipefail.py . --mode=$TEE_PIPEFAIL
+
+      # The owner rule is Latin digits in every language, and twenty-five
+      # DateFormat calls across the fleet are correct today only because nothing
+      # sets Intl.defaultLocale: the package defaults to en_US, so a bare
+      # DateFormat('yyyy-MM-dd') prints Latin digits whatever the app's language is.
+      #
+      # That holds by accident. One app assigning Intl.defaultLocale for Arabic
+      # turns every one of those calls into Arabic-Indic output in a single commit,
+      # with no code change anywhere near them, and nobody would think to look for
+      # the cause in the app that set it - the digits are checked in the app that
+      # prints them. So this is a red, not a count.
+      - name: Nothing in lib assigns Intl.defaultLocale
+        id: gate-32
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        run: python3 .shared-guard/.github/scripts/intl_locale_lock.py .
 
       # A store seed may name only ids the app's own content has. A seed that
       # invents one counts a question as answered that belongs to nothing: the
