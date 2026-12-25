@@ -20,6 +20,10 @@ import re
 import subprocess
 import sys
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+import frame_paths  # noqa: E402  (states where frames live and how they are drawn)
+
 MANIFEST = "store/art_manifest.txt"
 IMG = re.compile(r"\.(png|jpg|jpeg|webp)$", re.I)
 SHIPS = re.compile(r"^(store/|fastlane/screenshots/|fastlane/metadata/|\.github/store-icons/)")
@@ -98,6 +102,19 @@ def check(root):
         for b in bad:
             print("FAIL " + b)
         print(f"\n{len(bad)} shipping graphic(s) changed without the manifest.")
+        # A generator that draws with system fonts produces different bytes on a
+        # different machine, so a byte difference is not by itself a picture that
+        # changed. Say which of the two this repo can be judged on: the committed
+        # bytes are still compared here, but a re-render claim would be about the
+        # machine rather than the repo.
+        try:
+            vendored, why = frame_paths.fonts_vendored(root)
+        except NameError:
+            vendored, why = True, ""
+        if not vendored:
+            print("note: cannot verify byte-identical output: the generator uses system "
+                  "fonts (%s). A re-render on another machine can change these bytes "
+                  "without changing the picture." % why)
         return 1
     print(f"ok: {checked} shipping graphics match the manifest")
     return 0

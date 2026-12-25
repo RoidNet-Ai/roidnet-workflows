@@ -299,9 +299,11 @@ def main():
         n = sum(len(glob.glob(os.path.join(repo, d, "**", "*.png"), recursive=True))
                 for _label, d in found)
         where = ", ".join(sorted({d for _l, d in found})) or "none"
-        print("n/a  %s  not measurable here: %d frame(s) in %s; this check measures a card "
-              "inside a canvas and reads its insets from store/screenshots/tools, which this "
-              "repo does not have" % (os.path.basename(repo), n, where))
+        print(frame_paths.note_not_measurable(
+            "card_fill", os.path.basename(repo),
+            "%d frame(s) in %s" % (n, where),
+            "measures a card inside a canvas and reads its insets from "
+            "store/screenshots/tools, which this repo does not have"))
         return 0
     profiles, paper = read_repo(repo)
 

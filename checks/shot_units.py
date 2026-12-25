@@ -238,11 +238,14 @@ def main(argv):
                     for _label, d in found)
             where = ", ".join(sorted({d for _l, d in found})) or "none"
             if n:
-                print("n/a  %s  not measurable here: %d frame(s) in %s; this check reads "
-                      "store/screenshots/tools/set_config.py and render.py, which this repo "
-                      "does not have" % (name, n, where))
+                print(frame_paths.note_not_measurable(
+                    "shot_units", name, "%d frame(s) in %s" % (n, where),
+                    "reads store/screenshots/tools/set_config.py and render.py, "
+                    "which this repo does not have"))
             else:
-                print("n/a  %s  not measurable here: no frames in any known layout" % name)
+                print(frame_paths.note_not_measurable(
+                    "shot_units", name, "no frames in any known layout",
+                    "reads store/screenshots/tools/set_config.py and render.py"))
         else:
             print("ok   %s" % name)
     return bad

@@ -10,6 +10,19 @@ caller say which one it is asking: sets(root, "shipping") or sets(root) for any
 kind. A gate that quotes one number and means the other reds a repo for a
 picture it never ships.
 
+BYTES ARE ONLY BYTES ON THE MACHINE THAT DREW THEM. A re-render proves
+reproducibility only where the generator's fonts are vendored. awscloudpractitioner
+draws with system Noto faces from /usr/share/fonts: a clean run on its untouched
+tree rewrites 18 tracked files, both shipping feature graphics among them, with the
+painted count unchanged - the difference is in the drawing, not the content. So a
+byte-identical comparison against that generator is a statement about the machine,
+not about the repo: in CI it becomes a red that fires when the runner image changes,
+or a green that means nothing because the runner happened to match. fonts_vendored()
+answers the question, and a gate that compares bytes should say "cannot verify
+byte-identical output: the generator uses system fonts" rather than report a pass
+or a fail it cannot justify. Same rule as not-measurable, one level down: name what
+you could not measure instead of measuring the environment.
+
 A gate that discovers frames has to know every layout the fleet uses, and the
 copies that get compared against them. When that knowledge lives in each gate
 separately, one gate's list goes stale and the gate reports the absence as
@@ -102,6 +115,66 @@ def kinds(root="."):
     return sorted(present)
 
 
+# Every gate that cannot measure something records it here as well as printing it.
+# A not-measurable line that nobody counts is silence with better manners: the
+# summary step at the end of the run reads this file and puts the count beside the
+# pass count, so "all green" cannot be said while ten repos were never measured.
+NOT_MEASURED = os.environ.get("GATE_NOT_MEASURED", ".gate-not-measured.txt")
+
+
+def note_not_measurable(gate, subject, what, why):
+    """Record a not-measurable result for the run summary, and return the line.
+
+    `what` is what was found (frames and where), `why` is what this gate reads
+    instead. Both go into the file so the summary can name the path each gate
+    looked for, which is the whole difference between an absence that is a fact
+    and an absence that is a defect wearing a green tick.
+    """
+    try:
+        with open(NOT_MEASURED, "a", encoding="utf-8") as fh:
+            fh.write("%s\t%s\t%s\t%s\n" % (gate, subject, what, why))
+    except OSError:
+        pass
+    return ("n/a  %s  not measurable here: %s; this check %s"
+            % (subject, what, why))
+
+
+SYSTEM_FONT_MARKERS = ("/usr/share/fonts", "/usr/local/share/fonts",
+                       "system font", "systemFont", "NotoSans-", "NotoSerif-")
+
+
+def fonts_vendored(root="."):
+    """Whether the frames here are drawn with fonts this repo carries.
+
+    Returns (vendored, why). A generator that reaches into /usr/share/fonts draws
+    different bytes on a different machine, so a comparison of its output proves
+    reproducibility on the machine that drew it and nothing more.
+    """
+    reaches = []
+    # Any generator in the repo, not just the one under store/screenshots/tools:
+    # awscloudpractitioner's is store/make_store_graphics.py, which the narrow
+    # list missed and called vendored.
+    for pattern in ("store/**/*.py", "store/**/*.sh", "tools/**/*.py",
+                    "tool/**/*.py", "scripts/**/*.py", "scripts/**/*.sh"):
+        for path in glob.glob(os.path.join(root, pattern), recursive=True):
+            try:
+                text = open(path, encoding="utf-8", errors="ignore").read()
+            except OSError:
+                continue
+            for marker in SYSTEM_FONT_MARKERS:
+                if marker in text:
+                    reaches.append("%s names %s" % (os.path.relpath(path, root), marker))
+                    break
+    if reaches:
+        return False, "; ".join(sorted(set(reaches)))
+    vendored = (glob.glob(os.path.join(root, "assets", "fonts", "**", "*.ttf"),
+                          recursive=True)
+                + glob.glob(os.path.join(root, "store", "screenshots", "tools", "fonts", "*.ttf")))
+    if vendored:
+        return True, "%d font file(s) carried in the repo" % len(vendored)
+    return True, "no generator in this repo reaches for a system font"
+
+
 def selftest():
     """Both ways: every layout is found, and a fixture is not called shipping.
 
@@ -111,6 +184,8 @@ def selftest():
     """
     import tempfile
 
+    global NOT_MEASURED
+    NOT_MEASURED = os.path.join(tempfile.gettempdir(), "frame_paths-selftest.txt")
     ok = True
     with tempfile.TemporaryDirectory() as root:
         made = []
@@ -138,6 +213,22 @@ def selftest():
         os.makedirs(empty, exist_ok=True)
         if any(p == os.path.relpath(empty, root) for _l, p in sets(root)):
             print("FAIL an empty directory was reported as a set")
+            ok = False
+    # Both ways for the font question too: a generator that names a system font
+    # is not vendored, and one that carries its own is.
+    with tempfile.TemporaryDirectory() as root:
+        tools = os.path.join(root, "store", "screenshots", "tools")
+        os.makedirs(tools, exist_ok=True)
+        gen = os.path.join(tools, "render.py")
+        open(gen, "w").write("FONT = '/usr/share/fonts/truetype/NotoSans-Regular.ttf'\n")
+        if fonts_vendored(root)[0]:
+            print("FAIL a generator naming a system font was called vendored")
+            ok = False
+        open(gen, "w").write("FONT = 'fonts/Almarai-Regular.ttf'\n")
+        os.makedirs(os.path.join(tools, "fonts"), exist_ok=True)
+        open(os.path.join(tools, "fonts", "Almarai-Regular.ttf"), "wb").close()
+        if not fonts_vendored(root)[0]:
+            print("FAIL a generator carrying its own font was called system")
             ok = False
     print("frame_paths selftest: %s" % ("ok" if ok else "FAILED"))
     return 0 if ok else 1
