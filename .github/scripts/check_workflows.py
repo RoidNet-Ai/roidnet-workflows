@@ -8,8 +8,22 @@ That happened on 22 December with ADMOB_APP_ID and blocked 45 apps for four
 minutes. A parse check on the pull request is the gate; a habit is not.
 
     python3 check_workflows.py [paths...]      # defaults to .github/workflows
+    python3 check_workflows.py --selftest
+    python3 check_workflows.py --runs OWNER/REPO [--limit N]   # reads the API
+
+A second thing this refuses, learned the hard way on 25 December: two steps with
+the same `id:` in one job. PyYAML keeps both and the file parses, so this gate
+said ok - and GitHub rejects the whole workflow when it is *called*, which means
+every app's Check failed to start with no job, no log, and a failure in the API
+that looks exactly like a suite that ran and went red. The id was gate-31, held
+by tee_pipefail; the format gate took it too and took the fleet down for twelve
+minutes. So: every step id in every job of every workflow, and a run with no jobs
+is reported as could-not-start rather than as a failure.
 """
+import json
+import os
 import sys
+import urllib.request
 from pathlib import Path
 
 import yaml
@@ -71,10 +85,96 @@ def check(path):
             return "job %r has neither uses: nor steps:" % name
         if steps is not None and not isinstance(steps, list):
             return "job %r has steps: that is not a list" % name
+        ids = [st.get("id") for st in steps or [] if isinstance(st, dict) and st.get("id")]
+        repeated = sorted({i for i in ids if ids.count(i) > 1})
+        if repeated:
+            return ("job %r uses step id %s more than once - GitHub rejects the whole "
+                    "workflow when it is called, and every caller then fails with no job "
+                    "and no log" % (name, ", ".join(repr(i) for i in repeated)))
     return ""
 
 
+def classify(run, jobs):
+    """A failure is not always a failure: no jobs means it never started."""
+    if run.get("status") != "completed":
+        return "running"
+    if run.get("conclusion") in (None, "success"):
+        return "passed" if run.get("conclusion") == "success" else "running"
+    if not jobs:
+        return "could-not-start"
+    return "failed"
+
+
+def selftest():
+    import tempfile
+
+    def write(text):
+        d = tempfile.mkdtemp()
+        p = Path(d) / "w.yml"
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    good = write("on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n"
+                 "      - id: one\n        run: true\n      - id: two\n        run: true\n")
+    dup = write("on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n"
+                "      - id: one\n        run: true\n      - id: one\n        run: true\n")
+    across = write("on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n"
+                   "      - id: one\n        run: true\n  b:\n    runs-on: ubuntu-latest\n"
+                   "    steps:\n      - id: one\n        run: true\n")
+    assert check(good) == "", check(good)
+    assert "more than once" in check(dup), check(dup)
+    assert check(across) == "", "the same id in two jobs is legal: %s" % check(across)
+
+    empty = {"status": "completed", "conclusion": "failure"}
+    assert classify(empty, []) == "could-not-start"
+    assert classify(empty, [{"name": "check"}]) == "failed"
+    assert classify({"status": "completed", "conclusion": "success"}, []) == "passed"
+    print("workflow self-test: a duplicate step id in one job is refused, the same id in "
+          "two jobs is fine, and a run with no jobs reads as could-not-start rather than "
+          "as failed")
+    return 0
+
+
+def api(path):
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if not token:
+        print("::error::no GITHUB_TOKEN, so no run can be read")
+        return None
+    req = urllib.request.Request("https://api.github.com" + path)
+    req.add_header("Authorization", "Bearer " + token)
+    req.add_header("Accept", "application/vnd.github+json")
+    with urllib.request.urlopen(req, timeout=30) as fh:
+        return json.load(fh)
+
+
+def runs(argv):
+    repo = argv[argv.index("--runs") + 1]
+    limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else 20
+    data = api("/repos/%s/actions/runs?per_page=%d" % (repo, limit))
+    if data is None:
+        return 2
+    could_not_start = []
+    failed = []
+    for run in data.get("workflow_runs", []):
+        jobs = api("/repos/%s/actions/runs/%s/jobs" % (repo, run["id"])) or {}
+        state = classify(run, jobs.get("jobs") or [])
+        line = "%s #%s %s %s %s" % (state, run["run_number"], run["name"],
+                                    run["head_sha"][:7], run["created_at"])
+        print(line)
+        if state == "could-not-start":
+            could_not_start.append(run["id"])
+        elif state == "failed":
+            failed.append(run["id"])
+    print("%d could not start, %d ran and failed, %d read"
+          % (len(could_not_start), len(failed), len(data.get("workflow_runs", []))))
+    return 0
+
+
 def main(argv):
+    if "--selftest" in argv:
+        return selftest()
+    if "--runs" in argv:
+        return runs(argv)
     bad = 0
     checked = 0
     for path in files(argv):

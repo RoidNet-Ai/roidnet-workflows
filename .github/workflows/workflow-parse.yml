@@ -30,4 +30,5 @@ jobs:
         run: |
           set -eu
           python3 -c "import yaml" 2>/dev/null || pip install --quiet pyyaml
+          python3 .github/scripts/check_workflows.py --selftest
           python3 .github/scripts/check_workflows.py
