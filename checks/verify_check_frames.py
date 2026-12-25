@@ -26,6 +26,13 @@ import hashlib
 import os
 import sys
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, '..', '.github', 'scripts'),):
+    if os.path.isfile(os.path.join(_cand, 'frame_paths.py')):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+import frame_paths  # noqa: E402  (states where the frames live)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CANON = os.path.join(HERE, "check_frames.py")
 RELPATH = os.path.join("store", "screenshots", "tools", "check_frames.py")
@@ -67,6 +74,21 @@ def digest(path):
 def check_repo(root):
     local = os.path.join(root, RELPATH)
     if not os.path.exists(local):
+        # A copy is owed only where the app's own offline render runs it, which
+        # means a store/screenshots/tools directory. A repo whose frames live in
+        # another layout ships no copy and needs none: reporting it MISSING was a
+        # red for a file it has no use for. It is not a pass either - the frames
+        # are there and nothing guards them - so it is recorded as not measurable.
+        if not os.path.isdir(os.path.join(root, "store", "screenshots", "tools")):
+            if frame_paths.has_frames(root, "shipping"):
+                found = frame_paths.sets(root, "shipping")
+                frame_paths.note_not_measurable(
+                    "verify_check_frames", os.path.basename(os.path.abspath(root)),
+                    "%d shipping set(s) in %s" % (len(found),
+                                                  ", ".join(d for _l, d in found)),
+                    "guards the copy at store/screenshots/tools/check_frames.py, which "
+                    "this repo does not have and does not run")
+            return "noset"
         return "missing" if has_store_set(root) else "noset"
     if digest(local) == digest(CANON):
         return "ok"

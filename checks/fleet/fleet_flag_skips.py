@@ -77,7 +77,10 @@ RETURN_ON_NAME = re.compile(
     r"if\s*\(\s*!?\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*(?:\{[^{}]{0,300}\}\s*)?return")
 STORE_NAME = re.compile(r"(?:^|/)(?:qa_|store_|shot|frame|screenshot|capture)", re.I)
 FLAG_TOKEN = re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b")
-STORE_CONTENT = re.compile(r"matchesGoldenFile|toImage\s*\(|RepaintBoundary|store/frames|store_shots")
+# The layouts are named in full: a skip in a capture file under the Play layout was
+# not recognised as a store shot at all, so its flags were never read.
+STORE_CONTENT = re.compile(r"matchesGoldenFile|toImage\s*\(|RepaintBoundary|store/frames"
+                           r"|store_shots|phoneScreenshots|fastlane/screenshots")
 CALLER = re.compile(r"roidnet-workflows/\.github/workflows/flutter-check\.yml")
 
 _TOKEN = None

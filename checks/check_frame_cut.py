@@ -36,6 +36,13 @@ import json
 import os
 import sys
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, '..', '.github', 'scripts'),):
+    if os.path.isfile(os.path.join(_cand, 'frame_paths.py')):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+import frame_paths  # noqa: E402  (states where the frames live)
+
 import numpy as np
 from PIL import Image
 
@@ -369,6 +376,24 @@ def main(argv):
         print('CUT ' + line)
     for rel in unmeasured:
         print('CUT-UNMEASURED ' + rel)
+    if measured == 0 and not unmeasured and frame_paths.has_frames(args.repo, 'shipping'):
+        # Frames are committed and not one edge was measured: the sidecars the
+        # capture writes are absent, so the summary must carry that too rather
+        # than leaving "0 measured" in the log and nothing in the record.
+        found = frame_paths.sets(args.repo, 'shipping')
+        print(frame_paths.note_not_measurable(
+            'check_frame_cut', os.path.basename(os.path.abspath(args.repo)),
+            '%d shipping set(s) with no sidecars' % len(found),
+            'measures a frame edge against the sidecar the capture wrote, and this '
+            'repo has none for these frames'))
+    if unmeasured:
+        # One recorded line for the run summary, not one per frame: the count is
+        # what a summary can carry, and the frames are named in the log above.
+        print(frame_paths.note_not_measurable(
+            'check_frame_cut', os.path.basename(os.path.abspath(args.repo)),
+            '%d frame(s) with no sidecar' % len(unmeasured),
+            'measures a frame edge against the sidecar the capture wrote, and these '
+            'frames have none'))
     print('frame-cut check: %d frame edge(s) measured with the %s ink rule, %d ending inside a line, '
           '%d unmeasured%s' % (measured, rule_name, len(bad), len(unmeasured),
                                '' if measured else ' - NOT A PASS: nothing was measured'))
