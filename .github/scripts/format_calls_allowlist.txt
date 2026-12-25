@@ -16,23 +16,6 @@
 # A repo not listed here may not format at all, and adding one is a decision that
 # needs a reason in the commit.
 
-appliancecourse 1
 auscitizenshiptest 3
-dieselcourse 1
 invoice 5
-kpssales 1
-linemancourse 1
-locksmithcourse 1
-maintechprep 1
-mloprep 1
-motorcyclepermit 1
-polisakademisi 1
-qiyada 1
 savingscircle.organizer 3
-solarprep 1
-srcbelgesi 1
-tahsili 1
-thanaweyaprep 1
-travel.packinglist 1
-yds 1
-ykstytdeneme 1
