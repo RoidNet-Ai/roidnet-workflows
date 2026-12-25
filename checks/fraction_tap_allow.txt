@@ -3,9 +3,14 @@
 # path: line numbers are documentation, so a line that moves does not resurrect a
 # false red, and a file that is fixed goes stale whether or not the numbers moved.
 #
-# This list only shrinks. The check fails when a file on it no longer offends, so
-# an entry cannot be left behind after the fix - a stale entry is how a list of
-# known defects becomes a list of places where defects are allowed.
+# This list only shrinks. A stale entry is reported and names its own removal, and
+# it is not fatal by default: the list lives in this repository while the walks
+# live in the app repos, so the lane that fixes a walk has no copy of this file to
+# edit in the same change. Failing that repo would be a red on the one that did
+# the work, in a file it cannot touch. Instead:
+#   fraction_tap_check.py --repo DIR --shrink            removes stale entries
+#   fraction_tap_check.py --repo DIR --strict-allowlist  a stale entry is exit 3
+# and the default run prints the exact `sed` line with the file to run it in.
 #
 # Seeded 25 December 2026 from a scan by the lane that holds 85 clones, not from
 # the two repos this repo's own CI can see. Coverage of that scan: 78 of 84 repos
@@ -16,7 +21,10 @@
 # (The nine is the scan's count; the enumeration behind it lists eight, so the
 # files below are what it pins. The difference changes nothing here because the
 # match is by file - but it is written down rather than rounded away.)
-photo.pdf.scan/tool/emulator_shots.sh:70
-islamicquiz/tool/emulator_shots.sh:100,105
-home.cleaning.rotation/tool/emulator_shots.sh:96-97
-home.cleaning.rotation/tool_release.sh:48-49
+
+# State 25 December 22:40, measured file by file against main, not carried over:
+# four entries pinned seven sites in four files across three repos, and three of
+# those entries are now stale because their walks were fixed - photo.pdf.scan and
+# both of home.cleaning.rotation's. They are removed here, in the same change that
+# makes a stale entry non-fatal. One live site remains, below.
+islamicquiz/tool/emulator_shots.sh:34

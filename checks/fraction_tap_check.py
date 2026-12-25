@@ -22,8 +22,20 @@ Usage:
   fraction_tap_check.py --repo DIR                 scan DIR for capture walks
   fraction_tap_check.py --selftest                 prove the checker
   fraction_tap_check.py --repo DIR --warn          report and never fail (first run)
+  fraction_tap_check.py --repo DIR --shrink        drop allowlist entries whose walk is fixed
+  fraction_tap_check.py --repo DIR --strict-allowlist   a stale entry is exit 3, not a warning
 
-Exit 0 = clean, 1 = a fraction tap was found, 2 = usage.
+Exit 0 = clean, 1 = a fraction tap was found, 2 = usage, 3 = only a stale
+allowlist entry and --strict-allowlist was passed.
+
+A stale entry does not fail the run by default, and that is deliberate. The
+allowlist lives in this repository while the walks it names live in the app
+repos, so the lane that fixes a walk cannot edit the entry in the same change -
+it has no copy of this file. Failing the app for it puts a red on the repo that
+did the right thing, in a file it cannot touch. So a stale entry is reported as
+a warning annotation that names the file and the one-line removal, and
+`--shrink` rewrites the list where it can. The list still only shrinks; what
+changed is who pays for the removal.
 
 The allowlist is checks/fraction_tap_allow.txt: one `<repo>/<path>` per line,
 with optional `:lines` for the reader (matching ignores line numbers, so a line
@@ -100,10 +112,27 @@ def main(argv):
         good = 'if [ -n "$c" ]; then adb shell input tap $c; else echo "no label"; return 1; fi\n'
         ok = (bool(scan(bad)) and bool(scan(bad_py)) and bool(scan(bad_abs))
               and not scan(good))
+        # A witness for the stale branch and for --shrink, because both were
+        # added to stop a fixed repo paying for a list it cannot edit, and a
+        # branch nobody has run is the shape of half the defects this fleet
+        # found today.
+        tmp = tempfile.mkdtemp()
+        walk = os.path.join(tmp, 'tool')
+        os.makedirs(walk)
+        open(os.path.join(walk, 'emulator_shots.sh'), 'w').write(good)
+        open(os.path.join(tmp, ALLOW), 'w').write('# header\nexample.app/tool/emulator_shots.sh:70\n')
+        before = main(['x', '--repo', tmp, '--name', 'example.app'])
+        strict = main(['x', '--repo', tmp, '--name', 'example.app', '--strict-allowlist'])
+        after = main(['x', '--repo', tmp, '--name', 'example.app', '--shrink'])
+        left = open(os.path.join(tmp, ALLOW)).read()
+        ok = ok and before == 0 and strict == 3 and after == 0 \
+            and 'example.app/tool/emulator_shots.sh' not in left
         print('selftest %s' % ('ok' if ok else 'FAILED'))
         return 0 if ok else 1
     warn = '--warn' in argv
-    argv = [a for a in argv if a != '--warn']
+    shrink = '--shrink' in argv
+    strict = '--strict-allowlist' in argv
+    argv = [a for a in argv if a not in ('--warn', '--shrink', '--strict-allowlist')]
     name = None
     if len(argv) >= 3 and argv[1] == '--repo':
         root = argv[2]
@@ -124,6 +153,9 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     allow = load_allow(root)
+    allow_path = next((p for p in (os.path.join(root, ALLOW),
+                                   os.path.join(os.path.dirname(os.path.abspath(__file__)), ALLOW))
+                       if os.path.exists(p)), None)
     # The allowlist is keyed by repo, because one file serves the whole fleet and
     # every app has a tool/emulator_shots.sh.
     repo = name or os.path.basename(os.path.abspath(root))
@@ -153,10 +185,30 @@ def main(argv):
             print('::warning title=Fraction tap::' + f)
         else:
             print('FRACTION TAP: ' + f)
+    # The stale half of the list, said as a to-do rather than a red. The lane
+    # that fixed the walk has no copy of this file; failing its repo for that is
+    # a red it cannot clear. The command below is the whole fix, and --shrink
+    # runs it where the list lives.
+    removed = []
     for s in stale:
-        print('ALLOWLIST STALE: %s no longer has a fraction tap; remove it from %s'
-              % (s, ALLOW))
-    if failures or stale:
+        if shrink and allow_path:
+            try:
+                text = open(allow_path, encoding='utf-8').read()
+                keep = [l for l in text.splitlines(True)
+                        if l.strip().split(':', 1)[0] != s]
+                if len(keep) != len(text.splitlines(True)):
+                    open(allow_path, 'w', encoding='utf-8').write(''.join(keep))
+                    removed.append(s)
+                    print('ALLOWLIST SHRUNK: %s removed from %s' % (s, allow_path))
+                    continue
+            except OSError as exc:
+                print('ALLOWLIST STALE: %s; could not rewrite %s (%s)' % (s, allow_path, exc))
+        print('::warning title=Allowlist stale::%s no longer has a fraction tap. '
+              'Remove it in RoidNet-Ai/roidnet-workflows (not in this repo): '
+              'sed -i "\\|^%s:|d" checks/%s'
+              % (s, s, ALLOW))
+    stale = [s for s in stale if s not in removed]
+    if failures:
         print('%d fraction tap(s), %d stale allowlist entr(y/ies). A tap by '
               'fraction cannot fail, so it is a step whose success is assumed.'
               % (len(failures), len(stale)))
@@ -165,6 +217,9 @@ def main(argv):
                   'as a real fallback or a false positive, then flip it.')
             return 0
         return 1
+    if stale:
+        print('%d stale allowlist entr(y/ies); no live fraction tap.' % len(stale))
+        return 3 if strict else 0
     print('no fraction taps in %d file(s)' % len(files))
     return 0
 
