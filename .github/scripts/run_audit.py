@@ -110,19 +110,30 @@ def audit(org, hours, tok, only=None):
     }
 
 
-def report(result):
-    print("runs since %s across %d repo(s)" % (result["since"], result["repos"]))
+def render(result):
+    """The report as lines, so the selftest can check it without printing it.
+
+    A selftest that prints a sample report into a CI log is a false reading of the
+    very thing this audit exists to stop: a number that looks measured and is not.
+    """
+    lines = ["runs since %s across %d repo(s)" % (result["since"], result["repos"])]
     for label in result["could_not_start"]:
-        print("::warning title=Could not start::%s" % label)
+        lines.append("::warning title=Could not start::%s" % label)
     for label in result["failed"]:
-        print("ran and failed: %s" % label)
+        lines.append("ran and failed: %s" % label)
     for name, why in result["not_read"]:
-        print("::notice title=Not read::%s: %s" % (name, why))
+        lines.append("::notice title=Not read::%s: %s" % (name, why))
     for why in result["problems"]:
-        print("::error::%s" % why)
-    print("could-not-start %d, failed %d, passed %d, not read %d"
-          % (len(result["could_not_start"]), len(result["failed"]),
-             result["passed"], len(result["not_read"])))
+        lines.append("::error::%s" % why)
+    lines.append("could-not-start %d, failed %d, passed %d, not read %d"
+                 % (len(result["could_not_start"]), len(result["failed"]),
+                    result["passed"], len(result["not_read"])))
+    return lines
+
+
+def report(result):
+    for line in render(result):
+        print(line)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:
@@ -141,7 +152,9 @@ def selftest():
     assert classify({"status": "in_progress", "conclusion": None}, []) == "running"
     result = {"since": "x", "repos": 2, "could_not_start": ["a#1 51778991235 5d740b8 failure"],
               "failed": [], "passed": 3, "not_read": [("b#2", "HTTP 404")], "problems": []}
-    assert report(result) is None
+    lines = render(result)
+    assert lines[1].startswith("::warning title=Could not start::"), lines
+    assert lines[-1] == "could-not-start 1, failed 0, passed 3, not read 1", lines
     print("run audit self-test: an empty jobs list is could-not-start and never failed, "
           "a run that ran and failed is separate, and a run that could not be read is "
           "counted as not read rather than as passed")
