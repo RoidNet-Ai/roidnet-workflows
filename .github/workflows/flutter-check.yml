@@ -540,11 +540,24 @@ jobs:
         continue-on-error: true
         run: python3 .shared-guard/.github/scripts/art_manifest.py --check .
 
-      # The banner rule lands in audit: it reports and does not fail, because
-      # about half the fleet draws a banner and none of those apps carries the
-      # capture guard yet. Flip the whole fleet to blocking with one repository
-      # variable, BANNER_GUARD=block, when the apps are fixed - no per-repo edit
-      # and no change to this file. A variable that is unset means audit.
+      # The banner rule lands in audit, and on 25 December the decision was taken
+      # that it STAYS there rather than being flipped once the apps are fixed. The
+      # reason is in the rule's own docstring in store_compliance.py, and it is
+      # repeated here because this is where someone would flip it:
+      #
+      # 69 of 84 public repos fail this rule. A rule that reds five sixths of the
+      # fleet is not measuring a defect in those apps, it is measuring how the
+      # fleet is built - the ad surface is in every app and the capture guard is
+      # in none of them. Flipping it would make 69 repos red for a source shape
+      # with no demonstrated user-visible consequence, and it would be switched
+      # off within the week, which is worse than an audit that keeps counting.
+      #
+      # What the rule is really about - a store frame that shows a test ad - is
+      # observable in the pixels and is checked where the pixels are: the frame
+      # rules refuse a committed frame carrying the ad surface. The source rule is
+      # a migration counter, and the lever that shrinks it is the template, which
+      # keeps new apps born with the guard. BANNER_GUARD=block still exists for a
+      # repo that has migrated and wants to hold itself to it.
       - name: No test ad units, no ATT prompt, no tracking
         id: gate-12
         # Every gate runs whether or not an earlier one failed, records its own
