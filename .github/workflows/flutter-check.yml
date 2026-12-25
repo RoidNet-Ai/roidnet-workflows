@@ -764,7 +764,11 @@ jobs:
       # mileagetracker was the first to leave: 28 -> 0, 21 in lib/report/export.dart
       # and 7 in lib/ui/reports_page.dart.
       - name: Every date and number is formatted by the format module
-        id: gate-31
+        # gate-33, not gate-31: gate-31 was already the tee_pipefail step, and a
+        # duplicate step id does not fail this file where it is written - GitHub
+        # rejects the whole workflow when it is called, so every app's Check
+        # failed to start from 11:29Z to this commit with no job and no log.
+        id: gate-33
         # Every gate runs whether or not an earlier one failed, records its own
         # outcome, and one summary step at the end names every gate that failed.
         continue-on-error: true
