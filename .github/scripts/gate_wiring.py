@@ -36,7 +36,7 @@ GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.p
          'empty_state.py',
          'clock_seam.py', 'no_manual_release.py', 'guard_paths.py',
          'futurebuilder_in_build.py', 'seed_reach.py', 'date_locale.py',
-         'tee_pipefail.py')
+         'tee_pipefail.py', 'intl_locale_lock.py')
 
 # Checks that are wired but have no --selftest of their own. They are named here
 # so that a step which is deleted, renamed, or reduced to a comment fails by name
@@ -161,6 +161,7 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/empty_state.py --selftest
           python3 .shared-guard/.github/scripts/date_locale.py --selftest
           python3 .shared-guard/.github/scripts/tee_pipefail.py --selftest
+          python3 .shared-guard/.github/scripts/intl_locale_lock.py --selftest
           python3 .shared-guard/.github/scripts/clock_seam.py --selftest
           python3 .shared-guard/.github/scripts/no_manual_release.py --selftest
           python3 .shared-guard/.github/scripts/guard_paths.py --selftest
@@ -185,6 +186,7 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/empty_state.py . --mode=audit
           python3 .shared-guard/.github/scripts/date_locale.py . --mode=block
           python3 .shared-guard/.github/scripts/tee_pipefail.py . --mode=block
+          python3 .shared-guard/.github/scripts/intl_locale_lock.py .
           python3 .shared-guard/.github/scripts/clock_seam.py . --mode=auto
           python3 .shared-guard/.github/scripts/no_manual_release.py .
           python3 .shared-guard/.github/scripts/guard_paths.py
