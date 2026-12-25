@@ -12,6 +12,13 @@ check cannot run at all - a gate that skips is the defect it was meant to catch.
 """
 import argparse, os, subprocess, sys
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, '..', '.github', 'scripts'),):
+    if os.path.isfile(os.path.join(_cand, 'frame_paths.py')):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+import frame_paths  # noqa: E402  (states where the frames live)
+
 SETS = ("app-store", "google-play", "ipad")
 
 
@@ -26,7 +33,26 @@ def main():
     root = os.path.join(repo, "store", "screenshots")
     sets = [s for s in SETS if os.path.isdir(os.path.join(root, s))]
     if not sets:
-        print("card_fill: no store set in this repo, nothing to measure")
+        # "No store set" was a lie for every repo whose frames live in another
+        # layout: the discovery list here was three slots under store/screenshots,
+        # so a repo shipping eight frames under fastlane/metadata was told it had
+        # nothing to measure. It is measured 16 of the 46 repos that ship art, and
+        # the other 30 passed by not being looked at. Those frames are the screen
+        # itself rather than a card inside a canvas, so this check cannot measure
+        # them - which is a fact to record, not a pass.
+        found = frame_paths.sets(repo, "shipping")
+        n = 0
+        for _label, d in found:
+            for _r, _dirs, names in os.walk(os.path.join(repo, d)):
+                n += sum(1 for f in names if f.lower().endswith(".png"))
+        if n:
+            print(frame_paths.note_not_measurable(
+                "card_fill_gate", os.path.basename(repo),
+                "%d frame(s) in %s" % (n, ", ".join(sorted(d for _l, d in found))),
+                "measures a card inside a canvas and reads its insets from "
+                "store/screenshots/tools; these frames are the screen itself"))
+        else:
+            print("card_fill: no store set in this repo, nothing to measure")
         return 0
     try:
         import numpy  # noqa: F401
