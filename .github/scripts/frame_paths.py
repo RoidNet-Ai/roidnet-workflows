@@ -102,6 +102,30 @@ def kinds(root="."):
     return sorted(present)
 
 
+# Every gate that cannot measure something records it here as well as printing it.
+# A not-measurable line that nobody counts is silence with better manners: the
+# summary step at the end of the run reads this file and puts the count beside the
+# pass count, so "all green" cannot be said while ten repos were never measured.
+NOT_MEASURED = os.environ.get("GATE_NOT_MEASURED", ".gate-not-measured.txt")
+
+
+def note_not_measurable(gate, subject, what, why):
+    """Record a not-measurable result for the run summary, and return the line.
+
+    `what` is what was found (frames and where), `why` is what this gate reads
+    instead. Both go into the file so the summary can name the path each gate
+    looked for, which is the whole difference between an absence that is a fact
+    and an absence that is a defect wearing a green tick.
+    """
+    try:
+        with open(NOT_MEASURED, "a", encoding="utf-8") as fh:
+            fh.write("%s\t%s\t%s\t%s\n" % (gate, subject, what, why))
+    except OSError:
+        pass
+    return ("n/a  %s  not measurable here: %s; this check %s"
+            % (subject, what, why))
+
+
 def selftest():
     """Both ways: every layout is found, and a fixture is not called shipping.
 
@@ -111,6 +135,8 @@ def selftest():
     """
     import tempfile
 
+    global NOT_MEASURED
+    NOT_MEASURED = os.path.join(tempfile.gettempdir(), "frame_paths-selftest.txt")
     ok = True
     with tempfile.TemporaryDirectory() as root:
         made = []

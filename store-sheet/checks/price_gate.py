@@ -320,8 +320,12 @@ def main(argv):
             print('price gate: the config is orphaned, so there is no copy here to judge')
             return 0
         if any(n.startswith('UNCHECKED') for n in notes):
-            print('price gate: UNCHECKED - this repo ships frames and no readable config, '
-                  'so nothing here was read. That is not a pass.')
+            unchecked = [n for n in notes if n.startswith('UNCHECKED')][0]
+            print(frame_paths.note_not_measurable(
+                'price_gate', os.path.basename(os.path.abspath(root)),
+                unchecked.split(':', 1)[1].split(' and no readable')[0].strip(),
+                'reads the store set config to find the copy behind each frame, and this '
+                'repo has none it can read'))
             return 0
         if any(n.startswith('no store set') for n in notes):
             print('price gate: no store set here, nothing to check')
