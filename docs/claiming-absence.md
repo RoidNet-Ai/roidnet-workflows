@@ -48,8 +48,8 @@ axis: the first two read a commit that was not on disk, this one read a branch
 that was not in the clone.
 
 migrainediary's clone sat on `main` at `900a61b` while `origin/main` was at
-`f0134ba`, four commits further on, with the whole designed store set among
-them. A `git log main` in that clone reads as if the store work never landed,
+`f0134ba`, four commits further on - `fad557c`, `b4f35f7`, `c48644c`, `f0134ba`,
+which between them are the whole designed store set. A `git log main` in that clone reads as if the store work never landed,
 and it is as convincing as a real absence because it is the same command.
 
 `git ls-tree` does not save you here: it answers about the commit you are

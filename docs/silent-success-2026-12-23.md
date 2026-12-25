@@ -90,6 +90,19 @@ This is the same class as the `| tee` case, on the other axis: there the step sa
 green because the failure was swallowed, here the step says green while the summary
 says failed. Either way the two disagree, and the reader trusts whichever they opened.
 
+The instance, so it can be reproduced rather than believed:
+
+- Workflow: `.github/workflows/flutter-check.yml` in this repository, gate `gate-6`,
+  step name "Every shipped character exists in the app's fonts" (grep the id, not a
+  line number - the file moves).
+- Runs: RoidNet-Ai/travel.packinglist Check 51752977882 on `4f9063f` is green;
+  51752352905 on `2517299` and 51752060157 on `a12139a` are the reds, and in both the
+  step list shows that step as success while the aggregate reports `gate-6 -> failure`.
+- What the gate found: `lib/main.dart`, the share string in `listText()`, carried
+  U+2714 (a heavy check mark) and no shipped face has that codepoint. Fixed by making
+  the markers ASCII, `[x]` and `[ ]`, in commit `4f9063f`; the gate was not exempted
+  and it passes now.
+
 So when a run is red and no step is: read the aggregate step's log for
 `gate-N -> failure`, then find that gate's name in the workflow file rather than in
 the step list. The number in the message is the gate id, not the step number, and the
