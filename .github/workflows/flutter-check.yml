@@ -360,13 +360,39 @@ jobs:
           STEPS: ${{ toJSON(steps) }}
         run: |
           python3 - "$STEPS" <<'GATES'
-          import json, sys
+          import json, os, sys
           steps = json.loads(sys.argv[1])
           gates = [(k, v) for k, v in steps.items() if k.startswith('gate-')]
           bad = sorted((k, v.get('outcome')) for k, v in gates if v.get('outcome') != 'success')
-          print('%d gate(s) recorded, %d not successful' % (len(gates), len(bad)))
+          # A gate that could not measure what it was asked about says so, and the
+          # count belongs on the same line as the pass count. A not-measurable
+          # result is not a failure - a repo is not at fault for a layout the gate
+          # cannot read - but it is not a pass either, and a summary that said all
+          # gates passed while ten repos were never measured would move the defect
+          # rather than fix it, in output that looks more honest.
+          path = os.environ.get('GATE_NOT_MEASURED', '.gate-not-measured.txt')
+          not_measured = []
+          try:
+              with open(path, encoding='utf-8') as fh:
+                  not_measured = [l.rstrip('\n').split('\t') for l in fh if l.strip()]
+          except OSError:
+              pass
+          print('%d gate(s) recorded, %d not successful, %d not measurable here'
+                % (len(gates), len(bad), len(not_measured)))
           for k, outcome in bad:
               print('::error::%s -> %s' % (k, outcome))
+          for row in not_measured:
+              gate, subject, what, why = (row + ['', '', '', ''])[:4]
+              print('::notice title=Not measurable here::%s: %s - %s; this check %s'
+                    % (gate, subject, what, why))
+          summary = os.environ.get('GITHUB_STEP_SUMMARY')
+          if summary:
+              with open(summary, 'a', encoding='utf-8') as fh:
+                  fh.write('### Gates\n\n%d recorded, %d not successful, **%d not measurable '
+                           'here**\n\n' % (len(gates), len(bad), len(not_measured)))
+                  for row in not_measured:
+                      gate, subject, what, why = (row + ['', '', '', ''])[:4]
+                      fh.write('- `%s` %s: %s - %s\n' % (gate, subject, what, why))
           if bad:
               sys.exit(1)
           GATES
@@ -1041,13 +1067,39 @@ jobs:
           STEPS: ${{ toJSON(steps) }}
         run: |
           python3 - "$STEPS" <<'GATES'
-          import json, sys
+          import json, os, sys
           steps = json.loads(sys.argv[1])
           gates = [(k, v) for k, v in steps.items() if k.startswith('gate-')]
           bad = sorted((k, v.get('outcome')) for k, v in gates if v.get('outcome') != 'success')
-          print('%d gate(s) recorded, %d not successful' % (len(gates), len(bad)))
+          # A gate that could not measure what it was asked about says so, and the
+          # count belongs on the same line as the pass count. A not-measurable
+          # result is not a failure - a repo is not at fault for a layout the gate
+          # cannot read - but it is not a pass either, and a summary that said all
+          # gates passed while ten repos were never measured would move the defect
+          # rather than fix it, in output that looks more honest.
+          path = os.environ.get('GATE_NOT_MEASURED', '.gate-not-measured.txt')
+          not_measured = []
+          try:
+              with open(path, encoding='utf-8') as fh:
+                  not_measured = [l.rstrip('\n').split('\t') for l in fh if l.strip()]
+          except OSError:
+              pass
+          print('%d gate(s) recorded, %d not successful, %d not measurable here'
+                % (len(gates), len(bad), len(not_measured)))
           for k, outcome in bad:
               print('::error::%s -> %s' % (k, outcome))
+          for row in not_measured:
+              gate, subject, what, why = (row + ['', '', '', ''])[:4]
+              print('::notice title=Not measurable here::%s: %s - %s; this check %s'
+                    % (gate, subject, what, why))
+          summary = os.environ.get('GITHUB_STEP_SUMMARY')
+          if summary:
+              with open(summary, 'a', encoding='utf-8') as fh:
+                  fh.write('### Gates\n\n%d recorded, %d not successful, **%d not measurable '
+                           'here**\n\n' % (len(gates), len(bad), len(not_measured)))
+                  for row in not_measured:
+                      gate, subject, what, why = (row + ['', '', '', ''])[:4]
+                      fh.write('- `%s` %s: %s - %s\n' % (gate, subject, what, why))
           if bad:
               sys.exit(1)
           GATES
