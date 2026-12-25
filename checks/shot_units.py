@@ -36,9 +36,17 @@ Run:  python3 shot_units.py <repo-dir> [<repo-dir> ...]
       python3 shot_units.py --root /path/to/clones
 Exit 1 on any failure, 2 on a repo it could not read.
 """
+import glob
 import os
 import re
 import sys
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, '..', '.github', 'scripts'),):
+    if os.path.isfile(os.path.join(_cand, 'frame_paths.py')):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+import frame_paths  # noqa: E402  (states where the frames live)
 
 LANG_LITERAL = re.compile(r"'(ar|en)'")
 ASSIGN = re.compile(r"^\s*(?:final\s+|const\s+|var\s+|String\s+)?([A-Za-z_]\w*)\s*=\s*(.+?);\s*$")
@@ -214,11 +222,27 @@ def main(argv):
             continue
         problems = check(repo)
         name = os.path.basename(os.path.abspath(repo))
+        tools = os.path.join(repo, "store", "screenshots", "tools")
         if problems:
             bad = 1
             print("FAIL %s" % name)
             for p in problems:
                 print("  " + p)
+        elif not os.path.isdir(tools):
+            # Nothing was measured: this check reads the repo's own set_config.py
+            # and render.py. An empty problem list from a check that never opened a
+            # file is not a pass, so it names the frames it could not measure and
+            # the path it looked for.
+            found = frame_paths.sets(repo, "shipping") + frame_paths.sets(repo, "capture")
+            n = sum(len(glob.glob(os.path.join(repo, d, "**", "*.png"), recursive=True))
+                    for _label, d in found)
+            where = ", ".join(sorted({d for _l, d in found})) or "none"
+            if n:
+                print("n/a  %s  not measurable here: %d frame(s) in %s; this check reads "
+                      "store/screenshots/tools/set_config.py and render.py, which this repo "
+                      "does not have" % (name, n, where))
+            else:
+                print("n/a  %s  not measurable here: no frames in any known layout" % name)
         else:
             print("ok   %s" % name)
     return bad
