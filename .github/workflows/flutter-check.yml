@@ -185,13 +185,35 @@ jobs:
           cache: true
       - name: Dependencies
         run: flutter pub get
-      - name: Analyze
+      # Named for what it checks, because the old name did not: "Analyze" reads as
+      # if the infos were clean, and this step cannot go red for an info at all.
+      # On 25 December a commit was reported as "Analyze success" while its own log
+      # said "1 issue found - use_super_parameters", and the red only appeared in
+      # the app's fast lane, which counts infos against a committed baseline. That
+      # is the second step in this workflow found green because it could not fail;
+      # the first was the tee steps that reported tee's exit status rather than the
+      # test's.
+      #
+      # The count is reported per repo and NOT gated yet. An unknown number of
+      # repos carry infos today, and a step that starts counting turns most of the
+      # fleet red on the day it lands and is switched off within a week. When
+      # enough repos sit at zero, flipping it is a small decision made with numbers
+      # rather than a guess. The fast lane in each app (gates.yml) already compares
+      # the count with .github/analyze_infos.txt.
+      - name: Analyze - errors and warnings fail, infos are reported and not counted
         id: gate-2
         # Every gate runs whether or not an earlier one failed, records its own
         # outcome, and one summary step at the end names every gate that failed.
         continue-on-error: true
-        # Errors and warnings fail the job; infos are reported and are not fatal.
-        run: flutter analyze --no-fatal-infos lib test
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos lib test > /tmp/flutter-analyze.log 2>&1
+          status=$?
+          cat /tmp/flutter-analyze.log
+          infos=$(grep -cE '^[[:space:]]*info ' /tmp/flutter-analyze.log)
+          echo "analyze: $infos info(s) reported and not counted; this step fails on errors and warnings only"
+          echo "analyze: $infos info(s) reported, not counted" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - name: Test
         id: gate-3
         # Every gate runs whether or not an earlier one failed, records its own
