@@ -758,8 +758,11 @@ jobs:
       # AND Arabic digits together, and MaterialLocalizations formats a time
       # before any code of ours sees the string. Measured when this landed: 28
       # repos formatted somewhere outside the module, 77 call sites between them,
-      # 1,115 repos at zero. The allowlist is a ceiling per repo and only shrinks;
-      # a repo it does not name may not format at all.
+      # 1,115 repos at zero. The allowlist is a ratchet per repo: the count must
+      # EQUAL the line, so a conversion lowers it in the same commit and the list
+      # can only reach zero. A repo it does not name may not format at all.
+      # mileagetracker was the first to leave: 28 -> 0, 21 in lib/report/export.dart
+      # and 7 in lib/ui/reports_page.dart.
       - name: Every date and number is formatted by the format module
         id: gate-31
         # Every gate runs whether or not an earlier one failed, records its own
