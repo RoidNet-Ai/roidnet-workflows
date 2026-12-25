@@ -44,63 +44,58 @@ SLICE_RATIO = 0.6
 SURFACE_CHECK = False   # the container test is drafted, not trusted: see the docstring
 
 
-def card_columns(im):
-    """The card's horizontal extent: the run of the card's own paper at mid-height.
+def card_columns(im, edge=None):
+    """The card's horizontal extent: the run of non-canvas pixels at a row inside it."""
+    g = im.convert("RGB")
+    w, h = g.size
+    px = g.load()
+    bg = px[2, h - 2]
+    y = (edge - 20) if edge and edge > 40 else int(h * 0.5)
+    cx = w // 2
+    def oncard(x):
+        r, gg, b = px[x, y]
+        return abs(r - bg[0]) + abs(gg - bg[1]) + abs(b - bg[2]) > 30
+    if not oncard(cx):
+        for yy in range(y, 0, -20):
+            if oncard(cx) if False else True:
+                pass
+    x0 = cx
+    while x0 > 0 and oncard(x0 - 1):
+        x0 -= 1
+    x1 = cx
+    while x1 < w - 1 and oncard(x1 + 1):
+        x1 += 1
+    return x0, x1
 
-    The paper is sampled at the frame's centre, and the card is the run of that
-    colour through it. A luma threshold is not enough: these frames sit on a
-    gradient that is light at the top, so "light at mid-height" selects the
-    background as readily as the card.
+
+def card_bottom(im, x0=None, x1=None):
+    """The card's bottom edge: the lowest row inside the card that is not canvas.
+
+    The canvas is sampled at the frame's bottom-left corner. Walking up from the
+    bottom, the first row whose centre pixel is not canvas is the card's edge. A run
+    of paper is not the test: the card's own lower panels are grey, so the last white
+    row sits well above the edge and every judgement is made on the wrong row.
     """
     g = im.convert("RGB")
     w, h = g.size
     px = g.load()
-    y = h // 2
-    ref = px[w // 2, y]
-
-    def near(x):
-        r, gg, b = px[x, y]
-        return abs(r - ref[0]) + abs(gg - ref[1]) + abs(b - ref[2]) < 12
-    best = (w // 2, w // 2)
-    start = None
-    for x in range(w):
-        if near(x):
-            if start is None:
-                start = x
-        else:
-            if start is not None and x - start > best[1] - best[0]:
-                best = (start, x - 1)
-            start = None
-    if start is not None and w - start > best[1] - best[0]:
-        best = (start, w - 1)
-    return best
-
-
-def card_bottom(im, x0, x1):
-    """The last row of the card: the last row carrying a long run of its paper."""
-    g = im.convert("RGB")
-    w, h = g.size
-    px = g.load()
-    ref = px[(x0 + x1) // 2, max(0, h // 2)]
-    step = max(2, (x1 - x0) // 200)
+    bg = px[2, h - 2]
+    cx = w // 2
     for y in range(h - 1, -1, -1):
-        run = 0
-        best = 0
-        for x in range(x0, x1, step):
-            r, gg, b = px[x, y]
-            if abs(r - ref[0]) + abs(gg - ref[1]) + abs(b - ref[2]) < 12:
-                run += 1
-                if run > best:
-                    best = run
-            else:
-                run = 0
-        if best * step >= MIN_RUN:
+        r, gg, b = px[cx, y]
+        if abs(r - bg[0]) + abs(gg - bg[1]) + abs(b - bg[2]) > 30:
             return y
     return h - 1
 
 
 def ink_rows(im, x0, x1):
-    """Per-row ink inside the card: any pixel darker than the paper threshold."""
+    """Per-row ink inside the card: dark pixels, sparse enough to be text.
+
+    A row is ink when it carries at least two dark pixels but they cover less than
+    half the row. The upper bound is what separates a line of text from the card's
+    own border and shadow, which run the full width: without it the border merges
+    into the last line and every frame reads as a whole line meeting the edge.
+    """
     g = im.convert("L")
     w, h = g.size
     px = g.load()
@@ -108,12 +103,12 @@ def ink_rows(im, x0, x1):
     out = []
     for y in range(h):
         n = 0
+        total = 0
         for x in range(x0, x1, step):
-            if px[x, y] < PAPER:
+            total += 1
+            if px[x, y] < 200:
                 n += 1
-                if n >= 2:
-                    break
-        out.append(n >= 2)
+        out.append(2 <= n < 0.5 * total)
     return out
 
 
@@ -176,8 +171,8 @@ def surface_state(im, x0, x1, after, edge):
 
 def judge(im):
     """(verdict, detail) for one frame, measured on the frame alone."""
-    x0, x1 = card_columns(im)
-    edge = card_bottom(im, x0, x1)
+    edge = card_bottom(im)
+    x0, x1 = card_columns(im, edge)
     # Inset past the card's own side borders and rounded corners: a border running
     # the card's full height makes every row carry a dark pixel, and one band from
     # top to bottom is not a measurement of anything.
@@ -241,6 +236,10 @@ def main(argv=None):
     ap.add_argument("--width", type=int, default=760)
     ap.add_argument("--above", type=int, default=ABOVE)
     ap.add_argument("--below", type=int, default=BELOW)
+    ap.add_argument("--verdict", action="store_true",
+                    help="print the experimental line/surface verdict. Off by default: on 2026-12-25 it "
+                         "called five frames known to be cut clean and four clean frames clean, so it "
+                         "does not yet separate them. The sheet is the product; read the tile.")
     ap.add_argument("--surface", action="store_true",
                     help="also run the container test (experimental: it fires on the card's own "
                          "rounded edge and shadow, so its verdicts are a hint, not a finding)")
@@ -257,8 +256,12 @@ def main(argv=None):
     counts = {"PAPER": 0, "FLUSH": 0, "SLICED": 0, "SURFACE": 0}
     for path in frames:
         im = Image.open(path).convert("RGB")
-        verdict, detail, edge, median = judge(im)
-        counts[verdict] += 1
+        if a.verdict:
+            verdict, detail, edge, median = judge(im)
+            counts[verdict] += 1
+        else:
+            edge = card_bottom(im)
+            verdict, detail = "", "edge row %d - judge the tile" % edge
         top = max(0, edge - a.above)
         bot = min(im.size[1], edge + a.below)
         tile = im.crop((0, top, im.size[0], bot))
@@ -279,8 +282,12 @@ def main(argv=None):
         sheet.paste(t, (0, y))
         y += t.height + 6
     sheet.save(a.out)
-    print("wrote %s (%dx%d), %d tiles: %d line cut, %d surface cut, %d whole, %d paper"
-          % (a.out, sheet.width, sheet.height, len(tiles), counts["SLICED"], counts["SURFACE"], counts["FLUSH"], counts["PAPER"]))
+    if a.verdict:
+        print("wrote %s (%dx%d), %d tiles: %d line cut, %d surface cut, %d whole, %d paper"
+              % (a.out, sheet.width, sheet.height, len(tiles), counts["SLICED"], counts["SURFACE"], counts["FLUSH"], counts["PAPER"]))
+    else:
+        print("wrote %s (%dx%d), %d tiles - edge rows only, no verdict (pass --verdict for the "
+              "experimental one)" % (a.out, sheet.width, sheet.height, len(tiles)))
     return 0
 
 
