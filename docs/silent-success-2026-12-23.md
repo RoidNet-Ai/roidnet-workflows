@@ -76,6 +76,25 @@ A step that measures something must state what it measured, and a step that
 cannot measure must fail. Where a step is deliberately advisory - a report rather
 than a gate - its name says "report", never "matches" or "passes".
 
+## The step that shows green while the gate recorded failure
+
+A gate can fail without its own step saying so, and then the run's step list is the
+wrong place to look. travel.packinglist, 25 December: the Check run's step list shows
+"Every shipped character exists in the app's fonts" as success, while the aggregate
+step one later prints `7 gate(s) recorded, 1 not successful` and `gate-6 -> failure`,
+and the job goes red. The gate writes its outcome to the shared JSON and the step's
+exit code does not carry it, so a reader scanning green ticks finds nothing wrong and
+a reader scanning the summary finds a failure with no failing step above it.
+
+This is the same class as the `| tee` case, on the other axis: there the step said
+green because the failure was swallowed, here the step says green while the summary
+says failed. Either way the two disagree, and the reader trusts whichever they opened.
+
+So when a run is red and no step is: read the aggregate step's log for
+`gate-N -> failure`, then find that gate's name in the workflow file rather than in
+the step list. The number in the message is the gate id, not the step number, and the
+two do not line up once a job has steps that are not gates.
+
 ## The grep this implies
 
 `| tee` is how a long command gets logged, and every use of it turns a failing
