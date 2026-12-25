@@ -61,15 +61,30 @@ sys.path.insert(0, SHEET)
 
 from sheet import gates as G  # noqa: E402
 
-FRAME_DIRS = ('store/frames', 'store/fastlane', 'store/extra_screenshots',
-              'store/art', 'store/out', 'store/captures',
-              'store/screenshots', 'store/captures')
+# The layouts live in one module so that a gate cannot go stale on its own. This
+# list used to be eight directories, all under store/, which is why a repo whose
+# art is committed under fastlane/metadata/<lang>/images/phoneScreenshots was
+# told "no store set here, nothing to check" while shipping eight frames. The
+# difference is not cosmetic: it is the difference between an absence that names
+# where it looked and an absence that reads as clean.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, '..', '..', '.github', 'scripts'),
+              os.path.join(_HERE, '..', '.github', 'scripts')):
+    if os.path.isfile(os.path.join(_cand, 'frame_paths.py')):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+try:
+    import frame_paths
+except ImportError:  # pragma: no cover - a gate must not guess its own list
+    sys.exit('price gate: cannot find frame_paths.py, which states where frames '
+             'live. Refusing to check against a list of my own.')
 
 
 def committed_frames(root):
     out = []
-    for d in FRAME_DIRS:
-        out += glob.glob(os.path.join(root, d, '**', '*.png'), recursive=True)
+    for kind in ('shipping', 'capture'):
+        for _label, d in frame_paths.sets(root, kind):
+            out += glob.glob(os.path.join(root, d, '**', '*.png'), recursive=True)
     return out
 
 

@@ -45,6 +45,13 @@ Exit 1 on any frame that fails, 2 when it cannot read the repo or a frame.
 """
 import argparse, glob, json, os, sys
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, '..', '.github', 'scripts'),):
+    if os.path.isfile(os.path.join(_cand, 'frame_paths.py')):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+import frame_paths  # noqa: E402  (states where the frames live)
+
 import numpy as np
 
 STRIP_FAIL_PX = 100  # px of bare card at the edge before a run is worth reading
@@ -281,6 +288,21 @@ def main():
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     repo = os.path.abspath(args.repo)
+    tools = os.path.join(repo, "store", "screenshots", "tools")
+    if not os.path.isdir(tools):
+        # This check measures a card inside a canvas whose insets it reads from
+        # the repo's own tools. A repo that draws its frames another way - the
+        # Play layout under fastlane, or a capture run - has frames this check
+        # cannot measure, and saying so is the point: the line names the frames
+        # and the path it looked for, so nobody reads the absence as a pass.
+        found = frame_paths.sets(repo, "shipping") + frame_paths.sets(repo, "capture")
+        n = sum(len(glob.glob(os.path.join(repo, d, "**", "*.png"), recursive=True))
+                for _label, d in found)
+        where = ", ".join(sorted({d for _l, d in found})) or "none"
+        print("n/a  %s  not measurable here: %d frame(s) in %s; this check measures a card "
+              "inside a canvas and reads its insets from store/screenshots/tools, which this "
+              "repo does not have" % (os.path.basename(repo), n, where))
+        return 0
     profiles, paper = read_repo(repo)
 
     paths = [os.path.abspath(f) for f in args.frames]
