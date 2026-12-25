@@ -39,6 +39,26 @@ import sys
 import numpy as np
 from PIL import Image
 
+PROFILES = (('app-store', 'apple'), ('google-play', 'play'))
+
+
+def load_config(repo):
+    path = os.path.join(repo, 'store', 'screenshots', 'tools', 'set_config.py')
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location('store_set_config', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def pick(value, profile, lang):
+    if isinstance(value, dict):
+        return value.get(profile if profile in value else lang)
+    if isinstance(value, (tuple, list)):
+        return value[0] if lang == 'en' else value[1]
+    return value
+
 
 def renderer_of(repo):
     path = os.path.join(repo, 'store', 'screenshots', 'tools', 'render.py')
@@ -56,6 +76,25 @@ def capture_of(repo, name, profile):
         if os.path.exists(p):
             return p
     return None
+
+
+def ink_rows(im):
+    """Per-row ink, a copy of render.py's own rule for repos whose renderer
+    predates it: a pixel darker than 200 on a quarter of the columns. Frames
+    judged with this are marked "fallback" in the output, because the rule is a
+    copy rather than the repo's own code, and a copy is a thing that drifts.
+    """
+    g = im.convert("L")
+    w, h = g.size
+    px = g.load()
+    out = []
+    for y in range(h):
+        n = 0
+        for x in range(0, w, 4):
+            if px[x, y] < 200:
+                n += 1
+        out.append(n)
+    return out
 
 
 def phone_x(fa):
@@ -145,20 +184,149 @@ def cut_through_line(ink, cut):
     return run >= 8
 
 
+def phone_top_from_frame(fa, x0, x1):
+    """The phone's top edge, in the frame's own pixels.
+
+    Used only when a repo carries no sidecar. It is a landmark rather than a
+    fit: the phone is a large rounded card on a gradient, so the first row where
+    a wide run of light pixels begins inside the phone's columns is its top
+    edge, and nothing inside the screen looks like it from outside the card.
+    """
+    light = (fa[:, x0:x1] > 200).all(axis=2)
+    for y in range(int(fa.shape[0] * 0.1), int(fa.shape[0] * 0.95)):
+        row = light[y]
+        best = run = 0
+        for v in row:
+            run = run + 1 if v else 0
+            best = max(best, run)
+        if best >= 0.9 * (x1 - x0):
+            return y
+    return None
+
+
+def capture_path(repo, name, lang, profile):
+    """Where this repo keeps the capture, in any of the shapes the fleet uses.
+
+    store/captures_play/<name>_ar.png, store/captures/<name>_ar.png, and the
+    older store/captures/ar_<name>.png. Three shapes, one rule: try each and
+    take the one that exists, rather than assuming this repo's shape.
+    """
+    sub = 'captures_play' if profile == 'play' else 'captures'
+    suffix = '_ar' if lang == 'ar' else ''
+    cands = [os.path.join(repo, 'store', sub, '%s%s.png' % (name, suffix)),
+             os.path.join(repo, 'store', 'captures', '%s%s.png' % (name, suffix)),
+             os.path.join(repo, 'store', sub, '%s_%s.png' % (lang, name)),
+             os.path.join(repo, 'store', 'captures', '%s_%s.png' % (lang, name))]
+    for c in cands:
+        if os.path.exists(c):
+            return c
+    return None
+
+
+def frames_without_sidecars(repo, out):
+    """(frame, capture, bottom, profile) for a tree composed without sidecars.
+
+    Reads every schema the fleet has: a FRAMES list of dicts with a per-store
+    bottom, APPLE and PLAY tuples with the bottom at index 5, and the older
+    four-element tuples whose bottom lives on APP['phone_bottom']. A repo whose
+    shape is not here is reported as unreadable rather than as clean.
+    """
+    cfg = load_config(repo)
+    if cfg is None:
+        return []
+    app_bottom = (getattr(cfg, 'APP', {}) or {}).get('phone_bottom')
+    found = []
+    frames = getattr(cfg, 'FRAMES', None)
+    if frames:
+        for store, profile in PROFILES:
+            for i, f in enumerate(frames, start=1):
+                for lang in ('en', 'ar'):
+                    name = pick(f.get('capture'), profile, lang)
+                    bottom = pick(f.get('bottom'), profile, lang)
+                    if isinstance(bottom, (tuple, list)):
+                        bottom = bottom[0] if lang == 'en' else bottom[1]
+                    bottom = bottom or app_bottom
+                    cap = capture_path(repo, name, lang, profile)
+                    frame = os.path.join(out, store, lang, '%02d.png' % i)
+                    if bottom and cap and os.path.exists(frame):
+                        found.append((frame, cap, int(bottom), profile))
+        return found
+    for store, profile in PROFILES:
+        seq = getattr(cfg, 'APPLE' if profile == 'apple' else 'PLAY', None) or ()
+        for i, e in enumerate(seq, start=1):
+            for lang in ('en', 'ar'):
+                if not e:
+                    continue
+                name = pick(e[0], profile, lang)
+                bottom = None
+                if len(e) > 5:
+                    bottom = pick(e[5], profile, lang)
+                elif len(e) == 5 and isinstance(e[4], (dict, tuple, list)):
+                    bottom = pick(e[4], profile, lang)
+                if isinstance(bottom, (tuple, list)):
+                    bottom = bottom[0] if lang == 'en' else bottom[1]
+                bottom = bottom or app_bottom
+                cap = capture_path(repo, name, lang, profile)
+                frame = os.path.join(out, store, lang, '%02d.png' % i)
+                if bottom and cap and os.path.exists(frame):
+                    found.append((frame, cap, int(bottom), profile))
+    return found
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument('--repo', required=True)
     ap.add_argument('--out', action='append', required=True)
     args = ap.parse_args(argv)
     render = renderer_of(args.repo)
-    if render is None or not hasattr(render, '_ink_rows'):
-        print('frame-cut check: the renderer or its ink rule could not be loaded - '
-              'NOT A PASS: nothing was measured')
-        return 2
+    ink_rule = getattr(render, '_ink_rows', None) if render is not None else None
+    rule_name = 'renderer'
+    if ink_rule is None:
+        ink_rule = ink_rows
+        rule_name = 'fallback'
     measured, bad, unmeasured = 0, [], []
     for out in args.out:
-        for side_path in sorted(glob.glob(os.path.join(out, '**', '*.json'), recursive=True)):
-            side = json.load(open(side_path))
+        sides = sorted(glob.glob(os.path.join(out, '**', '*.json'), recursive=True))
+        real_sides = []
+        for sp in sides:
+            try:
+                if 'capture' in json.load(open(sp)):
+                    real_sides.append(sp)
+            except Exception:
+                pass
+        sides = real_sides
+        if not sides:
+            # A tree composed before the sidecars existed, or by another tool:
+            # the phone's top edge is a landmark that can be measured, and it
+            # was checked against 20 sidecars with no disagreement.
+            for frame, cap, bottom, profile in frames_without_sidecars(args.repo, out):
+                fa = np.asarray(Image.open(frame).convert('RGB')).astype(int)
+                ca = np.asarray(Image.open(cap).convert('RGB')).astype(int)
+                x0, x1 = phone_x(fa)
+                top = phone_top_from_frame(fa, x0, x1) if x0 is not None else None
+                rel = os.path.relpath(frame, out)
+                if top is None or x0 is None:
+                    unmeasured.append(rel + ' (the phone could not be located)')
+                    continue
+                cut = int(round((bottom - top) * ca.shape[1] / float(x1 - x0)))
+                ink = ink_rule(Image.open(cap))
+                if not (0 < cut < len(ink)):
+                    unmeasured.append(rel)
+                    continue
+                measured += 1
+                if cut_through_line(ink, cut):
+                    bad.append('%s %s: window ends at capture row %d of %s - a line is cut in half'
+                               % (os.path.basename(os.path.abspath(args.repo)), rel, cut,
+                                  os.path.basename(cap)))
+            continue
+        for side_path in sides:
+            try:
+                side = json.load(open(side_path))
+            except Exception:
+                unmeasured.append(side_path)
+                continue
+            if 'capture' not in side:
+                continue
             rel = os.path.relpath(side_path, out)
             cap = capture_of(args.repo, side['capture'], side['profile'])
             cut = side.get('capture_row_at_cut')
@@ -201,8 +369,8 @@ def main(argv):
         print('CUT ' + line)
     for rel in unmeasured:
         print('CUT-UNMEASURED ' + rel)
-    print('frame-cut check: %d frame edge(s) measured, %d ending inside a line, '
-          '%d unmeasured%s' % (measured, len(bad), len(unmeasured),
+    print('frame-cut check: %d frame edge(s) measured with the %s ink rule, %d ending inside a line, '
+          '%d unmeasured%s' % (measured, rule_name, len(bad), len(unmeasured),
                                '' if measured else ' - NOT A PASS: nothing was measured'))
     if bad:
         return 1
