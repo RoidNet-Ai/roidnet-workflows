@@ -17,7 +17,6 @@
 # files below are what it pins. The difference changes nothing here because the
 # match is by file - but it is written down rather than rounded away.)
 photo.pdf.scan/tool/emulator_shots.sh:70
-budgetplanner/tool/emulator_shots.sh:41
 islamicquiz/tool/emulator_shots.sh:100,105
 home.cleaning.rotation/tool/emulator_shots.sh:96-97
 home.cleaning.rotation/tool_release.sh:48-49
