@@ -292,12 +292,21 @@ def bar_bottom(nodes, h, colours, dpi=DEFAULT_DPI):
 def measure(frame=None, dump=None, dpi=DEFAULT_DPI):
     """Everything the verdict needs, as a dict. Never raises."""
     nodes, h = parse(dump) if dump else (None, None)
-    if not h and frame:
+    # The dump's window ends at the navigation bar's top edge, and an immersive
+    # app paints underneath it: max(y2) over the dump's nodes is short by the
+    # inset - 86 rows at 288 dpi, 96 at 320, measured on another lane's 29
+    # frames on 2026-12-25. Every threshold in bar_bottom is a share of h, so a
+    # short h shrinks all of them: is_text_line accepts 138 rows instead of 144
+    # and calls a tall line a container, which is a clean verdict about a line
+    # nobody looked at. The frame is the whole screen, so it is the denominator
+    # whenever a frame is passed; the dump is used for node coordinates only.
+    if frame:
         try:
-            _w, h, _lines, _ch = png_top(frame, 1)
+            _w, fh, _lines, _ch = png_top(frame, 1)
+            h = fh
             nodes = nodes or []
         except Exception:
-            h = None
+            pass
     if not h:
         return {'code': 2, 'why': 'neither the dump nor the frame gave a height'}
     nodes = nodes or []
