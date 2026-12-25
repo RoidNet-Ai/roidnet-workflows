@@ -78,3 +78,39 @@ can check them:
 It is not a reason to add pipefail everywhere. `cmd | head -1` in a substitution
 is often deliberate and pipefail can change behaviour for the worse. The defect
 is narrow: the pipeline IS the check, and its last command cannot fail.
+
+## Five times in three days, and the paragraph that stops the sixth
+
+The pipefail sweep was the first instance, not a special case. Between 23 and 25
+December the same defect turned up five times in this fleet, each time inside
+something that was supposed to catch it:
+
+1. **A step that reports the last command's status.** `cmd | tee log` exits with
+   tee's, so 29 steps across 12 repos and the shared workflow were green while
+   the log underneath them said the tests failed. Fixed with `set -o pipefail`,
+   and now guarded by `.github/scripts/tee_pipefail.py`, which is blocking and
+   counts an `echo | sudo tee` as a write rather than an offence.
+2. **A rule that enforces its own mirror image.** travel.packinglist's test
+   required every intl format to carry 'en', to keep the digits Latin. It did,
+   and it would have passed an Arabic screen saying "Dec" forever. Replaced by
+   `.github/scripts/date_locale.py`.
+3. **A guard whose own test was red.** `gate_wiring.py` joined a gate to GATES on
+   24 December and did not add it to its hand-written fixture, so the selftest
+   failed on main for a day and every app's "the guard still catches what it is
+   for" step went red with it. The fixture now names a missing gate instead of
+   reporting the workflow as unwired.
+4. **A step that stops the ones behind it.** `dart format --set-exit-if-changed`
+   failed first in travel.packinglist's fast lane, so `flutter test` and the
+   analyze count never ran, and an analyzer info sat behind it unrecorded. A
+   failing early step is not a green later step; read the whole job.
+5. **A step that cannot fail on the thing its name suggests.** The shared
+   Analyze step runs `--no-fatal-infos` with `continue-on-error`, so "Analyze:
+   success" said nothing about infos. A commit was reported as green with
+   "1 issue found" in its own log. It is now named for what it checks and prints
+   the count without gating it.
+
+The pattern is one sentence: a green that does not mean what its name says.
+Every one of the five was found by reading the step rather than the summary, and
+none of them would have been found by a run that passed. When a check is added,
+say what it does not look at, and when a green is read, ask which command's
+status it is.
