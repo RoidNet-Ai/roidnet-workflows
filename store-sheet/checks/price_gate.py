@@ -222,6 +222,25 @@ DIRTY = '''CONFIG = {
 BROKEN = 'CONFIG = {\n "frames": {\n'  # does not parse
 
 
+# An invoicing app names its documents: عروض أسعار is "quotations", the same
+# frame's English is "Estimates And Receipts". A gate that reads it as a price
+# offer refuses correct product terminology, and a gate that refuses correct copy
+# is a gate people learn to ignore. A bare عروض is still an offer.
+QUOTES = """CONFIG = {
+ 'frames': {'ar': [{'capture': 'documents', 'pill': 'المستندات',
+                    'lines': [[('عروض أسعار وإيصالات', False)]],
+                    'sub': 'ابحث في كل شيء'}]},
+}
+"""
+
+OFFER = """CONFIG = {
+ 'frames': {'ar': [{'capture': 'sale', 'pill': 'عروض',
+                    'lines': [[('عروض هذا الأسبوع', False)]],
+                    'sub': 'وفّر أكثر'}]},
+}
+"""
+
+
 def selftest():
     import tempfile
     fails = []
@@ -263,6 +282,16 @@ def selftest():
     f, _ = judge(r)
     expect('one reader is enough to make it red again', len(f) >= 2, str(f))
 
+    r = app('quotes', {'store/sheet_config.py': QUOTES,
+                       'store/make_art.py': 'from sheet_config import CONFIG\n'})
+    f, n = judge(r)
+    expect('quotations in an invoice app are not a price claim', not f, str(f))
+
+    r = app('offer', {'store/sheet_config.py': OFFER,
+                      'store/make_art.py': 'from sheet_config import CONFIG\n'})
+    f, _ = judge(r)
+    expect('a bare Arabic offer still fails', bool(f), str(f))
+
     r = app('frames-only', {'store/frames/01.png': ''})
     f, n = judge(r)
     expect('committed frames with no config are UNCHECKED, not red', not f, str(f))
@@ -281,7 +310,8 @@ def selftest():
         for x in fails:
             print(f'::error::price gate self-test failed: {x}')
         return 1
-    print('price gate self-test: free and price copy fails, clean copy passes, an orphaned '
+    print('price gate self-test: free and price copy fails, clean copy passes, quotations in an '
+          'invoice app pass while a bare offer fails, an orphaned '
           'config is a note rather than a red, and a repo with frames and no readable config '
           'is named UNCHECKED')
     return 0

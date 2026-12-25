@@ -121,7 +121,11 @@ _CLAIM = re.compile(
     # Arabic: مجاني "free", خصم "discount", عرض خاص / عروض "offer(s)",
     # توفير "saving", هدية "gift". Bare عرض is display or width in this UI, so
     # it only counts in the offer forms.
-    r'|مجان\w*|خصم\w*|عرض\s*خاص|عروض|توفير|وفّ?ر\s?\d|هدية|هدايا'
+    # عروض أسعار is "quotations" - a document an invoicing app produces, not an
+    # offer of a price - so the compound is excluded and a bare عروض still
+    # counts. Same shape as نقطة (a dot) not being قطة (a cat): the boundary
+    # that matters here is inside the phrase, not at the edge of the word.
+    r'|مجان\w*|خصم\w*|عرض\s*خاص|عروض(?!\s*أسعار)|توفير|وفّ?ر\s?\d|هدية|هدايا'
     # the other store languages the fleet ships in
     r'|\bgratis\b|\bgr[aá]tis\b|kostenlos|\bgratuit\w*|\bgratuito\w*'
     r'|ücretsiz|bedava|\bindirim\w*|descuento|\bangebot\b|rabatt',
