@@ -708,13 +708,31 @@ jobs:
         # outcome, and one summary step at the end names every gate that failed.
         continue-on-error: true
         env:
-          CARD_FILL: ${{ vars.CARD_FILL || 'audit' }}
+          CARD_FILL: ${{ vars.CARD_FILL || 'block' }}
         # The check measures pixels, so it needs numpy. Without this the first run
         # reported "numpy is not installed, so no frame was measured" and went
         # green - a gate that skips, which is the thing it exists to catch.
         run: |
           python3 -m pip install --quiet numpy pillow
           python3 .shared-guard/checks/card_fill_gate.py . --mode=$CARD_FILL
+
+      # BLOCKING since 25 December, on a count and on two refusals rather than on
+      # a hope. The count: 18 public repos carry a store set, 370 frames measured,
+      # 0 failed. The refusals, both run against the fixed detector: the real
+      # menopausetracker iPad frame from before e791962 is refused, and a frame
+      # with the capture drawn at 40% of the card is refused with "blank strip
+      # 822 px at the end edge of a 1338 px card".
+      #
+      # The six repos that were failing at --mode=block on 23 December were not
+      # app defects. coparenting's play canvas draws the card at inset 48 with a
+      # width of 790 on a 1080 canvas, and the checker derived the card's left edge
+      # by centring it, which starts 97 px inside the card: it then read the card's
+      # own paper as the gradient behind it and measured a 21-row fragment. Six
+      # repos were reported as failing on geometry that was correct, which is the
+      # third time this week a check was wrong about the thing rather than the thing
+      # being wrong. card_band() now takes the width from the profile and the
+      # position from the pixels, so an inset, a centred card and an Arabic frame
+      # with the card on the other side all measure.
 
       # The frame check itself, not the proof that the repo's copy of it matches
       # the canonical one. Until this step existed, check_frames ran only inside

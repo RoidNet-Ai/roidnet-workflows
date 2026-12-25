@@ -167,6 +167,39 @@ def edge_run(mask, from_start):
     return int(n)
 
 
+def card_band(a, pr):
+    """(x0, x1) of the card: the strongest pair of vertical edges phone_w apart.
+
+    The width comes from the profile, because the renderer sets it. Only the
+    position is read from the pixels, which keeps this right when the card is
+    inset on the left, centred, or flipped to the right edge in Arabic.
+    """
+    h, w, _ = a.shape
+    pw = int(round(pr["phone_w"]))
+    if pw >= w:
+        return 0, w - 1
+    m = a[int(h * 0.20):int(h * 0.85)].astype(np.float32)
+    edge = np.abs(m[:, 1:, :] - m[:, :-1, :]).sum(axis=2).mean(axis=0)
+    best, best_score = None, -1.0
+    for x0 in range(0, w - pw):
+        left = x0 - 1
+        right = min(x0 + pw, w - 2) - 1
+        score = edge[right] + (edge[left] if left >= 0 else 0.0)
+        if score > best_score:
+            best, best_score = (x0, x0 + pw), score
+    if best is None:
+        return None
+    # The pair has to stand out against the frame's own noise, or there is no card
+    # here and the caller says so rather than measuring a fragment of one. The sum
+    # is what is tested, not each edge: a card's left edge can be soft where its
+    # shadow meets the gradient - attendance's app-store frames read 2 against a
+    # right edge of 542 - and refusing those refused correct geometry.
+    median = float(np.median(edge)) or 1.0
+    if best_score < 20 * median:
+        return None
+    return best
+
+
 def measure(path, pr, paper):
     from PIL import Image
     im = Image.open(path).convert("RGB")
@@ -175,12 +208,19 @@ def measure(path, pr, paper):
     if (w, h) != (int(pr["W"]), int(pr["H"])):
         return {"frame": path, "error": "is %dx%d, the profile draws %dx%d"
                 % (w, h, int(pr["W"]), int(pr["H"]))}
-    # The card's left edge is derived from the canvas and the card's own width, not
-    # from a per-profile inset: an inset is only centred while inset*2 + phone_w
-    # happens to equal the canvas, and narrowing a card broke that in Arabic, where
-    # inset-inline-start flips sides. Same derivation as canvas2's .phone rule.
-    x0 = int(round((pr["W"] - pr["phone_w"]) / 2.0))
-    x1 = x0 + int(round(pr["phone_w"]))
+    # The card's position comes from the pixels and its width from the profile.
+    # Neither a per-profile inset nor centring works on its own: an inset is only
+    # centred while inset*2 + phone_w happens to equal the canvas, and it flips
+    # sides in Arabic, while centring assumes the other half of that identity.
+    # coparenting's play canvas draws the card at inset 48 with a width of 790 on a
+    # 1080 canvas, so a centred band started 97 px inside the card, read the card's
+    # own paper as the gradient behind it, and measured a 21-row fragment - which
+    # the gate then reported as six repos failing on geometry that is correct.
+    band = card_band(a, pr)
+    if band is None:
+        return {"frame": path, "error": "no card edge %d px wide in this frame"
+                % int(round(pr["phone_w"]))}
+    x0, x1 = band
     r = int(round(pr.get("radius", 40))) + 2
     rows = card_rows(a, x0, x1)
     if not rows:
