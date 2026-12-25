@@ -342,14 +342,23 @@ jobs:
       # go green. That happened in an app's exam walk - option rows tapped at four
       # fixed heights, in the gaps between them, 0 answers landed in 90 attempts.
       # The check is cheap and needs no Flutter, but it lives here because this is
-      # the job every app already runs. The allowlist is in the shared checkout and
-      # only shrinks: a file on it that no longer offends fails the step.
+      # the job every app already runs.
+      #
+      # WARNS on its first fleet run, and does not block. The bare-pair pattern is
+      # deliberately loose, so a walk that legitimately taps a known coordinate - a
+      # splash dismiss, a fixed control - will be reported as a fallback, and how
+      # many of those exist is not known yet. A wall of reds across eighty repos
+      # makes every other signal unreadable, which is the mistake this file has
+      # already paid for once. Each hit is printed as a warning annotation, because
+      # a continue-on-error step is invisible in the API otherwise: it cannot be
+      # told from a passed one. Classify the hits, tighten the pattern, seed the
+      # allowlist from the classification, then remove --warn.
       - name: No capture walk taps a fraction of the screen
         id: gate-8
         continue-on-error: true
         run: |
           python3 .shared-guard/checks/fraction_tap_check.py --repo . \
-            --name "${{ github.event.repository.name }}"
+            --name "${{ github.event.repository.name }}" --warn
 
       - name: The app regenerates to what is committed
         id: gate-7
