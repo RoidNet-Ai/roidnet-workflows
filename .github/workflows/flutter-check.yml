@@ -337,6 +337,20 @@ jobs:
       # tree `flutter pub get` has already prepared. The app's own tree is the
       # one under test; the checker copies it, runs whatever generator it ships,
       # and compares. See decision 7 at the top of this file.
+      # A tap by fraction cannot fail: it always sends something and always
+      # reports that it was sent, so a walk can tap ninety times, land none, and
+      # go green. That happened in an app's exam walk - option rows tapped at four
+      # fixed heights, in the gaps between them, 0 answers landed in 90 attempts.
+      # The check is cheap and needs no Flutter, but it lives here because this is
+      # the job every app already runs. The allowlist is in the shared checkout and
+      # only shrinks: a file on it that no longer offends fails the step.
+      - name: No capture walk taps a fraction of the screen
+        id: gate-8
+        continue-on-error: true
+        run: |
+          python3 .shared-guard/checks/fraction_tap_check.py --repo . \
+            --name "${{ github.event.repository.name }}"
+
       - name: The app regenerates to what is committed
         id: gate-7
         # Every gate runs whether or not an earlier one failed, records its own
