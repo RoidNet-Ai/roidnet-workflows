@@ -48,6 +48,19 @@ What it enforces
    repository variable once the apps are fixed; the kit keeps new apps born
    with the guard, so the list only shrinks.
 
+   Decided on 25 December, after the count came in: this stays a counter and is
+   not flipped when the apps are "fixed". 69 of 84 public repos fail it, and a
+   rule that reds five sixths of the fleet is describing how the fleet is built,
+   not a defect in any one app - every app has an ad surface and none of them
+   carries the guard. Flipping it would red 69 repos for a source shape with no
+   demonstrated user-visible consequence, and the step would be turned off inside
+   a week. What the rule exists to prevent - a store frame showing a test ad - is
+   visible in the pixels and is checked where the pixels are, by the frame rules.
+   The lever that shrinks this count is the template, which keeps new apps born
+   with the guard. BANNER_GUARD=block stays available for a repo that has
+   migrated and wants to hold itself to it. Recorded here because a decision
+   about a gate is silently reversed by the next person who reads only the count.
+
 Ported from the app-side guard on the same day, so moving the scan out of the
 apps did not quietly shrink it: every AdRequest carries nonPersonalizedAds:
 true; no ADMOB_PROOF or CAPTURE_MODE flag a release build can reach; the
