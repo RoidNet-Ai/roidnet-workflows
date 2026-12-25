@@ -8,7 +8,6 @@
 # list can only reach zero. A repo not listed here may not format at all, and
 # adding one is a decision that needs a reason in the commit.
 
-dogvaccineschedule 7
 migrainediary 6
 invoice 5
 auscitizenshiptest 3
