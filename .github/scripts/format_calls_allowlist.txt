@@ -19,7 +19,6 @@
 # repo not listed here may not format at all, and adding one is a decision that needs
 # a reason in the commit.
 
-quitvaping.vapefree 3
 savingscircle.organizer 3
 sleepsounds.whitenoise 3
 mileagetracker 2
