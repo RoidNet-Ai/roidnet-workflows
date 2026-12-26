@@ -245,7 +245,12 @@ String _rel(String root, String path) {
 /// reason that had nothing to do with the art. Read from git once per run.
 Set<String> _trackedPaths(Directory root) {
   try {
-    final r = Process.runSync('git', <String>['-C', root.path, 'ls-files', '-z']);
+    final r = Process.runSync('git', <String>[
+      '-C',
+      root.path,
+      'ls-files',
+      '-z',
+    ]);
     if (r.exitCode != 0) return <String>{};
     final out = r.stdout as String;
     return out.split('\u0000').where((e) => e.isNotEmpty).toSet();
