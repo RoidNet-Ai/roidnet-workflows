@@ -7,7 +7,9 @@ feature graphic still said 1,107 questions against a bank of 1,247 while the gen
 output was current, and no text gate could see paint.
 
     python3 scripts/art_manifest.py --write .     # rewrite the manifest for this repo
-    python3 scripts/art_manifest.py --check .     # exit 1 when a shipping file moved
+    python3 scripts/art_manifest.py --check .     # exit 1 when a shipping file moved,
+                                                  # or a Play screenshot is past 2:1
+    python3 scripts/art_manifest.py --ratio .     # only the 2:1 rule
 
 A repo with no manifest passes --check with a note: the gate exists to verify what a repo
 claims, not to invent a claim for it. Format matches the five repos that already do this -
@@ -65,6 +67,48 @@ def write(root):
     return 0
 
 
+PLAY_SHOT = re.compile(r"^fastlane/metadata/android/[^/]+/images/phoneScreenshots/.+\.png$")
+PLAY_MAX_RATIO = 2.0
+
+
+def png_size(root, path):
+    """Width and height out of the IHDR, without decoding the image."""
+    with open(os.path.join(root, path), "rb") as fh:
+        head = fh.read(24)
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def play_ratio(root, files=None):
+    """Google Play's 2:1 rule, on the files a repo would upload.
+
+    "The maximum dimension of your screenshot can't be more than twice as long as the
+    minimum dimension" (Play Console Help, preview assets). A phone capture straight off
+    a 20:9 panel is 2.22:1 and is refused at upload, so a repo whose committed Play art
+    is a raw capture is a repo one upload away from a rejected listing - or, worse, from
+    replacing live in-spec art with art Play will not take.
+
+    Measured over the fleet on 26 Dec 2026: of 41 public repos with committed Play art,
+    five hold 1170x2532 (2.164:1) and one holds 1290x2796 (2.167:1); two hold 1080x2160,
+    which is exactly 2.00:1 and passes. Only Play is checked: the App Store's 1320x2868
+    is 2.17:1 by Apple's own requirement and must not be flagged here.
+    """
+    bad, checked = [], 0
+    for rel in (files if files is not None else shipping_files(root)):
+        if not PLAY_SHOT.search(rel):
+            continue
+        size = png_size(root, rel)
+        if not size:
+            continue
+        checked += 1
+        w, h = size
+        if max(w, h) > PLAY_MAX_RATIO * min(w, h):
+            bad.append(f"{rel}: {w}x{h} is {max(w, h) / min(w, h):.3f}:1, past Play's 2:1 cap "
+                       f"- the longest side may be at most twice the shortest")
+    return checked, bad
+
+
 def check(root):
     path = os.path.join(root, MANIFEST)
     if not os.path.exists(path):
@@ -89,6 +133,9 @@ def check(root):
         got = digest(root, rel)
         if got != want:
             bad.append(f"{rel}: sha256 {got[:16]}... but the manifest says {want[:16]}...")
+    shots, ratio_bad = play_ratio(root)
+    for b in ratio_bad:
+        bad.append(b)
     missing = [p for p in shipping_files(root) if p not in listed]
     for rel in missing[:5]:
         print(f"note: {rel} ships and is not in the manifest (run --write)")
@@ -99,7 +146,8 @@ def check(root):
             print("FAIL " + b)
         print(f"\n{len(bad)} shipping graphic(s) changed without the manifest.")
         return 1
-    print(f"ok: {checked} shipping graphics match the manifest")
+    print(f"ok: {checked} shipping graphics match the manifest, "
+          f"{shots} Play phone screenshots inside the 2:1 cap")
     return 0
 
 
@@ -110,6 +158,12 @@ def main():
         return write(root)
     if "--check" in sys.argv:
         return check(root)
+    if "--ratio" in sys.argv:
+        shots, bad = play_ratio(root)
+        for b in bad:
+            print("FAIL " + b)
+        print(f"{shots} Play phone screenshots checked, {len(bad)} past the 2:1 cap")
+        return 1 if bad else 0
     print(__doc__)
     return 2
 
