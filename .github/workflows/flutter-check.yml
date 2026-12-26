@@ -805,11 +805,21 @@ jobs:
       # the word whole and only scales where it would otherwise have broken, or a
       # maxLines/overflow pair that ends the line rather than the word.
       #
-      # WARNS on its first fleet run. The pattern is a shape - a title-like Text
-      # inside a widget whose own name says Header - not a proof, so every hit is
-      # read and classified before it blocks, the same landing discipline the
-      # fraction-tap gate used. The count on the first run is what seeds the
-      # allowlist.
+      # BLOCKING since 26 December, on an empty allowlist rather than on a hope.
+      # The count: 54 sites in 54 repos when the gate was written, all 54 fixed -
+      # 31 of them by fixing two shared widgets (lib/core/widgets/common.dart's
+      # SectionHeader, copied into 20 repos, and track_header.dart's TrackHeader,
+      # copied into 11), and 23 PageHeader sites one repo at a time. The list
+      # then shrank to zero, which is the proof the fixes landed where the list
+      # pointed: the gate called every entry stale after the fix, twice, and the
+      # post-change measurement over all 1,017 clones was 0 hits and 0 stale.
+      #
+      # The caveat, written here so the flip does not read as proved everywhere:
+      # thirteen private repos cannot start a check at all, so their first run
+      # after the runner block lifts is the real test of this flip.
+      #
+      # A repo that reds on its first blocking run is a true finding and belongs
+      # in the report by repo and line - not a reason to put --warn back.
       - name: No header title is a bare Text
         id: gate-34
         # Every gate runs whether or not an earlier one failed, records its own
@@ -817,7 +827,7 @@ jobs:
         continue-on-error: true
         run: |
           python3 .shared-guard/checks/header_title_check.py --repo . \
-            --name "${{ github.event.repository.name }}" --warn
+            --name "${{ github.event.repository.name }}"
 
       # card_fill measures the card inside every frame: a frame whose card is cut,
       # or whose capture is drawn narrower than the card, is a store image that
