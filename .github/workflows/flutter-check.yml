@@ -537,6 +537,7 @@ jobs:
           python3 .shared-guard/.github/scripts/name_gate.py --selftest
           python3 .shared-guard/.github/scripts/clock_seam.py --selftest
           python3 .shared-guard/.github/scripts/no_manual_release.py --selftest
+          python3 .shared-guard/.github/scripts/no_store_submit.py --selftest
 
       # A golden is a picture of a particular day, and nothing said so. On 22
       # December lessonplanner's week-grid shot drew the real Monday, so a
@@ -631,6 +632,39 @@ jobs:
         # outcome, and one summary step at the end names every gate that failed.
         continue-on-error: true
         run: python3 .shared-guard/.github/scripts/no_manual_release.py .
+
+      # On 25 December a dispatch of migrainediary_publish.yml moved an app to
+      # WAITING_FOR_REVIEW on App Store Connect, and that version was set to
+      # release automatically on approval - so nothing had to happen again for it
+      # to go live. The mechanism was not a rogue script: publish and submit were
+      # one workflow with a dropdown between them, so the last step of "get this
+      # app to the store" was a submission. The modes are gone from today's files;
+      # this is what stops the next workflow, written next month by an agent
+      # finishing its own task, from putting the capability back.
+      #
+      # It reads the acts, not the words: a submission written to App Store
+      # Connect, a Play commit that sends changes for review, a promotion to the
+      # production track, a production release set to completed, a mode list that
+      # offers one of those, a name that promises a store action the file does not
+      # perform, and an upload and a track commit in the same file - which is the
+      # shape that made publishing one action. A comment line is not scanned, and
+      # a line that genuinely needs the string carries
+      # `# no-store-submit-allow: <reason>`.
+      #
+      # NO_STORE_SUBMIT=audit by default for the same reason banner did: the
+      # finding count on the fleet is not zero yet (dead code left in six files
+      # after the modes were removed, plus internal-draft upload-and-commit
+      # files), and a gate that reds eighty repos on its first day is a gate
+      # people switch off. Set NO_STORE_SUBMIT=block per repo, or flip the
+      # default here, once those are cleared.
+      - name: No workflow can submit, release or promote a store listing
+        id: gate-35
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        env:
+          NO_STORE_SUBMIT: ${{ vars.NO_STORE_SUBMIT || 'audit' }}
+        run: python3 .shared-guard/.github/scripts/no_store_submit.py . --mode=$NO_STORE_SUBMIT
 
       # An app whose paywall cannot complete a purchase does not go to review.
       # One app carried a RevenueCat project id in source for a project that
