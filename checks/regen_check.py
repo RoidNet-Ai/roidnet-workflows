@@ -122,10 +122,24 @@ def check(repo):
     shutil.copytree(repo, work, ignore=shutil.ignore_patterns('.git', 'build'))
     ran = []
     for runner, rel in gens:
+        # A generator the repo does not ship is not a failure: nothing ran, so
+        # nothing could have drifted. It is a named skip, counted as not
+        # measured rather than as a red. On 26 December this row read FAIL for
+        # auscitizenshiptest and canadacitizenshiptest, whose test shells out to
+        # tools/build_content.py - a file those repos have never had - and a
+        # FAIL row in this table was read as an app defect by two people before
+        # the step log showed the real failing tests.
+        if not os.path.exists(os.path.join(work, rel)):
+            return ('SKIP',
+                    f'{rel} is not in this repo, so nothing was regenerated or compared', [])
+        if runner != 'declared' and shutil.which(runner) is None:
+            return ('SKIP', f'{runner} is not installed here, so {rel} was not run', [])
         cmd = rel if runner == 'declared' else f'{runner} {rel}'
         try:
             r = subprocess.run(cmd, shell=(runner == 'declared'), cwd=work,
                                capture_output=True, text=True, timeout=180)
+        except FileNotFoundError as e:
+            return 'SKIP', f'{rel} could not be started here ({e}), so nothing was measured', []
         except Exception as e:
             return 'FAIL', f'{rel} could not run: {e}', []
         if r.returncode != 0:
@@ -172,6 +186,10 @@ def main(argv):
         status, msg, files = check(repo)
         name = os.path.basename(os.path.abspath(repo.rstrip('/')))
         print(f'{status:6} {name:38} {msg}')
+        if status == 'SKIP':
+            # A skip says what was not measured and where; it is never a red and
+            # never a pass.
+            print(f'::notice title=not measured::{name}: {msg}')
         if status in ('DRIFT', 'FAIL'):
             bad += 1
             if mode == 'block':
