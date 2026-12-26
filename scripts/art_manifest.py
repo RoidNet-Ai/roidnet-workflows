@@ -136,17 +136,22 @@ def check(root):
         if got != want:
             bad.append(f"{rel}: sha256 {got[:16]}... but the manifest says {want[:16]}...")
     shots, ratio_bad = play_ratio(root)
-    for b in ratio_bad:
-        bad.append(b)
     missing = [p for p in shipping_files(root) if p not in listed]
     for rel in missing[:5]:
         print(f"note: {rel} ships and is not in the manifest (run --write)")
     if len(missing) > 5:
         print(f"note: ... and {len(missing) - 5} more shipping graphics are not in the manifest")
-    if bad:
-        for b in bad:
+    if bad or ratio_bad:
+        for b in bad + ratio_bad:
             print("FAIL " + b)
-        print(f"\n{len(bad)} shipping graphic(s) changed without the manifest.")
+        # Two different findings, two different numbers: a hash mismatch is art that
+        # changed without the writer, a ratio failure is art the store will refuse.
+        # One summary line for both said "changed without the manifest" about frames
+        # whose bytes had not moved at all.
+        if bad:
+            print(f"\n{len(bad)} shipping graphic(s) changed without the manifest.")
+        if ratio_bad:
+            print(f"\n{len(ratio_bad)} Play screenshot(s) past the 2:1 cap.")
         return 1
     print(f"ok: {checked} shipping graphics match the manifest, "
           f"{shots} Play phone screenshots inside the 2:1 cap")
