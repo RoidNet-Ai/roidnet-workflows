@@ -72,3 +72,17 @@ name and path, and never reports the nothing as a pass.
 The probe is still worth building - a program notices what a person reading a log
 does not. But it has to be built to the first rule before its verdicts can be
 believed, which is what its own first run taught.
+
+The rule now runs in three gates, and each of them prints three counts on every
+run so a wall of greens cannot be totalled into a fleet that was checked:
+
+    seed ids: 0 failed, 2 measured, 82 not measurable (22 no seed file, 60 whose
+              seeds name no content id)
+    zero seed: 0 failed, 13 measured, 71 not measurable (22 no seed file, 49 whose
+              seeds carry no progress signal)
+    empty state: 0 failed, 71 measured, 13 not measurable (8 whose home names no
+              page it can open, 4 not Flutter trees, 1 with no home screen)
+
+The second count is the one worth reading. Before this, all three gates printed a
+clean line for a repo they had not judged, and 84 of those lines added up to a
+fleet nobody had checked - seed_ids had exercised its rule on two repos.

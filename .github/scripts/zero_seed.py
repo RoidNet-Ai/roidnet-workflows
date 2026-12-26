@@ -59,12 +59,21 @@ def signals(text):
     return values, has_entries
 
 
-def scan(root):
+NO_HARNESS = 'no seed or catalog file in test/'
+
+
+def scan_report(root):
+    """(offenders, notes, coverage) for one app tree.
+
+    coverage is (measured, seed_files, judged, reason). Seeds that carry no
+    progress signal are not a clean result: this gate has nothing to judge there,
+    and it says so rather than letting a green stand for a repo nobody looked at.
+    """
     offenders, notes = [], []
     seeds = si.seed_files(root)
     if not seeds:
         notes.append('no shot harness in test/, nothing to check')
-        return offenders, notes
+        return offenders, notes, (False, 0, 0, NO_HARNESS)
     checked = 0
     for path in seeds:
         text = si.read(path)
@@ -80,6 +89,17 @@ def scan(root):
                               f'({", ".join(sorted({n for n, _ in SCALAR.findall(text)}))}), '
                               f'so the frame it draws shows a first-run user'))
     notes.append(f'{len(seeds)} seed file(s), {checked} carrying a progress signal')
+    if not checked:
+        return offenders, notes, (
+            False, len(seeds), 0,
+            f'{len(seeds)} seed file(s) in test/ carry no progress signal, '
+            f'so no frame can be judged')
+    return offenders, notes, (True, len(seeds), checked, None)
+
+
+def scan(root):
+    """Return (offenders, notes). Kept for callers that only want the findings."""
+    offenders, notes, _coverage = scan_report(root)
     return offenders, notes
 
 
@@ -154,6 +174,31 @@ def selftest():
     if off:
         fails.append(f'runtime defaults were flagged, and they must never be: {off}')
 
+    # A repo with no seed file has not been checked, and must not read as clean.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, 'bare')
+        build(root, {'lib/core/state/app_state.dart': 'class AppState { int answered = 0; }'})
+        off, _notes, coverage = scan_report(root)
+        if off:
+            fails.append(f'a tree with no seed file was flagged: {off}')
+        if coverage[0]:
+            fails.append('a tree with no seed file counted as measured')
+        if coverage[3] != NO_HARNESS:
+            fails.append(f'a tree with no seed file gave the wrong reason: {coverage[3]!r}')
+
+    # A seed file carrying no progress signal is not judged either.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, 'nosignal')
+        build(root, {'test/screenshot_test.dart': (
+            "void main() {\n"
+            "  SharedPreferences.setMockInitialValues({'theme': 'dark'});\n"
+            "}\n")})
+        off, _notes, coverage = scan_report(root)
+        if off:
+            fails.append(f'a seed with no progress signal was flagged: {off}')
+        if coverage[0]:
+            fails.append('a seed with no progress signal counted as measured')
+
     if fails:
         for f in fails:
             print(f'::error::zero seed self-test failed: {f}')
@@ -172,15 +217,21 @@ def main(argv):
             mode = a.split('=', 1)[1]
     args = [a for a in argv if not a.startswith('-')]
     root = args[0] if args else '.'
-    offenders, notes = scan(root)
+    offenders, notes, coverage = scan_report(root)
+    measured, seed_count, judged, reason = coverage
     for n in notes:
         print(f'note: {n}')
-    if not offenders:
-        print('zero seed: no store frame is drawn from an all-zero seed')
-        return 0
+    if not measured:
+        print(f'not measurable here: {reason}')
     for rel, msg in offenders:
         print(f'::{"error" if mode == "block" else "warning"} file={rel}::{msg}')
-    print(f'zero seed: {len(offenders)} seed(s) draw a first-run user')
+    if not measured:
+        print(f'zero seed: {len(offenders)} failed, 0 measured, 1 not measurable ({reason})')
+        return 0
+    print(f'zero seed: {len(offenders)} failed, 1 measured, 0 not measurable '
+          f'({judged} seed(s) judged in {seed_count} seed file(s))')
+    if not offenders:
+        return 0
     return 1 if mode == 'block' else 0
 
 

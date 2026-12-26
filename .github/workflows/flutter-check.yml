@@ -705,19 +705,10 @@ jobs:
         continue-on-error: true
         run: python3 .shared-guard/.github/scripts/intl_locale_lock.py .
 
-      # A store seed may name only ids the app's own content has. A seed that
-      # invents one counts a question as answered that belongs to nothing: the
-      # frame renders, the numbers are plausible, and the card meant to name the
-      # weakest area comes out empty. Audit by default; one variable flips the
-      # fleet to blocking when the seeds are fixed.
       # The app calls itself one thing in its manifest and its plist, and the
       # listing calls it another: a copy-paste from the last app, invisible until
       # a store page shows the wrong title. Three files, three formats, edited at
       # different times.
-      #
-      # BLOCKING since 23 December, same count as zero_seed: block mode against 84
-      # repos, 62 with a seed file, none failed, 22 counted separately. SEED_IDS=audit
-      # per repo is the escape hatch.
       - name: The app and its store listing use the same name
         id: gate-16
         # Every gate runs whether or not an earlier one failed, records its own
@@ -989,6 +980,21 @@ jobs:
             python3 .shared-guard/checks/check_currency.py "$d"
           done
 
+      # A store seed may name only ids the app's own content has. A seed that
+      # invents one counts a question as answered that belongs to nothing: the
+      # frame renders, the numbers are plausible, and the card meant to name the
+      # weakest area comes out empty.
+      #
+      # BLOCKING since 23 December. Block mode against all 84 public repos: 0
+      # failed, 2 measured, 82 not measurable - 22 with no seed or catalog file
+      # in test/, and 60 whose seed files name no content id at all. That second
+      # number is the honest size of this gate: it can only check a seed that
+      # names an id, and most shot harnesses seed state without naming one. It is
+      # a coverage fact about the fleet, not a defect in the gate, and it is on
+      # the record so nobody reads 84 greens as 84 checks. Every run prints
+      # "N failed, N measured, N not measurable" for the same reason.
+      #
+      # SEED_IDS=audit per repo is the escape hatch.
       - name: A seed names only ids this app has
         id: gate-24
         # Every gate runs whether or not an earlier one failed, records its own
@@ -1004,11 +1010,14 @@ jobs:
       # first-run state is zero is correct, an app whose store frame is drawn
       # from it is not.
       #
-      # BLOCKING since 23 December, on a measured count rather than a guess: the
-      # check was run at block mode against all 84 public repos in this org, 62 of
-      # them carry a seed file, and none failed. The 22 with no seed file are
-      # counted separately and are not cleared. A repo that starts failing sets
-      # ZERO_SEED=audit for itself, which is why the variable still exists.
+      # BLOCKING since 23 December, on a measured count rather than a guess.
+      # Block mode against all 84 public repos in this org: 0 failed, 13 measured,
+      # 71 not measurable - 22 with no seed or catalog file in test/ and 49 whose
+      # seed files carry no progress signal, so no frame in them can be judged.
+      # The not-measurable repos are named on every run and counted, never
+      # cleared: 84 green lines must not add up to a fleet that was checked when
+      # 13 of them were. A repo that starts failing sets ZERO_SEED=audit for
+      # itself, which is why the variable still exists.
       - name: No store frame is drawn from an all-zero seed
         id: gate-25
         # Every gate runs whether or not an earlier one failed, records its own
@@ -1029,9 +1038,11 @@ jobs:
       # ("Nothing yet. Add your first entry.") is not the defect. Audit by
       # default; EMPTY_STATE=block flips it for the fleet or one repo.
       #
-      # BLOCKING since 23 December: block mode against 84 repos, 69 walked at
-      # least one page from home, none failed, 8 walked none and are counted
-      # separately rather than cleared. EMPTY_STATE=audit per repo is the escape.
+      # BLOCKING since 23 December: block mode against 84 public repos, 0 failed,
+      # 71 measured, 13 not measurable - 8 whose home names no page the gate can
+      # open in lib/, 4 that are not Flutter trees, 1 with no home screen it can
+      # find. Those 13 print "not measurable here" with the reason and are
+      # counted, never cleared. EMPTY_STATE=audit per repo is the escape.
       - name: No page draws an empty list, chart or count
         id: gate-26
         # Every gate runs whether or not an earlier one failed, records its own
