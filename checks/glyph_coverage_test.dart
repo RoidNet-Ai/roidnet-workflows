@@ -240,7 +240,13 @@ List<String> _themeFamilies(Map<String, List<String>> fonts) {
     for (final match
         in RegExp(r"fontFamily(?:Fallback)?:\s*[^;\n]*").allMatches(source)) {
       for (final quoted
-          in RegExp(r"'([A-Za-z0-9_]+)'").allMatches(match.group(0)!)) {
+          // A family name may contain a space - "Noto Sans" is the commonest
+          // family in this fleet - and a regex that only accepted word
+          // characters silently dropped it from the set of families the app
+          // draws with. islamicquiz then looked like an app whose only face was
+          // the Arabic one, and eleven Latin-Extended characters it draws in
+          // Noto Sans were reported as undrawable.
+          in RegExp(r"'([^']+)'").allMatches(match.group(0)!)) {
         names.add(quoted.group(1)!);
       }
     }
