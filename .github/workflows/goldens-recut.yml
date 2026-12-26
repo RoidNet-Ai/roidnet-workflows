@@ -1,0 +1,125 @@
+name: Goldens re-cut
+
+# Writes a repo's goldens with the app's own tests and uploads them. Nothing is
+# committed and no pull request is opened: the artifact is the output, and
+# turning it into a commit is a separate act with a person behind it.
+#
+# Why this exists. flutter-check.yml fails a repo whose goldens are stale after a
+# correct layout change - that is the check working - but most repos in the fleet
+# had no way to re-cut them: no lane ran `flutter test --update-goldens`, so the
+# red could only be cleared by someone opening a laptop. A check with no route to
+# its fix teaches everyone to ignore it, and on 26 December five repos sat red on
+# the header fix for exactly that reason.
+#
+# Dispatch only. Never push, pull_request or schedule: a re-cut that runs on its
+# own is a golden that updates itself, which is the defect this whole arrangement
+# exists to prevent. A caller that adds a push trigger has broken it.
+#
+# Call it from an app:
+#
+#   name: Goldens re-cut
+#   on: {workflow_dispatch: {}}
+#   jobs:
+#     recut:
+#       uses: RoidNet-Ai/roidnet-workflows/.github/workflows/goldens-recut.yml@main
+#
+# The caller is dispatch-only too. Anything else and the run is not a decision.
+
+on:
+  workflow_call:
+    inputs:
+      flutter_version:
+        description: Flutter SDK version to use
+        required: false
+        type: string
+        default: '3.50.3'
+      test_path:
+        description: >-
+          What to run --update-goldens over. The whole test directory by default,
+          because a golden can live beside any test file and the point is that the
+          set is rewritten from the app, not from a list someone maintains.
+        required: false
+        type: string
+        default: 'test/'
+      goldens_path:
+        description: Directory the goldens land in, uploaded as the artifact
+        required: false
+        type: string
+        default: 'test/goldens'
+      extra_define:
+        description: >-
+          Optional dart-define, for repos whose capture path is gated behind one
+          (CAPTURE_MODE=true is the common case in this fleet).
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      flutter_version:
+        description: Flutter SDK version to use
+        required: false
+        type: string
+        default: '3.50.3'
+      test_path:
+        description: What to run --update-goldens over
+        required: false
+        type: string
+        default: 'test/'
+      goldens_path:
+        description: Directory the goldens land in
+        required: false
+        type: string
+        default: 'test/goldens'
+      extra_define:
+        description: Optional dart-define, e.g. CAPTURE_MODE=true
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  recut:
+    # Dispatch only, stated as a refusal rather than a comment: a caller that
+    # wires this to push would otherwise update its own goldens on every commit.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ inputs.flutter_version }}
+          channel: stable
+          cache: true
+      - name: Dependencies
+        run: flutter pub get
+      - name: Fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-dejavu-core || true
+      - name: Re-cut the goldens
+        run: |
+          set -o pipefail
+          if [ -n "${{ inputs.extra_define }}" ]; then
+            flutter test --update-goldens "${{ inputs.test_path }}" --dart-define=${{ inputs.extra_define }} 2>&1 | tee /tmp/recut.log
+          else
+            flutter test --update-goldens "${{ inputs.test_path }}" 2>&1 | tee /tmp/recut.log
+          fi
+      - name: What was written
+        run: |
+          set -o pipefail
+          if [ ! -d "${{ inputs.goldens_path }}" ]; then
+            echo "::error::${{ inputs.goldens_path }} does not exist after the run, so this repo keeps its goldens somewhere else. Point goldens_path at it rather than leaving a lane that uploads nothing."
+            exit 1
+          fi
+          ls -l "${{ inputs.goldens_path }}" | head -40
+          echo "count=$(ls "${{ inputs.goldens_path }}" | wc -l)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goldens
+          path: ${{ inputs.goldens_path }}
+          if-no-files-found: error
