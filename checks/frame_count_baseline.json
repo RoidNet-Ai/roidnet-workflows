@@ -1,0 +1,31 @@
+{
+  "counts": {
+    "asvabprep": {
+      "gate-21": 28,
+      "gate-23": 0
+    },
+    "attendance": {
+      "gate-21": 69,
+      "gate-23": 11
+    },
+    "budgetplanner": {
+      "gate-21": 86,
+      "gate-23": 12
+    },
+    "citation": {
+      "gate-21": 16,
+      "gate-23": 5
+    },
+    "coparenting": {
+      "gate-21": 18,
+      "gate-23": 5
+    }
+  },
+  "frames": {
+    "asvabprep": 18,
+    "attendance": 38,
+    "budgetplanner": 66,
+    "citation": 16,
+    "coparenting": 18
+  }
+}
