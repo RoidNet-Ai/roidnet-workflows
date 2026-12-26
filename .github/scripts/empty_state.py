@@ -71,7 +71,7 @@ HOME_EXPR = re.compile(r"home:\s*(?:const\s+)?([\w.]+)")
 CONST_PAGE = re.compile(r"(?:const\s+)?(\w+(?:Page|Screen))\s*\(")
 GOROUTE = re.compile(
     r"GoRoute\(\s*path:\s*'([^']+)'[^;]{0,400}?builder:\s*\([^)]*\)\s*=>\s*"
-    r"(?:const\s+)?(\w+)\s*\(", re.S)
+    r"(?:const\s+|new\s+)?(\w+)\s*\(", re.S)
 NAMED_GO = re.compile(
     r"(?:context\.(?:go|push|replace|pushReplacement)|"
     r"Navigator\.(?:of\(context\)\.)?pushNamed|GoRouter\.of\(context\)\.(?:go|push))"
@@ -469,19 +469,19 @@ def analyse(root, verbose=False):
         if not text:
             continue
         home_src += text
-        m = re.search(r"home:\s*(\w+)\s*\(", text)
+        m = re.search(r"home:\s*(?:const\s+|new\s+)?(\w+)\s*\(", text)
         if m and not home:
             home = m.group(1)
         m = re.search(r"initialLocation:\s*'([^']+)'", text)
         if m and m.group(1) in routes and not home:
             home = routes[m.group(1)]
-        m = re.search(r"GoRoute\(\s*path:\s*'/'\s*,\s*builder:\s*\([^)]*\)\s*=>\s*(\w+)", text)
+        m = re.search(r"GoRoute\(\s*path:\s*'/'\s*,\s*builder:\s*\([^)]*\)\s*=>\s*(?:const\s+|new\s+)?(\w+)", text)
         if m and not home:
             home = m.group(1)
         if not home:
             # the first branch of a shell: the tab a user lands on
             m = re.search(r"StatefulShellBranch\(\s*routes:\s*\[\s*GoRoute\("
-                          r"\s*path:\s*'[^']+'[^)]*?=>\s*(\w+)", text, re.S)
+                          r"\s*path:\s*'[^']+'[^)]*?=>\s*(?:const\s+|new\s+)?(\w+)", text, re.S)
             if m:
                 home = m.group(1)
     if not home:
@@ -493,7 +493,7 @@ def analyse(root, verbose=False):
         if root_cls:
             rel = index.get(root_cls)
             if rel:
-                m = re.search(r"home:\s*(\w+)\s*[(,)]", lib[rel])
+                m = re.search(r"home:\s*(?:const\s+|new\s+)?(\w+)\s*[(,)]", lib[rel])
                 if m:
                     home = m.group(1)
                 elif root_cls.endswith("Page"):
@@ -971,6 +971,24 @@ void main() {
 PLAIN_TEST = STORE_HARNESS.replace("await shot('foods');", "")
 
 
+CONST_ROUTE_MAIN = """import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'features/home/home_page.dart';
+
+void main() => runApp(const App());
+
+class App extends StatelessWidget {
+  const App({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
+        routerConfig: GoRouter(routes: [
+          GoRoute(path: '/', builder: (_, _) => const HomePage()),
+        ]),
+      );
+}
+"""
+
+
 def build(base, files):
     for rel, text in files.items():
         p = os.path.join(base, rel)
@@ -1086,6 +1104,21 @@ def selftest():
                     fails.append("block mode passed a tree it could not read")
         finally:
             globals()["analyse"] = original
+
+    # 9. a home behind `=> const HomePage(` is walked, not read as a class named
+    #    'const': a modifier is not a widget, and a walk that stops on one
+    #    reports a tree it never opened as one it found nothing in.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, "const-route")
+        build(root, tree(HOME_UNGUARDED, SPEC_EMPTY,
+                         {"lib/main.dart": CONST_ROUTE_MAIN}))
+        f, _notes = analyse(root)
+        if not LAST.get("walked"):
+            fails.append("a home behind '=> const HomePage(' was not walked (%s)"
+                         % LAST.get("reason"))
+        if not any(x["verdict"] == "empty-set-with-search" for x in f):
+            fails.append("NOT CAUGHT: an empty list with a search box behind a "
+                         "const-built home route")
 
     if fails:
         for x in fails:

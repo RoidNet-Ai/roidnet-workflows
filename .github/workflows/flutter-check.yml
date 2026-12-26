@@ -1039,10 +1039,13 @@ jobs:
       # default; EMPTY_STATE=block flips it for the fleet or one repo.
       #
       # BLOCKING since 23 December: block mode against 84 public repos, 0 failed,
-      # 71 measured, 13 not measurable - 8 whose home names no page the gate can
-      # open in lib/, 4 that are not Flutter trees, 1 with no home screen it can
-      # find. Those 13 print "not measurable here" with the reason and are
-      # counted, never cleared. EMPTY_STATE=audit per repo is the escape.
+      # 79 measured, 5 not measurable - 4 that are not Flutter trees and 1 with no
+      # home screen it can find. Those 5 print "not measurable here" with the
+      # reason and are counted, never cleared. The first run named 13; the other 8
+      # were a resolver bug rather than a repo fact: `=> const HomePage(` had the
+      # modifier captured as the widget name, so the walk stopped on 'const' and
+      # the gate reported a tree it had never opened. Fixed, and the selftest now
+      # fails without the fix. EMPTY_STATE=audit per repo is the escape.
       - name: No page draws an empty list, chart or count
         id: gate-26
         # Every gate runs whether or not an earlier one failed, records its own
