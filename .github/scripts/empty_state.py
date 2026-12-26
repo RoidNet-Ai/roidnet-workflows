@@ -429,11 +429,26 @@ def deliberate(shape):
 # --- the walk --------------------------------------------------------------
 
 
+# Coverage of the most recent analyse() call: {"walked": n, "drawn": n,
+# "reason": str|None}. Kept beside the return value rather than inside it so
+# callers that only want findings are unchanged.
+LAST = {}
+
+
 def analyse(root, verbose=False):
-    """Return (findings, notes). A finding is a dict; notes are counters and text."""
+    """Return (findings, notes). A finding is a dict; notes are counters and text.
+
+    LAST records how much of the app this call could actually walk. A tree with
+    no page it can reach is not a clean tree - it is an app this gate did not
+    judge - and main() says so instead of printing the same line a walked app
+    gets.
+    """
+    LAST.clear()
     lib = walk_lib(root)
     notes = []
     if not lib:
+        LAST.update(walked=0, drawn=0,
+                    reason="no lib/*.dart in this tree: not a Flutter app, nothing to walk")
         return [], ["no lib/*.dart in this tree: not a Flutter app, nothing to walk"]
 
     values = spec_values(lib)
@@ -535,6 +550,8 @@ def analyse(root, verbose=False):
                 home = m.group(1)
                 break
     if not home:
+        LAST.update(walked=0, drawn=0,
+                    reason="no home screen found: not walked (named, not skipped)")
         return [], ["no home screen found: not walked (named, not skipped)"]
 
     # opener callbacks the app passes into its home page
@@ -730,6 +747,9 @@ def analyse(root, verbose=False):
 
     notes.append("%d page(s) walked from %s" % (walked, home))
     notes.append("stats: walked=%d resolved=%d drawn=%d" % (walked, resolved, drawn_pages))
+    LAST.update(walked=walked, drawn=drawn_pages,
+                reason=None if walked else
+                "home %r names no page this gate can open in lib/" % home)
     return findings, notes
 
 
@@ -785,6 +805,13 @@ def main(argv):
         return 1 if mode == "block" else 0
     for n in notes:
         print("note: %s" % n)
+    walked = LAST.get("walked", 0)
+    reason = LAST.get("reason")
+    if not walked:
+        # Nothing was walked, so nothing was judged. Say which, and keep the
+        # three counts on every run so a wall of greens cannot be totalled into
+        # a fleet that was checked.
+        print("not measurable here: %s" % reason)
     seen = set()
     unique = []
     for f in findings:
@@ -805,10 +832,16 @@ def main(argv):
     for f in rest:
         print("note: %s (%s) draws %s with nothing in it, reached by %s - audit only" % (
             f["page"], f["file"], f["set"], f["route"]))
-    if not fails:
-        print("empty state: no page a person can open draws an empty data set")
+    if not walked:
+        print("empty state: %d failed, 0 measured, 1 not measurable (%s)" % (
+            len(fails), reason))
         return 0
-    print("empty state: %d page(s) draw an empty data set" % len(fails))
+    if not fails:
+        print("empty state: 0 failed, 1 measured, 0 not measurable "
+              "(%d page(s) walked, %d drawn)" % (walked, LAST.get("drawn", 0)))
+        return 0
+    print("empty state: %d failed, 1 measured, 0 not measurable "
+          "(%d page(s) walked)" % (len(fails), walked))
     return 1 if mode == "block" else 0
 
 

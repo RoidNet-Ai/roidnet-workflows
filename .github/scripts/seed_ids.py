@@ -105,13 +105,25 @@ def seeded_ids(text):
     return sorted(set(ids))
 
 
-def scan(root):
-    """Return (offenders, notes). Offender is (file, id, message)."""
+NO_HARNESS = "no seed or catalog file in test/"
+
+
+def scan_report(root):
+    """(offenders, notes, coverage) for one app tree.
+
+    coverage is (measured, seed_files, ids_checked, reason). A repo with no seed
+    file, or with seed files that name no content id, has not exercised this
+    rule: the gate says so and counts it separately rather than printing a green
+    that reads as a pass. The distinction is the whole point - 84 clean lines
+    must not add up to a fleet that was checked when two of them were.
+
+    Offender is (file, id, message).
+    """
     offenders, notes = [], []
     seeds = seed_files(root)
     if not seeds:
         notes.append("no shot harness in test/, nothing to check")
-        return offenders, notes
+        return offenders, notes, (False, 0, 0, NO_HARNESS)
     content = content_blob(root)
     checked = 0
     for path in seeds:
@@ -123,6 +135,17 @@ def scan(root):
                     os.path.relpath(path, root), i,
                     f"the seed names {i!r}, which is in no content file of this app"))
     notes.append(f"{len(seeds)} seed file(s), {checked} seeded id(s) checked")
+    if not checked:
+        return offenders, notes, (
+            False, len(seeds), 0,
+            f"{len(seeds)} seed file(s) in test/ name no content id, "
+            f"so there is no id to check")
+    return offenders, notes, (True, len(seeds), checked, None)
+
+
+def scan(root):
+    """Return (offenders, notes). Kept for callers that only want the findings."""
+    offenders, notes, _coverage = scan_report(root)
     return offenders, notes
 
 
@@ -224,15 +247,47 @@ def selftest():
         if not off:
             failures.append("NOT CAUGHT: an undashed invented id (q900)")
 
+    # A repo with no seed file has not been checked, and must not read as clean.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, "bare")
+        build_tree(root, {"lib/app.dart": "void main() {}\n"})
+        off, notes, coverage = scan_report(root)
+        measured, seed_count, ids_checked, reason = coverage
+        if off:
+            failures.append(f"a tree with no seed file was flagged: {off}")
+        if measured:
+            failures.append("a tree with no seed file counted as measured")
+        if reason != NO_HARNESS:
+            failures.append(f"a tree with no seed file gave the wrong reason: {reason!r}")
+
+    # A seed file that names no content id exercises nothing.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, "noids")
+        build_tree(root, {
+            "lib/app.dart": "void main() {}\n",
+            "test/store_shots_test.dart": (
+                "void main() {\n"
+                "  SharedPreferences.setMockInitialValues({'theme': 'dark'});\n"
+                "}\n"),
+        })
+        off, notes, coverage = scan_report(root)
+        measured = coverage[0]
+        if off:
+            failures.append(f"a seed naming no id was flagged: {off}")
+        if measured:
+            failures.append("a seed naming no content id counted as measured")
+
     for name, extra in PASSING.items():
         with tempfile.TemporaryDirectory() as tmp:
             root = os.path.join(tmp, "ok")
             files = dict(CLEAN)
             files.update(extra)
             build_tree(root, files)
-            off, _ = scan(root)
+            off, _notes, coverage = scan_report(root)
             if off:
                 failures.append(f"a permitted shape was flagged ({name}): {off}")
+            if not coverage[0]:
+                failures.append(f"a permitted shape was not measurable ({name}): {coverage[3]}")
 
     if failures:
         for f in failures:
@@ -254,16 +309,24 @@ def main(argv):
     if not os.path.isdir(root):
         print(f"::error::seed id check: {root} is not a directory")
         return 1
-    offenders, notes = scan(root)
+    offenders, notes, coverage = scan_report(root)
+    measured, seed_count, ids_checked, reason = coverage
     for n in notes:
         print(f"note: {n}")
-    if not offenders:
-        print("seed ids: clean")
-        return 0
+    if not measured:
+        print(f"not measurable here: {reason}")
     for rel, i, msg in offenders:
         line = f"::{'error' if mode == 'block' else 'warning'} file={rel}::{msg}"
         print(line)
-    print(f"seed ids: {len(offenders)} id(s) named by a seed and absent from the app's content")
+    if not measured:
+        # Not a pass and not a failure: nothing was checked. The three counts sit
+        # on every run so no reader can total the greens into a checked fleet.
+        print(f"seed ids: {len(offenders)} failed, 0 measured, 1 not measurable ({reason})")
+        return 0
+    print(f"seed ids: {len(offenders)} failed, 1 measured, 0 not measurable "
+          f"({ids_checked} id(s) in {seed_count} seed file(s))")
+    if not offenders:
+        return 0
     if mode != "block":
         return 0
     return 1
