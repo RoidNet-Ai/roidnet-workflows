@@ -73,3 +73,32 @@ format money as `en` for Turkish and German as well as Arabic - an amount reads
 separators. The locale policy stays in the app's `money.dart`; the formatter is made
 in one place. invoice's answer was neither "convert to formatMoney" nor "leave it":
 it was a third shape, and reading the file first is the only reason it was found.
+
+## The two gates, at zero - 26 December 2026
+
+Both numbers below were measured the same way: fix, then let the gate call the fixed
+sites stale (proof the fix landed where the list pointed), then re-measure over all
+1,017 Dart repos, then re-clone a handful from origin and measure those fresh, because
+measuring your own working copies is not evidence.
+
+**gate-33, format calls.** 0 direct calls outside `lib/core/format.dart`, allowlist
+empty. The count went 77 in 28 repos (25 Dec, literals only) -> 0 for those shapes ->
+29 in 21 repos when the detector learned to count named constructors -> 0 again. The
+re-measure that agreed: all 1,017 repos, 0 calls, 0 repos; then 23 fresh re-clones,
+0 again.
+
+**gate-34, header titles.** 54 of 54 fixed, allowlist empty, 0 hits and 0 stale over
+all 1,017. The seed read 84 of the 1,017 repos and found 23; the fleet-wide
+reconciliation found 31 more, and they were two shared widgets copied into 31 apps -
+`common.dart`'s `SectionHeader` and `track_header.dart`'s `TrackHeader`. The last 23
+were the `PageHeader` copies in `lib/ui/widgets.dart`: seven distinct surroundings,
+one identical target line, so one fix was right in all of them. Every fix is a
+`FittedBox(fit: BoxFit.scaleDown)` around the title only - the row, the Expanded and
+the trailing action are untouched, so an action is still its own hit target.
+
+**The caveat both carry:** thirteen private repos (dogvaccineschedule, appliancecourse,
+dieselcourse, linemancourse, locksmithcourse, maintechprep, mloprep,
+motorcyclepermit, polisakademisi, qiyada, solarprep, tahsili, thanaweyaprep) cannot
+start their Check jobs yet - the account runner block - so their first post-block run
+is the first real test of either gate in those repos. `ykstytdeneme` has no
+shared-check caller at all and is measured only by this lane's clone, never by CI.
