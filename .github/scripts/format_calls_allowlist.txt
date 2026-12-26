@@ -1,18 +1,42 @@
-# Direct DateFormat/NumberFormat/MaterialLocalizations calls per repo, as measured
-# by this detector on 25 December 2026: 20 repos, 28 call sites.
+# Direct DateFormat/NumberFormat/MaterialLocalizations calls per repo, measured by
+# this detector on 26 December 2026 over all 1,017 Dart repos in the org: 29 call
+# sites in 21 repos. 939 of the 940 private repos cloned and were measured;
+# uk.redundancy.calculator did not clone and is the one repo in the fleet this count
+# does not cover.
 #
-# The first version of this file said 28 repos and 77 call sites, measured with an
-# earlier detector that counted calls already wrapped in a digit helper and did not
-# know the module. With the ratchet live those stale numbers are not a rounding
-# error, they are a red: five repos - bruttonetto, codicefiscale, islamicinheritance,
-# rescisao, zakatcalculator - already had lib/core/format.dart and read as zero while
-# the file claimed two, one, two, one and two. Recounted with the detector that runs
-# in CI, every line now equals what CI will measure.
+# Two counts, and both sentences are needed: the allowlist was EMPTY for the shapes
+# the gate could see until 26 December, and this is the count for the shapes it could
+# not - the named constructors, DateFormat.yMMMd(...), NumberFormat.currency(...) and
+# the rest, which build a formatter and format exactly as a literal one does. The
+# detector counts them now, so the number went from 0 to 29 without a line of app code
+# changing. That is a finding about the gate, not a regression in the repos, and every
+# repo it names is listed below rather than left to turn up red on its own.
 #
 # It is a ratchet: the count must EQUAL the line. One more call than the line says is
 # a new direct formatter and fails; one fewer is a conversion that did not lower the
-# line, which would hand the repo free calls back, and that fails too. So converting
-# a call forces the number down in the same commit, and the list can only reach zero.
-# A repo not listed here may not format at all, and adding one is a decision that
-# needs a reason in the commit.
+# line, which would hand the repo free calls back, and that fails too. So converting a
+# call forces the number down in the same commit, and the list can only reach zero. A
+# repo not listed here may not format at all, and adding one is a decision that needs
+# a reason in the commit.
 
+quitvaping.vapefree 3
+savingscircle.organizer 3
+sleepsounds.whitenoise 3
+mileagetracker 2
+pregnancyweekscalc 2
+awscloudpractitioner 1
+citizenshiptest 1
+frostdateplanting 1
+invoice 1
+kpssales 1
+learnarabic 1
+mortgagecalculator 1
+pmpprep 1
+rescisao 1
+securityplusprep 1
+series7series63 1
+sipcalculator.emi 1
+travel.packinglist 1
+turkishforarabic 1
+typingspeedtest 1
+yds 1

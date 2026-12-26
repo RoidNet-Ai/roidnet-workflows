@@ -49,3 +49,27 @@ and yds, whose remaining reds are other gates.
 check suite - analyze, the whole test suite, the store scans and every gate
 including gate-33 - has never run there. Named, not closed: adding a caller to a
 repo whose suite has never run is a decision, not a fix.
+
+## The format gate, and the two counts - 26 December 2026
+
+The allowlist was **empty for the shapes the gate could see** on 26 December, with
+every repo in the fleet held at zero direct `DateFormat(`, `NumberFormat(` and
+`MaterialLocalizations.formatX(` calls. It now also carries **the count for the
+shapes it could not**: the named constructors - `DateFormat.yMMMd(...)`,
+`NumberFormat.currency(...)` and the rest - which build a formatter and format
+exactly as a literal one does. Counted by the extended detector over all 1,017 Dart
+repos: **29 call sites in 21 repos**. Both sentences belong together; either alone
+is false.
+
+That number went from 0 to 29 without a line of app code changing. It is a finding
+about the gate, not a regression in the repos, and the commit that lands it names
+all 21.
+
+## Why the money files were read before they were touched
+
+`formatNumberIn(locale, pattern)` exists because invoice and savingscircle.organizer
+format money as `en` for Turkish and German as well as Arabic - an amount reads
+1,234.50 in every language - where the module's own `formatNumber` keeps the app's
+separators. The locale policy stays in the app's `money.dart`; the formatter is made
+in one place. invoice's answer was neither "convert to formatMoney" nor "leave it":
+it was a third shape, and reading the file first is the only reason it was found.

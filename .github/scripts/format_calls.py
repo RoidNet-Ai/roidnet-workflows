@@ -37,7 +37,11 @@ MODULE = os.path.join("lib", "core", "format.dart")
 HERE = os.path.dirname(os.path.abspath(__file__))
 ALLOWLIST = os.path.join(HERE, "format_calls_allowlist.txt")
 
-FORMAT = re.compile(r"\b(DateFormat|NumberFormat)\s*\(")
+# A named constructor formats as surely as a literal one: DateFormat.yMMMd()
+# builds a formatter and formats, and the first version of this detector could
+# not see it. Named constructors are counted now, and the count they produce is
+# a finding about the fleet rather than a regression in the repos.
+FORMAT = re.compile(r"\b(DateFormat|NumberFormat)\s*(\(|\.\w+\s*\()")
 MATERIAL = re.compile(
     r"\.(formatTimeOfDay|formatDate|formatMonthYear|formatCompactDate|"
     r"formatFullDate|formatMediumDate|formatShortDate|formatYear|"
