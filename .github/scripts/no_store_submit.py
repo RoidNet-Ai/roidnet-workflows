@@ -167,13 +167,28 @@ def main(argv):
             mode = a.split("=", 1)[1]
     root = next((a for a in argv[1:] if not a.startswith("-")), ".")
     hits = scan(root)
+    # An upload and a track commit in one file is reported, never failed: that is
+    # how every normal Play upload looks (build, upload, commit a draft), and a
+    # rule that reds it would push people to split files for the wrong reason.
+    # The acts that end in a listing going live are the ones that fail.
+    # Two findings are advisory, never failing. An upload and a track commit in
+    # one file is how every normal Play upload looks, and a rule that reds it
+    # would push people to split files for the wrong reason. A name that promises
+    # a store action is a reading of a name plus a reading of the calls, and it
+    # was wrong once already: exam6_asc.yml calls tools/exam6_asc.py, whose name
+    # the store-call pattern does not match, so the file looked empty of store
+    # work while it was doing some. A heuristic reports; only the acts fail.
+    advisory = [h for h in hits if h[2] in ("UPLOAD_AND_COMMIT", "NAME_PROMISES_NO_ACTION")]
+    blocking = [h for h in hits if h[2] not in ("UPLOAD_AND_COMMIT", "NAME_PROMISES_NO_ACTION")]
     for rel, line_no, code, line in hits:
+        level = "error" if (code not in ("UPLOAD_AND_COMMIT", "NAME_PROMISES_NO_ACTION") and mode == "block") else "warning"
         print("::%s file=%s,line=%d::%s - nothing is published or submitted for review without "
               "Muhammad's word (rule of 2026-11-27). A person submits in the store console. %s"
-              % ("error" if mode == "block" else "warning", rel, line_no, code, line))
+              % (level, rel, line_no, code, line))
     if hits:
-        print("no-store-submit: %d workflow line(s) can submit, release or promote" % len(hits))
-        return 1 if mode == "block" else 0
+        print("no-store-submit: %d line(s) can submit, release or promote; %d advisory finding(s) "
+              "reported only" % (len(blocking), len(advisory)))
+        return 1 if (blocking and mode == "block") else 0
     print("no-store-submit: no workflow can submit, release or promote a listing")
     return 0
 
