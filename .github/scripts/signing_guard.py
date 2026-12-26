@@ -357,7 +357,13 @@ def note_not_measurable(gate, subject, what, why):
         pass
 
 
-def report(results, mode, named=False):
+# annotate=False is the self-test path: an expected red is a fact about the
+# fixture, not something a person has to act on. Printing it through the
+# annotation stream made a passing self-test indistinguishable from a real
+# failure in the Actions log, and on 26 December that produced a wrong defect
+# count in a census taken from those logs. Expected reds go to stdout; the
+# annotation stream stays for findings a reader has to act on.
+def report(results, mode, named=False, annotate=True):
     errors = warns = notes = skips = measured = 0
     files = tracked = 0
     for r in results:
@@ -366,9 +372,10 @@ def report(results, mode, named=False):
         if r["skip"]:
             skips += 1
             print("skip  %-40s %s" % (r["repo"], r["skip"]))
-            note_not_measurable(GATE, r["repo"], r["skip"],
-                                "reads android/app/build.gradle(.kts) and the ignore rules that "
-                                "cover the keystore")
+            if annotate:
+                note_not_measurable(GATE, r["repo"], r["skip"],
+                                    "reads android/app/build.gradle(.kts) and the ignore rules "
+                                    "that cover the keystore")
             continue
         measured += 1
         for sev, code, where, msg in r["findings"]:
@@ -384,7 +391,10 @@ def report(results, mode, named=False):
             subject = where
             if named:
                 msg = "[%s] %s" % (r["repo"], msg)
-            print("::%s file=%s::%s %s - %s" % (level, subject, GATE, code, msg))
+            if annotate:
+                print("::%s file=%s::%s %s - %s" % (level, subject, GATE, code, msg))
+            else:
+                print("expected red (self-test): %s %s - %s" % (GATE, code, msg))
     print("%s: %d repo(s) examined, %d file(s) and %d tracked path(s) read - "
           "%d with a release build, %d skipped (named above), %d defect(s), "
           "%d advisory, %d note(s)"
@@ -524,17 +534,17 @@ def selftest():
            str(no_android))
 
     # The counts: a run over one android-less tree must not print a pass.
-    empty = report([no_android], "block")
+    empty = report([no_android], "block", annotate=False)
     expect("a run that examined no release build exits 1", empty == 1, str(empty))
 
     # ...and a skip beside a measured repo is a skip, not a failure.
-    mixed = report([no_android, clean], "block")
+    mixed = report([no_android, clean], "block", annotate=False)
     expect("a skip beside a measured repo is not a failure", mixed == 0, str(mixed))
 
     # ...and a real defect fails the run.
-    red = report([clean, debug], "block")
+    red = report([clean, debug], "block", annotate=False)
     expect("a defect fails the run", red == 1, str(red))
-    audit = report([clean, debug], "audit")
+    audit = report([clean, debug], "audit", annotate=False)
     expect("audit mode reports the same defect without failing", audit == 0, str(audit))
 
     if fails:
