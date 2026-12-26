@@ -538,6 +538,7 @@ jobs:
           python3 .shared-guard/.github/scripts/clock_seam.py --selftest
           python3 .shared-guard/.github/scripts/no_manual_release.py --selftest
           python3 .shared-guard/.github/scripts/no_store_submit.py --selftest
+          python3 .shared-guard/.github/scripts/signing_guard.py --selftest
 
       # A golden is a picture of a particular day, and nothing said so. On 22
       # December lessonplanner's week-grid shot drew the real Monday, so a
@@ -666,6 +667,35 @@ jobs:
         env:
           NO_STORE_SUBMIT: ${{ vars.NO_STORE_SUBMIT || 'block' }}
         run: python3 .shared-guard/.github/scripts/no_store_submit.py . --mode=$NO_STORE_SUBMIT
+
+      # A release build that signs with the debug certificate, or a keystore in
+      # the tree, is a defect nothing notices until upload. The Flutter template
+      # ships `signingConfig = signingConfigs.getByName("debug")` inside release:
+      # it builds, it installs, and Play refuses the bundle - or, worse, the app is
+      # accepted once under a debug certificate that can never be replaced.
+      #
+      # A census of the 88 public repos on 26 December found 81 release builds, 0
+      # signing with the debug key unconditionally, 0 carrying key material in the
+      # tree, and 73 that would produce a debug-signed artifact rather than fail if
+      # android/key.properties were missing. Those 73 are named and do not fail:
+      # the release lane writes that file before it builds, so the app key is what
+      # signs. What fails is an unconditional debug config, a release block with no
+      # signingConfig, a release naming a signing config the file never creates,
+      # and key material that is tracked or that no ignore rule would catch.
+      #
+      # The ignore half is read through `git check-ignore`, not by grepping
+      # .gitignore: the Flutter template's android/.gitignore already carries
+      # key.properties, **/*.keystore and **/*.jks, so a check that only read the
+      # root file would have reported eighty repos that are fine.
+      # SIGNING_GUARD=audit per repo is the escape, as for every gate here.
+      - name: No release build signs with the debug key, and no key is in the tree
+        id: gate-36
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        env:
+          SIGNING_GUARD: ${{ vars.SIGNING_GUARD || 'block' }}
+        run: python3 .shared-guard/.github/scripts/signing_guard.py . --mode=$SIGNING_GUARD
 
       # An app whose paywall cannot complete a purchase does not go to review.
       # One app carried a RevenueCat project id in source for a project that
