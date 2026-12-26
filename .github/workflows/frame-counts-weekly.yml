@@ -1,0 +1,38 @@
+# A frame gate that stops measuring, caught by a program rather than by the next
+# person who reads a log.
+#
+# On 26 December the store-art lane's frame gate built its list from one config
+# key, ten of fourteen repos declared their art under other keys, and it printed
+# "checked 0 frames" as a clean line on a repo with 24 committed frames. One repo
+# cannot catch that shape - in a single repo a zero count is often the truth -
+# so the comparison is across the fleet and over time: a gate that measured N
+# frames last week and measures 0 this week, on the same frames, has stopped
+# seeing.
+name: Frame counts
+
+on:
+  schedule:
+    # Weekly, Monday 04:10 UTC, before the week's first capture runs.
+    - cron: '10 4 * * 1'
+  workflow_dispatch:
+
+jobs:
+  counts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the repos the baseline covers
+        run: |
+          mkdir -p clones
+          for r in $(python3 -c "import json;print(' '.join(json.load(open('checks/frame_count_baseline.json'))['counts']))"); do
+            git clone --depth 1 "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository_owner }}/$r.git" "clones/$r" \
+              || echo "could not clone $r - it will be reported as missing, not as a pass"
+          done
+
+      - name: Tesseract, because gate-23 reads the frames
+        run: command -v tesseract >/dev/null || sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
+
+      - name: No gate stopped measuring
+        run: python3 checks/frame_count_baseline.py --clones clones
