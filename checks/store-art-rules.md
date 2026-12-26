@@ -394,3 +394,25 @@ What to do:
   centre pixel of a row a table crosses painted a dark olive strip under a card.
 - measure the committed png: the card must reach the canvas's last row, and the last row carrying
   ink must have paper under it.
+
+## 14. "Dead space under the card" is not a signal until it has been read
+
+A scan that finds the card's bottom by walking the frame's centre column upward from the last
+light row reports two different things as one: bare canvas under a card that closed, and a dark
+app surface (a tab bar, a filled panel) sitting where the card continues. The second reads as
+canvas, so the number is not a defect count.
+
+Measured on 26 December, fourteen repos, 290 committed frames: the scan flagged 190 of them for
+"dead Npx under the card", from 9px to 642px. Read at 1:1, one flagged frame was real -
+kneerehab `google-play/ar/06`, where the card's rounded bottom edge is visible and about 240px of
+uniform navy canvas sits below it - and the mode is known to be false on frames whose bottom is a
+dark app surface.
+
+What to do:
+- use the paper count, not this: the number of rows between the last row carrying text and the
+  card's bottom. 0 to 8 rows is the slice signature and produced four real defects in one
+  morning; 40 or more is a clean end.
+- a dead-space number is a question to ask of that frame, never a verdict. Read the frame, then
+  say which of the two it was.
+- where the canvas is dark and the card's paper ends, the card's own rounded edge is the witness:
+  if it is visible, the card closed and what follows is canvas.
