@@ -608,3 +608,10 @@ petrecords 1). That measure cannot tell a divider line inside a panel that legit
 the bottom of a glyph, and those frames' band reads are what cleared them. Nineteen is a strip to
 look at, not a defect count, and it is not a reason to re-render three hundred frames for a defect
 they do not have. The rule binds the next port and every new frame; the existing sets stay as read.
+
+A commit message is the one claim nobody diffs. It is written in a shell, where a backtick or a
+`$( )` is expanded before the message exists, so the text can lose the very words it is quoting -
+one 26 December message said `plain  fails all 19 tests` because the command inside backticks had
+been run and replaced by nothing. Write the message to a file and commit with `-F`, or quote the
+heredoc, and then read it back with `git log -1 --format=%B` before pushing. The same rule as the
+sha and the count: the claim comes from the text that landed, not from the text you meant to write.
