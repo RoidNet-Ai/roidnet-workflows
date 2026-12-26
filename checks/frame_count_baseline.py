@@ -172,8 +172,14 @@ def main(argv):
     for repo, gate, before, after, why in bad:
         print('FRAME COUNT DROPPED: %s %s measured %d, now %d, and %s'
               % (repo, gate, before, after, why))
-    print('frame counts: %d repo(s) compared, %d dropped, %d not reached, %d could not be read'
-          % (len(now), len(bad), len(unreached), len(failed)))
+    try:
+        expected = len(json.load(open(BASELINE)).get('counts', {}))
+    except Exception:
+        expected = len(now)
+    # Measured of expected, in the same line as the verdict: an incomplete run
+    # must not read as a complete one.
+    print('frame counts: %d of %d in the baseline compared, %d dropped, %d not reached, '
+          '%d could not be read' % (len(now), expected, len(bad), len(unreached), len(failed)))
     print('compared: %s' % (', '.join(sorted(now)) or 'none'))
     if unreached:
         print('not reached (budget of %ds ran out): %s' % (a.budget_seconds, ', '.join(unreached)))

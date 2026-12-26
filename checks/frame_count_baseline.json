@@ -82,7 +82,61 @@
     },
     "kpssales": {
       "gate-21": 79
+    },
+    "learnarabic": {
+      "gate-21": 60
+    },
+    "mealplangrocerylist": {
+      "gate-21": 5
+    },
+    "medicationreminder": {
+      "gate-21": 58
+    },
+    "menopausetracker": {
+      "gate-21": 116
+    },
+    "mileagetracker": {
+      "gate-21": 89
+    },
+    "movingday": {
+      "gate-21": 58
+    },
+    "nclexrn": {
+      "gate-21": 108
+    },
+    "nooraniqaida.learnquran": {
+      "gate-21": 69
+    },
+    "petrecords": {
+      "gate-21": 54
+    },
+    "pmpprep": {
+      "gate-21": 257
+    },
+    "postpartumrecovery": {
+      "gate-21": 52
+    },
+    "pregnancytrackerdaybydaycalculator": {
+      "gate-21": 42
+    },
+    "quitvaping.vapefree": {
+      "gate-21": 270
+    },
+    "realestateprep": {
+      "gate-21": 26
+    },
+    "renewalguard": {
+      "gate-21": 34
+    },
+    "renovationledger": {
+      "gate-21": 40
     }
+  },
+  "expected": {
+    "note": "every repo in the sample with a shipping set is measured, plus five that carry art without a set has_store_set recognises (agecalculator.hijri, anxietytoolkit, asvabprep, bedtimestories, bloodpressurelog)",
+    "repos_with_a_shipping_set": 37,
+    "repos_with_committed_art": 44,
+    "sample": "84 clones of the 1,017-repo org"
   },
   "frames": {
     "agecalculator.hijri": 0,
@@ -110,6 +164,66 @@
     "ibsdiary": 38,
     "islamicquiz": 4,
     "kneerehab": 124,
-    "kpssales": 38
+    "kpssales": 38,
+    "learnarabic": 24,
+    "mealplangrocerylist": 5,
+    "medicationreminder": 58,
+    "menopausetracker": 116,
+    "mileagetracker": 2,
+    "movingday": 58,
+    "nclexrn": 96,
+    "nooraniqaida.learnquran": 69,
+    "petrecords": 54,
+    "pmpprep": 225,
+    "postpartumrecovery": 42,
+    "pregnancytrackerdaybydaycalculator": 42,
+    "quitvaping.vapefree": 252,
+    "realestateprep": 6,
+    "renewalguard": 34,
+    "renovationledger": 40
+  },
+  "taken": {
+    "agecalculator.hijri": "2026-12-26",
+    "anxietytoolkit": "2026-12-26",
+    "asvabprep": "2026-12-26",
+    "attendance": "2026-12-26",
+    "auscitizenshiptest": "2026-12-26",
+    "awscloudpractitioner": "2026-12-26",
+    "bedtimestories": "2026-12-26",
+    "bloodpressurelog": "2026-12-26",
+    "budgetplanner": "2026-12-26",
+    "canadacitizenshiptest": "2026-12-26",
+    "cdlprep": "2026-12-26",
+    "citation": "2026-12-26",
+    "citizenshiptest": "2026-12-26",
+    "coparenting": "2026-12-26",
+    "dgsprep": "2026-12-26",
+    "ehliyetsinav": "2026-12-26",
+    "einbuergerungstest": "2026-12-26",
+    "ekpssprep": "2026-12-26",
+    "emergencybinder": "2026-12-26",
+    "freelancecontracts": "2026-12-26",
+    "giftplanner": "2026-12-26",
+    "homevault": "2026-12-26",
+    "ibsdiary": "2026-12-26",
+    "islamicquiz": "2026-12-26",
+    "kneerehab": "2026-12-26",
+    "kpssales": "2026-12-26",
+    "learnarabic": "2026-12-26",
+    "mealplangrocerylist": "2026-12-26",
+    "medicationreminder": "2026-12-26",
+    "menopausetracker": "2026-12-26",
+    "mileagetracker": "2026-12-26",
+    "movingday": "2026-12-26",
+    "nclexrn": "2026-12-26",
+    "nooraniqaida.learnquran": "2026-12-26",
+    "petrecords": "2026-12-26",
+    "pmpprep": "2026-12-26",
+    "postpartumrecovery": "2026-12-26",
+    "pregnancytrackerdaybydaycalculator": "2026-12-26",
+    "quitvaping.vapefree": "2026-12-26",
+    "realestateprep": "2026-12-26",
+    "renewalguard": "2026-12-26",
+    "renovationledger": "2026-12-26"
   }
 }
