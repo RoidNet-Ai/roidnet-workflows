@@ -539,6 +539,7 @@ jobs:
           python3 .shared-guard/.github/scripts/no_manual_release.py --selftest
           python3 .shared-guard/.github/scripts/no_store_submit.py --selftest
           python3 .shared-guard/.github/scripts/signing_guard.py --selftest
+          python3 .shared-guard/.github/scripts/release_key_gate.py --selftest
 
       # A golden is a picture of a particular day, and nothing said so. On 22
       # December lessonplanner's week-grid shot drew the real Monday, so a
@@ -696,6 +697,30 @@ jobs:
         env:
           SIGNING_GUARD: ${{ vars.SIGNING_GUARD || 'block' }}
         run: python3 .shared-guard/.github/scripts/signing_guard.py . --mode=$SIGNING_GUARD
+
+      # The other half of the same defect. signing_guard reads the tree: does the
+      # release build type fall back to the debug key. This reads the workflow: is
+      # the keystore written before the build that needs it. An app whose release
+      # block falls back to debug AND whose shipping workflow injects no key is the
+      # one that can put a debug-signed artifact on a store - the build succeeds,
+      # the certificate is the debug one, and nothing says so until upload.
+      #
+      # A shipping workflow is one that uploads to Play (androidpublisher, fastlane
+      # supply, a play_*.py call, upload-google-play) or calls the shared release
+      # lane, which uploads. A workflow that builds a release-mode APK and keeps it
+      # as an artifact or sends it to Telegram is a test build: a debug-signed
+      # release-mode APK is what those are for, and they are reported as notes,
+      # never failed. Of the 88 public repos on 26 December, 79 had a workflow to
+      # judge and 53 shipping workflows; none ships without the key.
+      # RELEASE_KEY=audit per repo is the escape.
+      - name: No workflow ships a release without writing the signing key
+        id: gate-37
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        env:
+          RELEASE_KEY: ${{ vars.RELEASE_KEY || 'block' }}
+        run: python3 .shared-guard/.github/scripts/release_key_gate.py . --mode=$RELEASE_KEY
 
       # An app whose paywall cannot complete a purchase does not go to review.
       # One app carried a RevenueCat project id in source for a project that
