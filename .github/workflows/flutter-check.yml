@@ -333,6 +333,51 @@ jobs:
           cp .shared-guard/checks/glyph_coverage_test.dart test/glyph_coverage_test.dart
           flutter test test/glyph_coverage_test.dart
 
+      # Gate 6 asks a union question: do the shipped faces, together, carry every
+      # codepoint this app can draw. That question cannot fail when a button's own
+      # textStyle selects a face the theme never named, which is what shipped in
+      # travel.packinglist: the rewarded-video label drew a row of boxes in a live
+      # Arabic build while the Text directly beneath it was correct Arabic, and
+      # gate 6 passed the file because every character was covered by a face the
+      # label never used. checks/button_label_font_test.dart asks the selection
+      # question instead, and is copied in for the run the way gate 6's check is.
+      #
+      # The floor. The canonical copy ships 'count:0', which fails by design, so
+      # the value has to come from the repo: an injected check cannot know how
+      # many button text styles an app has, and a check that guesses either
+      # passes everything or reds everything. A repo declares in
+      # store/button_styles.txt, one line, either 'count:<n>' or 'none:<why>'
+      # with a reason of more than twenty characters. A repo that has not
+      # declared yet is not failed for it: the step records a not-measurable row
+      # and passes, and the summary counts it as not measured. That is the same
+      # shape as the card_fill and price gates, and it is what stops this step
+      # from reddening eighty repos on the day it lands.
+      - name: A button label selects a face that can draw it
+        id: gate-39
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        run: |
+          mkdir -p test
+          cp .shared-guard/checks/button_label_font_test.dart test/button_label_font_test.dart
+          if [ ! -f store/button_styles.txt ]; then
+            msg="no store/button_styles.txt in this repo, so the button-label face was not measured"
+            echo "$msg"
+            printf 'button-label-font\t%s\t%s\t%s\n' "${GITHUB_REPOSITORY#*/}" "$msg" \
+              "reads the count or the none-reason a repo declares in store/button_styles.txt" \
+              >> "${GATE_NOT_MEASURED:-.gate-not-measured.txt}"
+            exit 0
+          fi
+          declared=$(head -1 store/button_styles.txt | tr -d '\r' | sed 's/[[:space:]]*$//')
+          echo "declared: $declared"
+          sed -i "s|const String buttonStylesInThisApp = 'count:0';|const String buttonStylesInThisApp = '$declared';|" \
+            test/button_label_font_test.dart
+          if ! grep -q "buttonStylesInThisApp = '$declared';" test/button_label_font_test.dart; then
+            echo "the canonical check no longer carries the count:0 line this step rewrites"
+            exit 1
+          fi
+          flutter test test/button_label_font_test.dart
+
       # Runs in this job, after the suite, because it needs the Flutter SDK and a
       # tree `flutter pub get` has already prepared. The app's own tree is the
       # one under test; the checker copies it, runs whatever generator it ships,
