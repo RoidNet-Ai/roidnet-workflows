@@ -82,6 +82,27 @@
     },
     "kpssales": {
       "gate-21": 79
+    },
+    "learnarabic": {
+      "gate-21": 60
+    },
+    "mealplangrocerylist": {
+      "gate-21": 5
+    },
+    "medicationreminder": {
+      "gate-21": 58
+    },
+    "menopausetracker": {
+      "gate-21": 116
+    },
+    "mileagetracker": {
+      "gate-21": 89
+    },
+    "movingday": {
+      "gate-21": 58
+    },
+    "nclexrn": {
+      "gate-21": 108
     }
   },
   "frames": {
@@ -110,6 +131,13 @@
     "ibsdiary": 38,
     "islamicquiz": 4,
     "kneerehab": 124,
-    "kpssales": 38
+    "kpssales": 38,
+    "learnarabic": 24,
+    "mealplangrocerylist": 5,
+    "medicationreminder": 58,
+    "menopausetracker": 116,
+    "mileagetracker": 2,
+    "movingday": 58,
+    "nclexrn": 96
   }
 }
