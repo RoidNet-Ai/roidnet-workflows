@@ -797,6 +797,28 @@ jobs:
         continue-on-error: true
         run: python3 .shared-guard/.github/scripts/format_calls.py .
 
+      # A header title rendered in a bare Text breaks a single Arabic word between
+      # letters: a word with no space to wrap at is broken mid-glyph, and
+      # «الإعدادات» reads as «الاعداد» plus a stray «ت». Nothing fails, because the
+      # widget built and the string is right - the defect is only in the picture.
+      # The fix is FittedBox(fit: BoxFit.scaleDown) around the title, which keeps
+      # the word whole and only scales where it would otherwise have broken, or a
+      # maxLines/overflow pair that ends the line rather than the word.
+      #
+      # WARNS on its first fleet run. The pattern is a shape - a title-like Text
+      # inside a widget whose own name says Header - not a proof, so every hit is
+      # read and classified before it blocks, the same landing discipline the
+      # fraction-tap gate used. The count on the first run is what seeds the
+      # allowlist.
+      - name: No header title is a bare Text
+        id: gate-34
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        run: |
+          python3 .shared-guard/checks/header_title_check.py --repo . \
+            --name "${{ github.event.repository.name }}" --warn
+
       # card_fill measures the card inside every frame: a frame whose card is cut,
       # or whose capture is drawn narrower than the card, is a store image that
       # ships broken. It was a step a person ran by hand before signing a set off,
