@@ -1,0 +1,44 @@
+# Header titles that are still a bare Text.
+#
+# One <repo>/<path> per line, with :lines for the reader. Matching is by repo and
+# path: line numbers are documentation, so a line that moves does not resurrect a
+# false red, and a file that is fixed goes stale whether or not the numbers moved.
+#
+# This list only shrinks, and a stale entry is reported rather than fatal, for the
+# same reason the fraction-tap list says so: the list lives in this repository and
+# the widgets live in the app repos, so the lane that fixes one has no copy of this
+# file to edit in the same change. The report names the exact removal.
+#
+# Seeded 26 December 2026 from a classification, not from a count. Population read:
+# 84 of the org's 1,017 repos, at main. 25 raw hits; 23 below; the other two were
+# small section labels (agecalculator.hijri's _TodayHeader at 13 px, satprep's
+# _SectionHeader) which the pattern now excludes rather than allowlists.
+#
+# Of the 23: 21 are the shape the gate was written for - a PageHeader or
+# SectionHeader with a trailing action and a title-sized bare Text, the same
+# shared widget copied into 21 repos. Two are header titles with no trailing
+# action and the same failure mode in a different widget, kept because the
+# defect is the bare Text, not the trailing action.
+attendance/lib/ui/widgets.dart:53
+citation/lib/ui/widgets.dart:43
+collage.arabic/lib/ui_shared.dart:350
+coparenting/lib/ui/widgets.dart:50
+emergencybinder/lib/ui/widgets.dart:50
+examcountdown/lib/ui/widgets.dart:43
+flashcardmaker/lib/ui/widgets.dart:45
+giftplanner/lib/ui/widgets.dart:50
+gradebook/lib/ui/widgets.dart:45
+homevault/lib/ui/widgets.dart:50
+lessonplanner/lib/ui/widgets.dart:46
+mealplangrocerylist/lib/features/plan/grocery_page.dart:555
+movingday/lib/ui/widgets.dart:50
+readinglog/lib/ui/widgets.dart:45
+renewalguard/lib/ui/widgets.dart:58
+renovationledger/lib/ui/widgets.dart:50
+rentledger/lib/ui/widgets.dart:58
+rubricmaker/lib/ui/widgets.dart:45
+seatingplan/lib/ui/widgets.dart:45
+series7series63/lib/core/widgets/track_header.dart:36
+studyplanner/lib/ui/widgets.dart:45
+vocabnotebook/lib/ui/widgets.dart:45
+weddingledger/lib/ui/widgets.dart:58

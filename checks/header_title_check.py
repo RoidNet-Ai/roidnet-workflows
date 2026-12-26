@@ -43,6 +43,8 @@ HEADER_DEF = re.compile(r'\bclass\s+(\w*Header\w*|\w*AppBarTitle\w*)\s+extends')
 TITLE_ARG = re.compile(r'^\s*(?:const\s+)?Text\s*\(\s*([^,\n]+)')
 GUARD = re.compile(r'maxLines|overflow\s*:|softWrap\s*:|TextOverflow')
 FITTED = re.compile(r'FittedBox\s*\(')
+SMALL = re.compile(r'fontSize:\s*(?:[0-9]|1[0-3])\b|labelSmall|labelMedium|bodySmall')
+ALLOW = 'header_title_allow.txt'
 
 
 def _match_paren(text, start):
@@ -69,6 +71,27 @@ def _match_paren(text, start):
                 return i + 1
         i += 1
     return -1
+
+
+def load_allow(root):
+    """{repo/path: lines-as-written} for every allowlisted header title.
+
+    Read from the scanned repo when it carries one, otherwise from beside this
+    checker: an app repo has no copy, and the shared checkout does.
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = next((p for p in (os.path.join(root, ALLOW), os.path.join(here, ALLOW))
+                 if os.path.exists(p)), None)
+    if path is None:
+        return {}
+    out = {}
+    for line in open(path, encoding='utf-8'):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        key, _, lines = line.partition(':')
+        out[key] = lines
+    return out
 
 
 def widget_bodies(text):
@@ -109,6 +132,12 @@ def scan(text):
             if not re.search(r'title|heading|label|name', first, re.I):
                 continue
             if GUARD.search(args):
+                continue
+            # A section label at 13 px with two words in it has room; the defect
+            # is a title that fills the header. Measured on the first fleet run:
+            # the only two hits this drops are a _TodayHeader label and a
+            # settings _SectionHeader, both short strings by design.
+            if SMALL.search(args):
                 continue
             before = body[max(0, m.start() - 400):m.start()]
             if FITTED.search(before.split('children:')[-1]):
@@ -154,6 +183,21 @@ class Body extends StatelessWidget {
 '''
         ok = (len(scan(bad)) == 1 and not scan(good_fitted)
               and not scan(good_guarded) and not scan(not_header))
+        # The stale branch, because the first version called every entry stale in
+        # every repo - the list is fleet-wide and a run is one repo, and a branch
+        # nobody ran is how that shipped.
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(tmp, 'lib'))
+        open(os.path.join(tmp, 'lib', 'widgets.dart'), 'w').write(good_fitted)
+        open(os.path.join(tmp, ALLOW), 'w').write('example.app/lib/widgets.dart:10\n')
+        buf = sys.stdout
+        import io
+        out = io.StringIO()
+        sys.stdout = out
+        code = main(['x', '--repo', tmp, '--name', 'example.app'])
+        sys.stdout = buf
+        ok = ok and code == 0 and 'allowlist stale' in out.getvalue()
         print('selftest %s' % ('ok' if ok else 'FAILED'))
         return 0 if ok else 1
     warn = '--warn' in argv
@@ -175,7 +219,9 @@ class Body extends StatelessWidget {
     else:
         sys.stderr.write(__doc__)
         return 2
-    total, hits = 0, []
+    allow = load_allow(root)
+    repo = name or os.path.basename(os.path.abspath(root))
+    total, hits, stale = 0, [], []
     for path in files:
         if os.path.basename(path) == os.path.basename(__file__):
             continue
@@ -184,15 +230,29 @@ class Body extends StatelessWidget {
         except OSError:
             continue
         total += 1
-        for line, widget, title, why in scan(text):
-            hits.append('%s:%d: %s -> %s (%s)' % (os.path.relpath(path, root), line, widget, title, why))
+        rel = os.path.relpath(path, root)
+        key = '%s/%s' % (repo, rel)
+        found = scan(text)
+        # Stale is decided per file, not by comparing the whole list against what
+        # this run happened to see: the list is fleet-wide, one run is one repo,
+        # and the first version called all 23 entries stale in every repo.
+        if not found and key in allow:
+            stale.append(key)
+        if key in allow:
+            continue
+        for line, widget, title, why in found:
+            hits.append('%s:%d: %s -> %s (%s)' % (rel, line, widget, title, why))
     for h in hits:
         if warn:
             print('::warning title=Header title::' + h)
         else:
             print('HEADER TITLE: ' + h)
-    print('%d header title(s) in %d dart file(s) read%s'
-          % (len(hits), total, ' in ' + name if name else ''))
+    for k in stale:
+        print('::warning title=Header allowlist stale::%s no longer has a bare '
+              'header title. Remove it in RoidNet-Ai/roidnet-workflows: '
+              'sed -i "\\|^%s:|d" checks/%s' % (k, k, ALLOW))
+    print('%d header title(s) in %d dart file(s) read%s, %d allowlisted, %d stale'
+          % (len(hits), total, ' in ' + name if name else '', len(allow), len(stale)))
     if hits and not warn:
         print('A header title in a bare Text breaks a single Arabic word between '
               'letters. Wrap it in FittedBox(fit: BoxFit.scaleDown) or give it '
