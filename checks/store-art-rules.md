@@ -508,3 +508,73 @@ The fix is mechanical, so make it a step rather than a habit:
 - When a message turns out to be wrong after it is pushed, correct it in the next message and in
   the record, and say which sha the correction belongs to. Silent corrections leave two
   contradictory records and no way to tell which one is the truth.
+
+## 18. A tablet crop can close on a different row than the phone one
+
+The offset is not the only value a store can disagree about. The row that closes a phone crop can
+land inside a row's ink on the tablet capture, because the tablet layout puts the same rows at
+different heights.
+
+kneerehab's ipad/en/02 is the case. It took the App Store's bottom, 2325, and 2325 sits inside the
+ink band 2298-2333 - so the crop ended mid-row, the card was sized to that crop, and the card's own
+bottom border cut the glyphs of "Straight leg raises ten, twice" at y=2689 of 2752, 63px above the
+frame edge. Nothing in the frame said "crop": it read as a card one row too short, which is the kind
+of defect that gets re-cut by hand and comes back.
+
+The shape that closes it is the one already used for offsets - a per-store, per-language table read
+by the renderer:
+
+```python
+IPAD_BOTTOMS = {
+    ("ipad", "program", "en"): 2370,   # blank band 2334-2409, 37 rows clear above, 40 below
+}
+```
+
+and in `frame()`, after the offset lookup:
+
+```python
+    if profile == "ipad":
+        offset = getattr(cfg, "IPAD_OFFSETS", {}).get(key, offset)
+        bottom = getattr(cfg, "IPAD_BOTTOMS", {}).get(key, bottom)
+```
+
+The rule for when a tablet bottom is needed: measure the tablet capture's ink bands around the phone
+crop's closing row. If that row is not at least 13 rows clear of ink on both sides, the tablet crop
+needs its own bottom. Measure the capture, never the frame - a frame whose card closes inside the
+canvas looks deliberate until the row under the border is read.
+
+## 19. The cap bleeds 31px past the canvas, and the crop has to pay for it
+
+`canvas2` sizes the card's cap as `H - phone_top + int(30 * W / 1290)` - that last term is a bleed
+that pushes the card's bottom edge 31px below the canvas on a 1350-wide phone profile. The bleed is
+deliberate: a card whose rounded bottom corner is drawn on the frame's last row reads as an
+unfinished screen, so the composer runs the card off the edge instead.
+
+The cost is that a card sized to the cap loses its last 31px off-frame by construction. Whether that
+matters depends entirely on what sits there:
+
+- If the crop's last rows are paper, nothing is lost and the frame reads as ending in the app's own
+  background. Most frames are this case.
+- If a control or a line of glyphs sits there, the bleed cuts it, and the frame is a rule 15 defect
+  that no amount of re-cropping at the same height will close. menopausetracker's google-play/en/01
+  shipped that way: the "Set the start date" button's bottom edge was the 31px, and the crop ended 18
+  rows under the button's fill - 18 rows of paper against a bleed that eats 31.
+
+What a port must do: keep the bleed, and make the crop pay for it. The crop must end at least
+`ceil(bleed / (phone_scale * screen_w / capture_w))` capture rows below the last ink, and when the
+capture has less paper than that, the crop is padded to the cap's height with the colour of the band
+it ends in. The numbers for menopausetracker: 31 frame px is about 31 capture rows at that profile's
+scale, so the crop closed at 1897 - 42 rows under the fill - and its 1740 rows map to a card of
+exactly 1756, the cap, with nothing overflowing.
+
+Moving one frame's offset until it happens to clear the bleed is the workaround, not the fix: it
+works for that frame, leaves the next one to be found by accident, and the number it lands on is a
+property of the bleed that nobody wrote down. Every repo in this family runs the same `canvas2` and
+therefore carries the bleed - all fifteen do - and 2 of the 300 frames in the 26 December read had
+content in the bleed band. Two in three hundred is exactly the rate at which a latent defect
+survives a review that looks at whole frames instead of at the last 31px.
+
+The open question, stated rather than decided: whether the bleed belongs in the cap at all, or
+whether the composer should draw the card to the canvas's visible line and accept a bottom corner on
+the last row. Removing it changes the look of every frame in every repo, so it is a decision for the
+whole family, not for one frame.
