@@ -25,7 +25,24 @@ FONTS = os.path.join(os.path.dirname(HERE), "assets", "fonts")
 # of being quietly restyled by a refactor.
 FONT_LAYOUT = "flat"   # "flat": assets/fonts/NotoSans-Bold.ttf, "nested": noto/...
 SUB_GAP_U = 74         # air between the headline and the subline, in 1/1320 units
-PHONE_MODE = "fixed"   # "fixed": a share of the canvas width; "fit": fills the space
+PHONE_MODE = "fixed"
+CARD_RADIUS_U = 0    # >0 with PHONE_MODE 'card': the card's rounded top corner, in 1/1320 units
+CARD_INSET = 0.0     # card side inset, as a share of the canvas width
+# CARD_TOP is a share of THIS canvas's height, and it does not transfer between
+# aspects. store/frames_geometry.md records the card top at y 596 on the
+# 1080x1920 Play canvas; 596/1920 = 0.31, and on a 1179x2556 Apple canvas that
+# same share puts the card 84px too low. Two wrong turns came from that one
+# unstated assumption - the 84px was first read as a crop of the capture, which
+# ate the app's own app bar. Measure CARD_TOP on the canvas you are drawing, or
+# anchor it to the copy block above it; never carry a share across aspects.
+CARD_TOP = 0.0       # card top, as a share of THIS canvas's height
+CARD_BEZEL = 0.0     # the card's border, as a share of the canvas width
+CARD_BEZEL_COLOUR = (14, 18, 20)  # measured off the shipped frames' own card edge
+CAPTURE_TOP_CROP = 0.0  # share of the capture's height removed from its top (the system status bar)
+ACCENT_SCALE = 1.0   # accent words in the headline, as a multiple of its size
+LINE_SCALES = ()     # per-line size multiples for the headline; empty means one size for every line
+PILL_SCALE = 1.0     # the keyword pill's type, as a multiple of the template's
+SUB_SCALE = 1.0      # the subline's type, as a multiple of the template's   # "fixed": a share of the canvas width; "fit": fills the space
 DISPLAY = "noto"       # "noto": the body face everywhere; "fraunces": the app's display face
 HEADER = {}            # header art knobs: phone, layout, margin, overlap, y1, y2
 LEAD = {"en": 1.16, "ar": 1.33}   # headline line leading, per language
@@ -70,6 +87,26 @@ def apply_weight(f: ImageFont.FreeTypeFont, weight: str) -> ImageFont.FreeTypeFo
     return f
 
 
+
+def _open_font(path: str, size: int, weight: str):
+    """Open a font file, naming the path and the knob when it is not there.
+
+    A bare "cannot open resource" from PIL names no path, so every app that
+    integrates this sheet spends the same half hour finding out that the fonts
+    are in assets/fonts/almarai/ and the sheet was looking one level up. The
+    failure says what it wanted and what changes it.
+    """
+    try:
+        return ImageFont.truetype(path, size)
+    except OSError:
+        knob = ('template: {"fonts": "nested"}' if FONT_LAYOUT != 'nested'
+                else 'template: {"fonts": "flat"}')
+        raise SystemExit(
+            f'sheet: no font at {path} (weight {weight!r}). This app keeps its '
+            f'fonts somewhere else: set {knob} in its store config, or put the '
+            f'file at that path.')
+
+
 def font(lang: str, size: int, weight: str = "bold") -> ImageFont.FreeTypeFont:
     """Almarai for Arabic, Noto Sans for English, at the weight asked for.
 
@@ -81,11 +118,11 @@ def font(lang: str, size: int, weight: str = "bold") -> ImageFont.FreeTypeFont:
                 "bold": "Almarai-Bold.ttf",
                 "black": "Almarai-ExtraBold.ttf"}[weight]
         folder = "almarai" if FONT_LAYOUT == "nested" else ""
-        return apply_weight(ImageFont.truetype(os.path.join(FONTS, folder, name), size), weight)
+        return apply_weight(_open_font(os.path.join(FONTS, folder, name), size, weight), weight)
     if DISPLAY == "fraunces" and weight in ("bold", "black"):
         try:
             return apply_weight(
-                ImageFont.truetype(os.path.join(FONTS, "fraunces", "Fraunces.ttf"), size),
+                _open_font(os.path.join(FONTS, "fraunces", "Fraunces.ttf"), size, weight),
                 weight)
         except Exception:
             pass
@@ -93,7 +130,7 @@ def font(lang: str, size: int, weight: str = "bold") -> ImageFont.FreeTypeFont:
             "bold": "NotoSans-Bold.ttf",
             "black": "NotoSans-Bold.ttf"}[weight]
     folder = "noto" if FONT_LAYOUT == "nested" else ""
-    return apply_weight(ImageFont.truetype(os.path.join(FONTS, folder, name), size), weight)
+    return apply_weight(_open_font(os.path.join(FONTS, folder, name), size, weight), weight)
 
 
 def _kw(lang: str) -> dict:
@@ -212,10 +249,10 @@ def compose(screen: Image.Image, W: int, H: int, palette, pill: str,
     # keyword pill, uppercase, centred at the top
     # The keyword pill is the family mark: ExtraBold, roughly 44 at 1080 wide,
     # with air under it before the headline.
-    pf = font(lang, int(54 * u), "black")
+    pf = font(lang, int(54 * u * PILL_SCALE), "black")
     label = pill.upper() if lang == "en" else pill
-    pw = tw(d, label, pf, lang) + int(76 * u)
-    ph = int(88 * u)
+    pw = tw(d, label, pf, lang) + int(76 * u * PILL_SCALE)
+    ph = int(88 * u * PILL_SCALE)
     px, py = (W - pw) / 2, 96 * u
     d.rounded_rectangle([px, py, px + pw, py + ph], radius=ph / 2,
                         fill=pill_col + (255,))
@@ -239,26 +276,37 @@ def compose(screen: Image.Image, W: int, H: int, palette, pill: str,
     # suits Latin lets a tanwin from one line collide with the tall letters of
     # the next. Give the Arabic headline extra air between its lines.
     lead = LEAD.get(lang, 1.16)
-    for line in lines:
-        total = sum(tw(d, t, hf, lang) for t, _ in line) + \
+    for n, line in enumerate(lines):
+        # A headline can set its lines at different sizes - the shipped
+        # bedtimestories frames do, and the second line is the larger one. The
+        # multiples come from the app's own measured geometry.
+        line_scale = LINE_SCALES[n] if n < len(LINE_SCALES) else 1.0
+        hf_line = hf if line_scale == 1.0 else font(lang, int(size * line_scale), "black")
+        total = sum(tw(d, t, hf_line, lang) for t, _ in line) + \
             int(22 * u) * max(0, len(line) - 1)
         x = (W - total) / 2
         for text, is_accent in line:
             col = accent if is_accent else text_col
+            # An accent word can be set larger than the line it sits in, which is
+            # how the shipped frames mark it. Its baseline is the line's, so the
+            # bigger word sits on the same foot rather than floating.
+            f_run = hf_line
+            if is_accent and ACCENT_SCALE != 1.0:
+                f_run = font(lang, int(size * ACCENT_SCALE), "black")
             # a hair of stroke gives the ExtraBold look on the Latin face
-            d.text((x, y), text, font=hf, fill=col + (255,),
+            d.text((x, y), text, font=f_run, fill=col + (255,),
                    stroke_width=1 if lang == "en" else 0,
                    stroke_fill=col + (255,), **_kw(lang))
-            x += tw(d, text, hf, lang) + int(22 * u)
+            x += tw(d, text, f_run, lang) + int(22 * u)
         y += int(size * lead)
 
     # subline, bold, with air under the headline
     y += int(SUB_GAP_U * u)
-    sf = font(lang, int(40 * u), "bold")
+    sf = font(lang, int(40 * u * SUB_SCALE), "bold")
     for line in wrap(d, sub, sf, lang, int(W * 0.86)):
         d.text((W / 2, y), line, font=sf, fill=text_col + (235,),
                anchor="ma", **_kw(lang))
-        y += int(54 * u)
+        y += int(54 * u * SUB_SCALE)
 
     # The app's own screen, bleeding off the bottom edge.
     #
@@ -266,6 +314,38 @@ def compose(screen: Image.Image, W: int, H: int, palette, pill: str,
     # start it below a fixed band of ground, whatever the copy above it says, so
     # every frame in a set lines up with the next when a shopper swipes. The
     # screen runs past the bottom edge.
+    if PHONE_MODE == "card" and CARD_RADIUS_U:
+        # The card the app's own shipped frames use: full-bleed sides, its top
+        # corners rounded, its bottom edge running off the canvas. Not a phone
+        # in a bezel - the screen IS the card.
+        # The numbers come from the app's own measured geometry, not from
+        # this file: the card's side inset, its top and its corner radius are
+        # read off the frames the app shipped (store/frames_geometry.md).
+        inset = int(W * CARD_INSET)
+        top_y = int(H * CARD_TOP) if CARD_TOP else int(y)
+        radius = int(CARD_RADIUS_U * u)
+        bezel = int(W * CARD_BEZEL)
+        # The card is a phone: a border, and the screen inside it. The screen is
+        # what runs off the bottom edge, not the card, so the crop follows from
+        # the screen's own bounds.
+        card_w = W - 2 * inset
+        card_h = H - top_y + radius
+        card = Image.new("RGB", (card_w, card_h), CARD_BEZEL_COLOUR)
+        # The shipped frames do not carry the app's system status bar: the
+        # capture is cropped at the top by a measured share of its own height,
+        # which is why the same screen sits 84px higher there.
+        if CAPTURE_TOP_CROP:
+            cut = int(screen.height * CAPTURE_TOP_CROP)
+            screen = screen.crop((0, cut, screen.width, screen.height))
+        scale = (card_w - 2 * bezel) / screen.width
+        scr = screen.resize((card_w - 2 * bezel, int(screen.height * scale)),
+                            Image.LANCZOS)
+        card.paste(scr, (bezel, bezel))
+        mask = Image.new("L", card.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            [0, 0, card.width - 1, card.height - 1], radius=radius, fill=255)
+        img.paste(card, (inset, top_y), mask)
+        return img.convert("RGB")
     if PHONE_MODE == "fit":
         # the adaptive sizing one app shipped with: the phone is sized from the
         # space left so it always reaches the bottom edge
