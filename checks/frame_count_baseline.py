@@ -56,9 +56,11 @@ def sets_for(repo):
     return [d for d in (r.stdout or '').split() if d]
 
 
-def measure(repo):
+def measure(repo, only=None):
     out = {}
     for gate, script, how, rx in GATES:
+        if only and gate not in only:
+            continue
         if how == 'sets':
             sets = sets_for(repo)
             if not sets:
@@ -103,6 +105,9 @@ def main(argv):
     ap.add_argument('--update', action='store_true')
     ap.add_argument('--json', action='store_true')
     ap.add_argument('--selftest', action='store_true')
+    ap.add_argument('--gates', help='comma-separated gate ids to measure, e.g. gate-21')
+    ap.add_argument('--budget-seconds', type=int, default=1800,
+                    help='stop starting new repos after this many seconds and report what it did not reach')
     a = ap.parse_args(argv)
 
     if a.selftest:
@@ -118,14 +123,45 @@ def main(argv):
     if not a.clones:
         ap.print_usage()
         return 2
+    only = set(a.gates.split(',')) if a.gates else None
     repos = sorted(d for d in os.listdir(a.clones) if os.path.isdir(os.path.join(a.clones, d)))
-    now, frames = {}, {}
+    if a.update and os.path.exists(BASELINE):
+        # Extend, do not restart: a budgeted run that always begins at the same
+        # alphabetical prefix measures the same eight repos every time and calls
+        # it progress. Repos already in the baseline go last.
+        try:
+            known = json.load(open(BASELINE)).get('counts', {})
+        except Exception:
+            known = {}
+        repos.sort(key=lambda r: (r in known, r))
+    # An incomplete run is not a pass. A budget that runs out, a repo that will
+    # not clone, or a gate that could not be read is named and the run exits
+    # non-zero - the same rule the gates themselves are held to.
+    import time
+    started = time.time()
+    now, frames, unreached, failed = {}, {}, [], []
     for r in repos:
+        if time.time() - started > a.budget_seconds:
+            unreached.append(r)
+            continue
         path = os.path.join(a.clones, r)
         frames[r] = frames_on_disk(path)
-        now[r] = measure(path)
+        try:
+            now[r] = measure(path, only)
+        except Exception as exc:
+            failed.append('%s: %s' % (r, exc))
     if a.update or not os.path.exists(BASELINE):
         payload = {'frames': frames, 'counts': now}
+        if os.path.exists(BASELINE):
+            try:
+                oldb = json.load(open(BASELINE))
+                merged = dict(oldb.get('counts', {}))
+                for r, gates in now.items():
+                    merged.setdefault(r, {}).update(gates)
+                frames = {**oldb.get('frames', {}), **frames}
+                payload = {'frames': frames, 'counts': merged}
+            except Exception:
+                pass
         open(BASELINE, 'w').write(json.dumps(payload, indent=2, sort_keys=True) + '\n')
         print('baseline written: %d repo(s)' % len(now))
         return 0
@@ -136,8 +172,16 @@ def main(argv):
     for repo, gate, before, after, why in bad:
         print('FRAME COUNT DROPPED: %s %s measured %d, now %d, and %s'
               % (repo, gate, before, after, why))
-    print('frame counts: %d repo(s), %d dropped' % (len(now), len(bad)))
-    return 1 if bad else 0
+    print('frame counts: %d repo(s) compared, %d dropped, %d not reached, %d could not be read'
+          % (len(now), len(bad), len(unreached), len(failed)))
+    print('compared: %s' % (', '.join(sorted(now)) or 'none'))
+    if unreached:
+        print('not reached (budget of %ds ran out): %s' % (a.budget_seconds, ', '.join(unreached)))
+    for f in failed:
+        print('could not be read: %s' % f)
+    if bad or unreached or failed:
+        return 1 if bad else 3
+    return 0
 
 
 if __name__ == '__main__':

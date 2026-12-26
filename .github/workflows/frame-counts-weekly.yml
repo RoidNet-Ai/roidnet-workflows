@@ -35,4 +35,7 @@ jobs:
         run: command -v tesseract >/dev/null || sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
 
       - name: No gate stopped measuring
-        run: python3 checks/frame_count_baseline.py --clones clones
+        # A budget, and an exit code for running out of it: a run that compared
+        # four repos of five and exited 0 is the same defect as a gate that
+        # measured nothing and said clean.
+        run: python3 checks/frame_count_baseline.py --clones clones --budget-seconds 1800
