@@ -545,6 +545,7 @@ jobs:
           python3 .shared-guard/.github/scripts/no_store_submit.py --selftest
           python3 .shared-guard/.github/scripts/signing_guard.py --selftest
           python3 .shared-guard/.github/scripts/release_key_gate.py --selftest
+          python3 .shared-guard/checks/qmark_lint.py --selftest
 
       # A golden is a picture of a particular day, and nothing said so. On 22
       # December lessonplanner's week-grid shot drew the real Monday, so a
@@ -1303,6 +1304,20 @@ jobs:
         env:
           SEED_REACH: ${{ vars.SEED_REACH || 'audit' }}
         run: python3 .shared-guard/.github/scripts/seed_reach.py . --mode=$SEED_REACH
+
+      # A question mark that belongs to an English, Turkish or Russian sentence is a neutral
+      # character, so an RTL paragraph resolves it and paints it on the far side of the run:
+      # "___ she work here?" came out as "?___ she work here" in five apps, "3, 6, 12, 24, ?"
+      # read backwards in an Arabic maths question, and spreadsheetskills named the wrong Excel
+      # error because #NAME? painted as ?NAME#. 196 strings across 14 repos on 26 December.
+      #
+      # Narrow on purpose. The broad pattern - any un-isolated LTR run inside an Arabic string -
+      # is 42,305 strings in this org, and rendering samples of every shape showed they are not
+      # damaged; isolating them makes correct text worse. See checks/qmark_lint.py.
+      - name: An LTR sentence keeps its own question mark
+        id: gate-31
+        continue-on-error: true
+        run: python3 .shared-guard/checks/qmark_lint.py .
 
       # Every gate above records its own outcome and cannot stop the ones after it.
       # This step is the only thing that can fail the job, and it names every gate
