@@ -40,7 +40,8 @@ EOF3
 # the echo counts the attempt, not the picture. So the file is checked here, at the
 # write, and the run fails on an empty or non-PNG frame naming the frame.
 shot() {
-  adb exec-out screencap -p > "$OUT/$1.png" || true
+  for i in 1 2; do adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; [ -s "$OUT/$1.png" ] && break; sleep 2; done
+  [ -s "$OUT/$1.png" ] || { echo "::error::screencap wrote nothing for $1 after two attempts"; exit 1; }
   if [ ! -s "$OUT/$1.png" ]; then
     echo "capture FAILED $1: the file is empty"
     fail=1
