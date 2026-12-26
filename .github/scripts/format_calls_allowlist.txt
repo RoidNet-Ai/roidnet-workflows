@@ -12,6 +12,12 @@
 # changing. That is a finding about the gate, not a regression in the repos, and every
 # repo it names is listed below rather than left to turn up red on its own.
 #
+# Correction to the record: the commit that emptied three lines said the count fell
+# to "23 in 18". It fell to 20 calls in 18 repos - 29 in 21, minus 3 for
+# quitvaping.vapefree, minus 3 each for sleepsounds.whitenoise and
+# savingscircle.organizer. The line below the table is the number to trust, not the
+# prose in a commit message.
+#
 # It is a ratchet: the count must EQUAL the line. One more call than the line says is
 # a new direct formatter and fails; one fewer is a conversion that did not lower the
 # line, which would hand the repo free calls back, and that fails too. So converting a
