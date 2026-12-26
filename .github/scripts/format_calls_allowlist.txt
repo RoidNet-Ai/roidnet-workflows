@@ -16,6 +16,5 @@
 # A repo not listed here may not format at all, and adding one is a decision that
 # needs a reason in the commit.
 
-auscitizenshiptest 3
 invoice 5
 savingscircle.organizer 3
