@@ -8,7 +8,7 @@
 // count-claims gate reads text and cannot see paint, so this reads the bytes.
 //
 // store/art_manifest.txt is written by the repo's own art writer and carries
-// path, sha256 and painted count per shipping graphic. This test recomputes
+// path, sha256 and, where the art makes a count claim, the painted count. This test recomputes
 // both. A stale copy, a skipped copy step and a bank move the art did not follow
 // each fail here, and the failure names the path AND the writer that repo
 // actually has, which is why the manifest carries a "# writer:" line: a person
@@ -157,10 +157,15 @@ void main() {
       final trimmed = line.trim();
       if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
       final parts = trimmed.split('\t');
-      expect(parts.length, 3, reason: 'malformed manifest line: $trimmed');
+      // Two columns is the older manifest: path and sha256, no count claim. That
+      // is 44 of the 48 repos that already write a manifest, so the test takes
+      // both rather than asking 44 writers to change before the check can run.
+      // A painted count of 0 means the same thing: this art makes no claim.
+      expect(parts.length == 2 || parts.length == 3,
+          isTrue, reason: 'malformed manifest line: $trimmed');
       final path = parts[0];
       final recorded = parts[1];
-      final painted = int.parse(parts[2]);
+      final painted = parts.length == 3 ? int.parse(parts[2]) : 0;
       rows++;
       final f = File(path);
       if (!f.existsSync()) {
