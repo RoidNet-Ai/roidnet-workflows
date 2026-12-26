@@ -1,5 +1,11 @@
 {
   "counts": {
+    "agecalculator.hijri": {
+      "gate-21": 0
+    },
+    "anxietytoolkit": {
+      "gate-21": 0
+    },
     "asvabprep": {
       "gate-21": 28,
       "gate-23": 0
@@ -8,24 +14,102 @@
       "gate-21": 69,
       "gate-23": 11
     },
+    "auscitizenshiptest": {
+      "gate-21": 40
+    },
+    "awscloudpractitioner": {
+      "gate-21": 108
+    },
+    "bedtimestories": {
+      "gate-21": 12
+    },
+    "bloodpressurelog": {
+      "gate-21": 0
+    },
     "budgetplanner": {
       "gate-21": 86,
       "gate-23": 12
+    },
+    "canadacitizenshiptest": {
+      "gate-21": 122
+    },
+    "cdlprep": {
+      "gate-21": 201
     },
     "citation": {
       "gate-21": 16,
       "gate-23": 5
     },
+    "citizenshiptest": {
+      "gate-21": 200
+    },
     "coparenting": {
       "gate-21": 18,
       "gate-23": 5
+    },
+    "dgsprep": {
+      "gate-21": 35
+    },
+    "ehliyetsinav": {
+      "gate-21": 33
+    },
+    "einbuergerungstest": {
+      "gate-21": 25
+    },
+    "ekpssprep": {
+      "gate-21": 126
+    },
+    "emergencybinder": {
+      "gate-21": 58
+    },
+    "freelancecontracts": {
+      "gate-21": 98
+    },
+    "giftplanner": {
+      "gate-21": 22
+    },
+    "homevault": {
+      "gate-21": 22
+    },
+    "ibsdiary": {
+      "gate-21": 38
+    },
+    "islamicquiz": {
+      "gate-21": 4
+    },
+    "kneerehab": {
+      "gate-21": 125
+    },
+    "kpssales": {
+      "gate-21": 79
     }
   },
   "frames": {
+    "agecalculator.hijri": 0,
+    "anxietytoolkit": 0,
     "asvabprep": 18,
     "attendance": 38,
+    "auscitizenshiptest": 40,
+    "awscloudpractitioner": 75,
+    "bedtimestories": 2,
+    "bloodpressurelog": 0,
     "budgetplanner": 66,
+    "canadacitizenshiptest": 122,
+    "cdlprep": 135,
     "citation": 16,
-    "coparenting": 18
+    "citizenshiptest": 187,
+    "coparenting": 18,
+    "dgsprep": 25,
+    "ehliyetsinav": 33,
+    "einbuergerungstest": 25,
+    "ekpssprep": 96,
+    "emergencybinder": 58,
+    "freelancecontracts": 94,
+    "giftplanner": 22,
+    "homevault": 22,
+    "ibsdiary": 38,
+    "islamicquiz": 4,
+    "kneerehab": 124,
+    "kpssales": 38
   }
 }
