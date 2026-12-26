@@ -249,6 +249,29 @@ List<String> _themeFamilies(Map<String, List<String>> fonts) {
           in RegExp(r"'([^']+)'").allMatches(match.group(0)!)) {
         names.add(quoted.group(1)!);
       }
+      // A theme may name its family through a variable - `fontFamily: family`
+      // with `final family = lang == 'ar' ? 'Almarai' : null` above it. Reading
+      // only literals made those trees look like apps that name no family at
+      // all, and a tree this test cannot see is a tree that passes: the skip
+      // below is right for an app that draws with the platform fonts and wrong
+      // for one that draws with a face it ships. Follow the identifier to its
+      // assignment in the same file. Over-collecting is harmless - the last
+      // line keeps only names pubspec actually declares.
+      final value = match
+          .group(0)!
+          .substring(match.group(0)!.indexOf(':') + 1)
+          .replaceAll(RegExp(r',\s*$'), '')
+          .trim();
+      final bare = RegExp(r'^([A-Za-z_]\w*)$').firstMatch(value);
+      if (bare != null) {
+        final assign =
+            RegExp(r'\b' + RegExp.escape(bare.group(1)!) + r'\s*=\s*[^;]*');
+        for (final a in assign.allMatches(source)) {
+          for (final quoted in RegExp(r"'([^']+)'").allMatches(a.group(0)!)) {
+            names.add(quoted.group(1)!);
+          }
+        }
+      }
     }
   }
   return names.where(fonts.containsKey).toList()..sort();
