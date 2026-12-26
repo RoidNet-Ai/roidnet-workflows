@@ -476,3 +476,35 @@ Measuring each frame's first ink row and the height of its first ink block, and 
 under 30 px, was tried on 340 frames on 26 December. It flagged 253 of them, including frames that
 had just been read clean by eye (attendance google-play/ar headlines measured as 5 px blocks). Too
 noisy to stand behind, so it is not a rule and it counts as no coverage at all.
+
+## 17. Write every claim from the command's output, not from the intent behind it
+
+A commit message, a record or a report describes what the tool printed, never what the run was
+meant to do. The gap between the two is invisible to everyone downstream: the message is what gets
+read six weeks later, and it is believed.
+
+Three instances, all mine, all the same shape:
+
+- **ibsdiary b9dc8eb.** The message said the composer flag was in `shot()`. It was not: the diff
+  did not contain it, and it had to be added in the follow-up 8470125, then verified frame-neutral
+  (6 App Store frames byte-identical). The port itself was real; only the sentence about it was
+  ahead of the code.
+- **menopausetracker's read record.** The provenance line named head `7583dee` when the committed
+  head was `8edf3cb`. Nothing was wrong with the frames; the record simply carried a sha written
+  from memory of the run instead of read back from `git rev-parse`.
+- **frame_gates.py's docstring.** It said the dimension gate "reads every committed frame". As
+  shipped it printed "checked 0 frames" as a clean line for 10 of the 14 repos, because it keyed on
+  a declaration most of them do not carry. A check that reads nothing and reports clean is the
+  worst version of this defect, because it manufactures confidence.
+
+The fix is mechanical, so make it a step rather than a habit:
+
+- A sha in a record comes from `git rev-parse --short HEAD` run against the tree being described,
+  in the same command that writes the line.
+- A commit message sentence about code comes from reading the diff (`git show --stat`, then the
+  diff itself) before the commit, not from the plan that produced it.
+- A count in a record comes from the artifact - the list the command printed - and a row borrowed
+  from an earlier run says so on the row.
+- When a message turns out to be wrong after it is pushed, correct it in the next message and in
+  the record, and say which sha the correction belongs to. Silent corrections leave two
+  contradictory records and no way to tell which one is the truth.
