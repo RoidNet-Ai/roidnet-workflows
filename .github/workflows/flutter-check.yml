@@ -1315,7 +1315,7 @@ jobs:
       # is 42,305 strings in this org, and rendering samples of every shape showed they are not
       # damaged; isolating them makes correct text worse. See checks/qmark_lint.py.
       - name: An LTR sentence keeps its own question mark
-        id: gate-31
+        id: gate-39
         continue-on-error: true
         run: python3 .shared-guard/checks/qmark_lint.py .
 
