@@ -39,6 +39,14 @@ CASES = [
     ('eyes-free is not a claim', 'pass', lambda: G.no_price_claims([{'capture': 'c', 'pill': 'EYES-FREE SESSION', 'lines': [[('A tone, a buzz,', False)]]}], 'en')),
     ('hands-free is not a claim', 'pass', lambda: G.no_price_claims_in_brand({'brand': {'en': ('Trainer', 'Tag', ['hands-free sessions'])}})),
     ('a free trial still fires', 'fire', lambda: G.no_price_claims([{'capture': 'c', 'pill': 'NO ACCOUNT', 'lines': [[('Two weeks free,', False)]]}], 'en')),
+    ('free to start fires', 'fire', lambda: G.no_price_claims([{'capture': 'c', 'pill': 'FREE TO START', 'lines': [[('Open a routine,', False)]]}], 'en')),
+    ('100% free fires', 'fire', lambda: G.no_price_claims([{'capture': 'c', 'lines': [[('100% free,', False)]]}], 'en')),
+    # quitvaping's own name: "free" inside a product name is not an offer
+    ('free inside a name passes', 'pass', lambda: G.no_price_claims_in_brand({'brand': {'en': ('Quit Vaping: Vape Free Tracker', 'Timer, savings and craving SOS', [])}})),
+    # its Arabic tagline: a savings counter is a feature, not a price claim
+    ('savings counter passes', 'pass', lambda: G.no_price_claims_in_brand({'brand': {'ar': ('ترك السجائر الإلكترونية والفيب', 'عدّاد أيام وتوفير المال وطوارئ للرغبة', [])}})),
+    ('a saving figure still fires', 'fire', lambda: G.no_price_claims_in_brand({'search': {'ar': 'توفير 20% على الاشتراك'}})),
+    ('a name that opens on free fires', 'fire', lambda: G.no_price_claims_in_brand({'brand': {'en': ('Free Wallpapers', 'Tap', [])}})),
 ]
 
 bad = 0

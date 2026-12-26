@@ -98,6 +98,16 @@ def seeded_notice(app_root: str):
 # the only place a price may live. pinkwallpaper was rejected on "497 Free
 # Wallpapers".
 #
+# THE WORD IS NOT THE CLAIM, THE POSITION IS. "free" used to be a match
+# anywhere, and that made the gate refuse the name of the app it was checking:
+# quitvaping's listing title is "Quit Vaping: Vape Free Tracker", and the word
+# there is part of a product name, not an offer. The Arabic tagline
+# "عدّاد أيام وتوفير المال" is a savings counter the app draws - a feature's
+# name - and bare توفير was read as a price claim. Firing on the word alone is
+# a gate that fits one app's copy and reds the next app for its name.
+# _FREE_CLAIM below asks whether "free" is being asserted of what the buyer
+# gets; توفير now needs a figure after it, the way وفّر already did.
+#
 # What this gate can and cannot reach, because a gate that looks like it covers
 # everything and does not is worse than no gate:
 #   covers   every caption this kit paints: pill, headline, subline, brand
@@ -112,7 +122,7 @@ def seeded_notice(app_root: str):
 #                locked" drawn by the app is in the image and this gate cannot
 #                see it; that is a product-copy decision, not a caption one.
 _CLAIM = re.compile(
-    r'\bfree\b|\bfor free\b|\bno cost\b|\bat no cost\b|\bcost-free\b'
+    r'\bno cost\b|\bat no cost\b|\bcost-free\b'
     r'|\bdiscount\w*\b|\bsale\b|\d\s?%?\s?\boff\b|\bhalf price\b'
     r'|\bsave\s?\d+\s?%|\bcheapest\b|\bprice\b|\bpricing\b'
     # currency: a caption never needs one
@@ -125,7 +135,9 @@ _CLAIM = re.compile(
     # offer of a price - so the compound is excluded and a bare عروض still
     # counts. Same shape as نقطة (a dot) not being قطة (a cat): the boundary
     # that matters here is inside the phrase, not at the edge of the word.
-    r'|مجان\w*|خصم\w*|عرض\s*خاص|عروض(?!\s*أسعار)|توفير|وفّ?ر\s?\d|هدية|هدايا'
+    # توفير needs a figure after it: "توفير المال" is what a savings counter
+    # does, "توفير 20%" is what a buyer is offered.
+    r'|مجان\w*|خصم\w*|عرض\s*خاص|عروض(?!\s*أسعار)|توفير\s*(?:\d|%)|وفّ?ر\s?\d|هدية|هدايا'
     # the other store languages the fleet ships in
     r'|\bgratis\b|\bgr[aá]tis\b|kostenlos|\bgratuit\w*|\bgratuito\w*'
     r'|ücretsiz|bedava|\bindirim\w*|descuento|\bangebot\b|rabatt',
@@ -137,6 +149,25 @@ _CLAIM = re.compile(
 # name are that shape, and a rule that reads them as price claims is a rule that
 # refuses correct copy.
 _COMPOUND_FREE = re.compile(r'\b[\w]+-free\b|\bfree-[\w]+\b', re.I)
+
+# "free" is a claim when it is asserted of what a buyer gets, and only then:
+#   a quantity in front   "2 weeks free", "252 questions free", "40 free", "100% free"
+#   a thing given after   "free trial", "free version", "free download", "free app"
+#   an infinitive after   "free to start", "free to try"
+#   an assertion alone    "always free", "totally free", a caption ending on it
+# A word in the middle of a name - "Vape Free Tracker" - is none of those. The
+# one shape this rule no longer reaches is a name that is itself a claim with no
+# figure in it ("Free Wallpapers"); the brand-name edge check in
+# no_price_claims_in_brand covers the leading "Free", and nothing covers the
+# rest, which is named here rather than papered over.
+_FREE_CLAIM = re.compile(
+    r'\bfor\s+free\b'
+    r'|\b(?:always|totally|completely|entirely|absolutely|100\s?%)\s+free\b'
+    r'|\b(?:day|days|week|weeks|month|months|year|years)\s+free\b'
+    r'|\d[\s\w%.,+-]{0,24}\bfree\b'
+    r'|\bfree\s+(?:trial|version|download|app|forever|today|now|upgrade|plan|tier|'
+    r'preview|account|access|shipping|of\s+charge|to\s+\w+)'
+    r'|\bfree\s*[::]|\bfree\s*$', re.I)
 
 
 def _caption_text(frame):
@@ -150,7 +181,7 @@ def no_price_claims(frames, lang=''):
     bad = []
     for index, frame in enumerate(frames, start=1):
         text = _COMPOUND_FREE.sub(' ', _caption_text(frame))
-        hit = _CLAIM.search(text)
+        hit = _CLAIM.search(text) or _FREE_CLAIM.search(text)
         if hit:
             bad.append(f'frame {index} ({lang}): "{hit.group(0)}" in "{text.strip()[:70]}"')
     if bad:
@@ -174,7 +205,11 @@ def no_price_claims_in_brand(config):
             pairs = ([('brand name', name), ('tagline', tagline)] + pairs +
                      [(f'chip {i}', c) for i, c in enumerate(chips or [], start=1)])
         for label, text in pairs:
-            hit = _CLAIM.search(_COMPOUND_FREE.sub(' ', text or ''))
+            text = _COMPOUND_FREE.sub(' ', text or '')
+            hit = _CLAIM.search(text) or _FREE_CLAIM.search(text)
+            # a name that opens on "free" is making the claim, whatever follows it
+            if not hit and label == 'brand name' and re.match(r'\s*free\b', text, re.I):
+                hit = re.match(r'\s*free\b', text, re.I)
             if hit:
                 bad.append(f'{lang} {label}: "{hit.group(0)}" in "{text}"')
     if bad:
