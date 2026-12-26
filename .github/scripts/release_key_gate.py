@@ -149,7 +149,13 @@ def note_not_measurable(gate, subject, what, why):
         pass
 
 
-def report(results, mode, named=False):
+# annotate=False is the self-test path: an expected red is a fact about the
+# fixture, not something a person has to act on. Printing it through the
+# annotation stream made a passing self-test indistinguishable from a real
+# failure in the Actions log, and on 26 December that produced a wrong defect
+# count in a census taken from those logs. Expected reds go to stdout; the
+# annotation stream stays for findings a reader has to act on.
+def report(results, mode, named=False, annotate=True):
     errors = warns = notes = skips = measured = shipping = builds = files = 0
     for r in results:
         files += r["files"]
@@ -157,9 +163,10 @@ def report(results, mode, named=False):
         if r["skip"]:
             skips += 1
             print("skip  %-40s %s" % (r["repo"], r["skip"]))
-            note_not_measurable(GATE, r["repo"], r["skip"],
-                                "reads .github/workflows for a release build and the step that "
-                                "writes android/key.properties")
+            if annotate:
+                note_not_measurable(GATE, r["repo"], r["skip"],
+                                    "reads .github/workflows for a release build and the step "
+                                    "that writes android/key.properties")
             continue
         measured += 1
         shipping += r["shipping"]
@@ -175,7 +182,10 @@ def report(results, mode, named=False):
                 level = "notice"
             if named:
                 msg = "[%s] %s" % (r["repo"], msg)
-            print("::%s file=%s::%s %s - %s" % (level, where, GATE, code, msg))
+            if annotate:
+                print("::%s file=%s::%s %s - %s" % (level, where, GATE, code, msg))
+            else:
+                print("expected red (self-test): %s %s - %s" % (GATE, code, msg))
     print("%s: %d repo(s) examined, %d workflow file(s) and %d release build step(s) read - "
           "%d repo(s) with a workflow to judge, %d shipping workflow(s), %d skipped (named above), "
           "%d defect(s), %d advisory, %d note(s)"
@@ -318,10 +328,13 @@ def selftest():
     no_wf = scan_repo(no_wf_root)
     expect("a repo with no .github/workflows is a named skip", no_wf["skip"] is not None, str(no_wf))
 
-    expect("a run that examined no release workflow exits 1", report([empty], "block") == 1)
-    expect("a skip beside a measured repo is not a failure", report([empty, ok], "block") == 0)
-    expect("a defect fails the run", report([ok, red], "block") == 1)
-    expect("audit mode reports the same defect without failing", report([ok, red], "audit") == 0)
+    expect("a run that examined no release workflow exits 1",
+           report([empty], "block", annotate=False) == 1)
+    expect("a skip beside a measured repo is not a failure",
+           report([empty, ok], "block", annotate=False) == 0)
+    expect("a defect fails the run", report([ok, red], "block", annotate=False) == 1)
+    expect("audit mode reports the same defect without failing",
+           report([ok, red], "audit", annotate=False) == 0)
 
     if fails:
         for f in fails:
