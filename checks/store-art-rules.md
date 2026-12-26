@@ -416,3 +416,36 @@ What to do:
   say which of the two it was.
 - where the canvas is dark and the card's paper ends, the card's own rounded edge is the witness:
   if it is visible, the card closed and what follows is canvas.
+
+## 15. Two ways a frame can end, and only one of them is a defect
+
+A frame that ends on a card has two shapes, and they must not be treated alike.
+
+- **Sliced through content is a defect.** A text row, a glyph or a control with its bottom taken
+  off by the frame's edge. The reader cannot tell what the row said, and the frame looks like a
+  mistake even when the pixels above it are perfect. Fix the cut.
+- **A whole last row with the surface continuing is not a defect.** The last text row is complete
+  and the card, list or panel runs past the edge. A continuing surface is a normal scroll cue: the
+  frame is honest that there is more below. Ruled on 25 December for a list card and confirmed on
+  26 December for 34 attendance frames and both of ibsdiary's re-cut frames.
+
+So the nearest blank row is the right place to end a crop even when it sits inside a panel's
+padding, provided the content above it is whole. Do not hunt for a gap wide enough to be a
+"real" gap between elements: that chases a shape the standard does not require, and on the
+attendance set it would have re-cut 34 frames to satisfy a rule nobody had asked for.
+
+The check that separates them is the paper count, not the shape of the surface: 0 to 8 rows
+between the last inked row and the card's edge is a slice; 27 or more is a clean end.
+
+### Incident: the band has to be blank, not white
+
+Measured on attendance, 26 December. The first version of its composer port required the crop to
+end on a row whose own colour was paper. Three frames had no white row within 700 rows of their
+visible line, because the app's own screens are tinted there, so the search fell back to the last
+white row it could find and cut those frames 700 to 1200 px early. The result looked deliberate -
+a card closing well above the bottom edge, with a large empty band under it - which is exactly the
+shape that survives review.
+
+A blank band is the requirement; its colour becomes the padding. After the change every one of the
+34 frames ended within two rows of its visible line, and the padding matched the section it
+continued.
