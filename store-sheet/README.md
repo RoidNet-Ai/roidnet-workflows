@@ -1,5 +1,35 @@
 # store-sheet
 
+
+## A check that cannot see the thing it exists for
+
+Gate-21 compares a set's frames to each other and fails when two are the same
+picture. It never asked what language the screen inside the frame was in, so
+bedtimestories shipped an en-US set of ten English headlines over an Arabic
+home screen, an Arabic reader and an Arabic about page - and every check that
+set had passed, because none of them was looking at the phone.
+
+The composer made it possible without meaning to: it took the capture path from
+the config and the app's own composer fell back to `test/screenshots/ar` when a
+locale's captures were missing, so the frames were drawn from Arabic captures
+inside an en-US directory and nothing recorded that.
+
+Two things came out of it. The composer now writes `store/frames_provenance.json`
+recording, per frame, which capture it drew from and that capture's locale, and
+`checks/frame_provenance.py` fails when the two disagree - a fallback that has to
+write down that it fell back is a fallback that gets noticed. And the capture
+step writes `<name>.locale.json` beside each capture, holding the locale the app
+was actually running in, so the folder name is no longer the only claim about
+what a capture is.
+
+The lesson is the one gate-6 taught in the same week: a check answers exactly the
+question it asks. Gate-6 asked whether the shipped faces together carry every
+character and could not see a style that selected the wrong face; gate-21 asked
+whether two frames are the same picture and could not see that both pictures
+were the wrong language. When a set ships something a person would have caught
+by looking, the missing check is usually a question nobody asked, not a
+threshold that was too loose.
+
 ## A share of the canvas is not portable across aspects
 
 The measured template and the card profile both take numbers as shares of the
