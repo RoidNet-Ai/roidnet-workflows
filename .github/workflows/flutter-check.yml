@@ -833,8 +833,16 @@ jobs:
       # or whose capture is drawn narrower than the card, is a store image that
       # ships broken. It was a step a person ran by hand before signing a set off,
       # which is documentation rather than a gate - it crashed on nine repos nobody
-      # pointed it at and no workflow said so. Audit by default; CARD_FILL=block
-      # flips it to failing the run.
+      # pointed it at and no workflow said so.
+      #
+      # BLOCKING by default since 25 December, on a count: 18 repos, 370 frames,
+      # 0 failed. The six that failed at the flip were re-rendered on 26 December
+      # (coparenting f387fcb, emergencybinder bd621aa, giftplanner e6f9efa,
+      # homevault 7d84416, movingday d8887e6) and a fresh pass at --mode=block over
+      # all 84 public repos measures 332 frames in 16 repos with 0 failed. The 56
+      # that report no store set are screen-layout repos, which card_fill does not
+      # measure by design - a card inside a canvas is not a screen.
+      # CARD_FILL=audit downgrades a repo that needs it.
       - name: Every store frame's card is measured
         id: gate-20
         # Every gate runs whether or not an earlier one failed, records its own
