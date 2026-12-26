@@ -1003,8 +1003,15 @@ jobs:
           fi
           if [ "$checked" -eq 0 ]; then
             # No store art anywhere is not a failure: a repo with only widget
-            # goldens has nothing for this check to measure.
+            # goldens has nothing for this check to measure. It is not a pass
+            # either, so it is recorded where the summary counts it - a line in
+            # the log alone left the run reporting zero not-measurable while
+            # this gate had measured nothing at all.
             echo "no store set in this repo, nothing to measure"
+            printf '%s\t%s\t%s\t%s\n' \
+              gate-21 "${GITHUB_REPOSITORY##*/}" "shipping store frames" \
+              "found no store set in any known layout, so no frame was measured" \
+              >> "${GATE_NOT_MEASURED:-.gate-not-measured.txt}"
           fi
 
       # The other half of the same set, split out on purpose. raw/ is the capture
@@ -1042,6 +1049,15 @@ jobs:
               python3 .shared-guard/checks/check_frames.py --only=raw "$d"
               checked=$((checked + 1))
             done
+          fi
+          if [ "$checked" -eq 0 ]; then
+            # Same record as the shipping half: a raw pass nobody has, measured
+            # as a pass, is the green that means nothing.
+            echo "no raw capture set in this repo, nothing to measure"
+            printf '%s\t%s\t%s\t%s\n' \
+              gate-22 "${GITHUB_REPOSITORY##*/}" "raw capture frames" \
+              "found no raw set in any known layout, so no capture was measured" \
+              >> "${GATE_NOT_MEASURED:-.gate-not-measured.txt}"
           fi
           if [ "$checked" -eq 0 ]; then
             echo "no store set in this repo, no raw capture to audit"
