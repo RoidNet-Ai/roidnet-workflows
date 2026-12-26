@@ -511,7 +511,12 @@ jobs:
       # one throwaway tree per offence, plus the shapes that must keep passing. A guard that has been blunted fails here instead of reporting
       # "clean".
       - name: The guard still catches what it is for
-        id: gate-8
+        # gate-8b, not gate-8: this step and the fraction-tap gate above both
+        # carried gate-8, and two steps with one id are one entry in `steps`.
+        # The summary reads steps.gate-8 and sees only the later step, so the
+        # fraction-tap gate could fail and the run still report every gate
+        # successful. An id that is shared is an id whose failure is dropped.
+        id: gate-8b
         # Every gate runs whether or not an earlier one failed, records its own
         # outcome, and one summary step at the end names every gate that failed.
         continue-on-error: true
