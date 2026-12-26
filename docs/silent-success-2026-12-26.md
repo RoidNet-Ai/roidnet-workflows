@@ -115,3 +115,42 @@ Two consequences seen the same day:
   `Purchases.getOfferings()`. When the offerings do not load there is no plan list
   and no frame, so that capture is a live-service dependency and will fail on any
   runner where RevenueCat does not answer.
+
+## Fix the source, not the copies
+
+The art manifest check is one canonical file (`checks/art_manifest/art_manifest_test.dart`)
+copied byte for byte into 58 app repos, each of which runs its own copy. A drift
+check enforces that equality, so a copy that differs from the canonical is red by
+definition, whatever the reason.
+
+On 26 December a sweep landed the canonical into those 58 repos and did not check
+that the file would survive each repo's own formatter. Five repos run a
+`dart format` gate. All five went red on it:
+
+    ehliyetsinav 51942974561   Formatted 75 files (1 changed)
+    kpssales     51936984545   Formatted 78 files (1 changed)
+    learnarabic  51936980443   Formatted 72 files (1 changed)
+    nooraniqaida 51936696689   Formatted 79 files (1 changed)
+    yds          51936855520   Formatted 83 files (4 changed)
+
+The obvious fix is to format the 58 copies. That was done, and it was wrong: it
+made every copy differ from the canonical, which the drift check then reported as
+drift. The drift lane did the correct thing and re-landed the canonical bytes into
+kpssales (9415c38) and learnarabic (a1b407b), which put the format red straight
+back. Two gates, both right, fighting each other, because the defect was in the
+file they both point at.
+
+Formatted at the source instead - `c1a7da1`, the canonical, with Dart 3.14.3, the
+SDK Flutter 3.50.3 ships - and re-landed from there to all 58. One file, one
+commit, and every copy is now both formatter-clean and byte-identical.
+
+The rule: when a file is copied into many repos and a gate enforces that the
+copies stay identical, the copies are not the place to fix it. Fixing them makes
+them wrong in a second way. Fix the canonical, then re-land from it.
+
+The canonical itself moved three times in one afternoon (c014504 13:48, 9072b2b
+15:36, c1a7da1 16:09) because three lanes were editing it with no owner. A file
+with 58 dependents and no owner will keep doing this: every lane that needs a
+change makes it there, and every lane that copies it inherits a different version.
+It needs one owner and a stated process for a change to it, or the drift check is
+just a very reliable way to publish the last lane's opinion.
