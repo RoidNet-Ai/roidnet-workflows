@@ -30,3 +30,11 @@ so a repo with one locale and a repo with three use the same file.
 It reads the bytes the store uploads. It cannot tell whether those bytes are
 good art, and it cannot see a claim painted as an image rather than as text -
 that is the count gate's job, and the two are complements, not substitutes.
+
+## The template is checked before a repo copies it
+
+`python3 checks/art_manifest/template_check.py` fails if the template has a
+duplicate import. The first adoption found exactly that: four duplicate imports,
+a fatal analyze warning, and a red in a repo whose two art tests passed. A
+template that cannot pass analyze is worse than no template, because the first
+repo to adopt it concludes the check is broken rather than the template.
