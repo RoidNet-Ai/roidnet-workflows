@@ -19,20 +19,59 @@
 # shared widget copied into 21 repos. Two are header titles with no trailing
 # action and the same failure mode in a different widget, kept because the
 # defect is the bare Text, not the trailing action.
+#
+# Seeded 26 December 2026 from a classification over 84 of the org's 1,017 repos,
+# and reconciled the same day against all 1,017: the seed's population was a
+# twelfth of the fleet, so its 23 entries were 23 of the real 54.
+#
+# The reconciliation added 31 entries, and they are two shared widgets copied into
+# 31 apps rather than 31 decisions:
+#   lib/core/widgets/common.dart:54       SectionHeader -> title      20 repos
+#   lib/core/widgets/track_header.dart:36 TrackHeader    -> track.name 11 repos
+# Whoever wraps those two titles fixes 31 apps at once, and this list should then
+# shrink by 31 in one go rather than one entry at a time - which is the reason the
+# shape is written down here rather than left to be rediscovered.
+adjusterprep/lib/core/widgets/track_header.dart:36
+aofsoru/lib/core/widgets/common.dart:54
+aprenderingles/lib/core/widgets/track_header.dart:36
 attendance/lib/ui/widgets.dart:53
+bekcilik/lib/core/widgets/common.dart:54
+burslulukprep/lib/core/widgets/common.dart:54
+catexamprep/lib/core/widgets/track_header.dart:36
 citation/lib/ui/widgets.dart:43
+codealgerie/lib/core/widgets/track_header.dart:36
+codemaroc/lib/core/widgets/track_header.dart:36
 collage.arabic/lib/ui_shared.dart:350
+concurso/lib/core/widgets/common.dart:54
 coparenting/lib/ui/widgets.dart:50
+csspmsprep/lib/core/widgets/common.dart:54
+ecatprep/lib/core/widgets/common.dart:54
 emergencybinder/lib/ui/widgets.dart:50
+enemsimulado/lib/core/widgets/common.dart:54
 examcountdown/lib/ui/widgets.dart:43
+firefighterprep/lib/core/widgets/common.dart:54
 flashcardmaker/lib/ui/widgets.dart:45
+gatecsprep/lib/core/widgets/track_header.dart:36
 giftplanner/lib/ui/widgets.dart:50
 gradebook/lib/ui/widgets.dart:45
+hangul/lib/core/widgets/common.dart:54
 homevault/lib/ui/widgets.dart:50
+ibpsprep/lib/core/widgets/track_header.dart:36
+irelandtheory/lib/core/widgets/track_header.dart:36
+itilprep/lib/core/widgets/common.dart:54
+jeemain/lib/core/widgets/track_header.dart:36
+learngerman/lib/core/widgets/common.dart:54
+learnrussian/lib/core/widgets/common.dart:54
 lessonplanner/lib/ui/widgets.dart:46
+lsatprep/lib/core/widgets/common.dart:54
 mealplangrocerylist/lib/features/plan/grocery_page.dart:555
 movingday/lib/ui/widgets.dart:50
+ntstestprep/lib/core/widgets/common.dart:54
+oabprep/lib/core/widgets/common.dart:54
+oabtprep/lib/core/widgets/common.dart:54
+qudurat/lib/core/widgets/common.dart:54
 readinglog/lib/ui/widgets.dart:45
+reasoningtrainer/lib/core/widgets/common.dart:54
 renewalguard/lib/ui/widgets.dart:58
 renovationledger/lib/ui/widgets.dart:50
 rentledger/lib/ui/widgets.dart:58
@@ -40,5 +79,9 @@ rubricmaker/lib/ui/widgets.dart:45
 seatingplan/lib/ui/widgets.dart:45
 series7series63/lib/core/widgets/track_header.dart:36
 studyplanner/lib/ui/widgets.dart:45
+tusprep/lib/core/widgets/common.dart:54
+uaetheory/lib/core/widgets/track_header.dart:36
+utbksnbt/lib/core/widgets/track_header.dart:36
 vocabnotebook/lib/ui/widgets.dart:45
 weddingledger/lib/ui/widgets.dart:58
+yokdil/lib/core/widgets/common.dart:54
