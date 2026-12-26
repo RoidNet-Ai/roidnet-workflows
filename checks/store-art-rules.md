@@ -449,3 +449,30 @@ shape that survives review.
 A blank band is the requirement; its colour becomes the padding. After the change every one of the
 34 frames ended within two rows of its visible line, and the padding matched the section it
 continued.
+
+## 16. A verdict is a claim about the bands that were read, and the record names them
+
+A frame is read at its two edges: the card top (200 px on a phone frame, 420 px on an iPad frame,
+where 200 px is only ~129 logical px) and the card bottom (170-200 px). The band between them is
+not read frame by frame; it is app content, and the size gate measures it.
+
+- The read record (per repo, `store/screenshots/READS.md`) carries a `read` column naming those
+  bands for every frame, so a verdict can be audited later instead of trusted.
+- The crops are cut at full resolution and displayed scaled to 860 px wide - 0.65x for a phone
+  frame, 0.42x for an iPad frame. That shows a glyph or a control with its edge taken off; it is
+  not a 1:1 pixel read and the record must not say it is.
+- **clean** means both bands are whole and the surface closes; **continuing** means both bands are
+  whole and the surface runs past the bottom edge (rule 15); **sliced** means a row, glyph or
+  control with its bottom or top taken off - a defect; **unread** means no line.
+
+Why the two edges and not the whole frame: every defect this lane has found has been at an edge -
+five sliced tops in petrecords, the cut rows in attendance and ibsdiary - and a whole-frame read at
+1:1 does not fit a 290-frame sweep. A whole-frame read is still the better read when a frame is
+being judged on layout rather than on its edges.
+
+### A test that was tried and did not become a rule
+
+Measuring each frame's first ink row and the height of its first ink block, and flagging anything
+under 30 px, was tried on 340 frames on 26 December. It flagged 253 of them, including frames that
+had just been read clean by eye (attendance google-play/ar headlines measured as 5 px blocks). Too
+noisy to stand behind, so it is not a rule and it counts as no coverage at all.
