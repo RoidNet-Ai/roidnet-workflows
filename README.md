@@ -125,7 +125,7 @@ on every `AdRequest`, no proof or capture flag a release build can reach, the
 separate change; until it lands, an app that deletes its copy loses those four
 checks but not the four above.
 
-### Two traps, both paid for on 20 December
+### Three traps: two paid for on 20 December, one on 26 December
 
 **No `concurrency:` block in this file.** A called workflow inherits the
 caller's `github.workflow`, and every caller uses `group: check-${{ github.ref }}`
@@ -139,6 +139,20 @@ when it runs. The release preflight died that way on every caller with exit 127
 (pp run 50648086951) while its self-test stayed green, because the self-test
 checked the scripts directory out itself. This job checks the repository out by
 path and runs the file by path.
+
+**The `pull_request` path filter did not list `android/**`.** The `push` filter
+listed it; the `pull_request` filter listed the Dart, test, store and workflow
+paths and stopped there. A pull request that changed only
+`android/app/build.gradle.kts` - the build script, the Gradle configuration, the
+manifest - therefore triggered no workflow at all: no analyze, no tests, no store
+compliance, nothing. It surfaced on 26 December when 25 AdMob pull requests came
+back with no checks, and 46 of the 80 callers had the same hole.
+
+This is the trap the comment at the top of this file already names - "a check that
+never runs looks exactly like a check that passed" - one level down, in the same
+file. The warning was written about a filter that is too narrow; it did not cover
+a filter that omits a whole tree. A path filter has to name every tree the check
+reads, and the check's own warning is not a substitute for reading its triggers.
 
 ## Before you dispatch a release
 
