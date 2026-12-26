@@ -25,20 +25,3 @@
 # repo not listed here may not format at all, and adding one is a decision that needs
 # a reason in the commit.
 
-pregnancyweekscalc 2
-awscloudpractitioner 1
-citizenshiptest 1
-frostdateplanting 1
-invoice 1
-kpssales 1
-learnarabic 1
-mortgagecalculator 1
-pmpprep 1
-rescisao 1
-securityplusprep 1
-series7series63 1
-sipcalculator.emi 1
-travel.packinglist 1
-turkishforarabic 1
-typingspeedtest 1
-yds 1
