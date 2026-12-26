@@ -578,3 +578,33 @@ The open question, stated rather than decided: whether the bleed belongs in the 
 whether the composer should draw the card to the canvas's visible line and accept a bottom corner on
 the last row. Removing it changes the look of every frame in every repo, so it is a decision for the
 whole family, not for one frame.
+
+### The reserve rule, as a requirement for the next port
+
+This is the shape a port should ship with, rather than a rule a person remembers to apply:
+
+1. Read the bleed from the profile at render time. It is `int(30 * W / 1290)` for the canvas being
+   drawn, which is 31px on a 1350-wide phone profile and 48px on the 2064-wide tablet one. A port
+   that copies "31" out of a phone frame is copying the wrong constant, and the error only shows on
+   the tablet set.
+2. Convert it to capture rows for that frame: `ceil(bleed / (phone_scale * screen_w / capture_w))`.
+   That number is the paper the crop owes the bleed.
+3. Measure the last ink row of the crop. The crop must end at least that many rows below it.
+4. Where the capture does not have that much paper, pad the crop to the cap's height with the colour
+   of the band it ends in - the median of the crop's last rows - rather than extending the crop past
+   the content or shrinking the card. Padding to the cap keeps the card's height at the cap, so the
+   bleed falls inside the padding and nothing is cut.
+
+Why a requirement and not a preference: a frame that violates it looks finished. The card closes, the
+row above is whole, the band reads clean - and the last 31px of a control is simply not in the frame.
+Two of the three hundred frames read on 26 December shipped that way, in two different apps, and both
+were found by reading the bottom band, not by any check.
+
+What is deliberately not in this rule: a re-render of the fifteen repos that already pass. The census
+taken that night is the reason. Ninety of the three hundred frames have the card reaching the frame's
+bottom edge, where the bleed is live; nineteen of those carry dark pixels inside the card's last 31px,
+spread over six repos (attendance 6, menopausetracker 5, kneerehab 3, citation 2, ibsdiary 2,
+petrecords 1). That measure cannot tell a divider line inside a panel that legitimately continues from
+the bottom of a glyph, and those frames' band reads are what cleared them. Nineteen is a strip to
+look at, not a defect count, and it is not a reason to re-render three hundred frames for a defect
+they do not have. The rule binds the next port and every new frame; the existing sets stay as read.
