@@ -58,8 +58,32 @@ CANDIDATES = [
 SKIP_DIRS = {'.git', 'build', '.dart_tool', 'node_modules', '.github'}
 
 
+# A repo can say what its generator is, instead of hoping it is on the list
+# above. The file is read as key: value lines (the shape tool/*-pin.txt already
+# uses), and every declared command is run from the repo root.
+DECLARATION = 'tool/regen.txt'
+
+
+def declared(repo):
+    """Generators this repo declares, as (runner, args) pairs."""
+    path = os.path.join(repo, DECLARATION)
+    if not os.path.isfile(path):
+        return []
+    out = []
+    with open(path, encoding='utf-8', errors='replace') as fh:
+        for line in fh:
+            line = line.split('#', 1)[0].strip()
+            if not line:
+                continue
+            if line.startswith('run:'):
+                out.append(('declared', line[len('run:'):].strip()))
+    return out
+
+
 def generators(repo):
-    found = []
+    found = declared(repo)
+    if found:
+        return found
     for runner, rel in CANDIDATES:
         # flutter gen-l10n is triggered by the project's l10n.yaml, not by a
         # file named gen-l10n.
@@ -83,7 +107,12 @@ def check(repo):
     repo = os.path.abspath(repo)
     gens = generators(repo)
     if not gens:
-        return 'SKIP', 'no generator found', []
+        # A skip that does not say what it looked for is a blank, and a blank
+        # reads as a pass. Name the declaration it would have read and the
+        # paths it did read.
+        looked = ', '.join(rel for _, rel in CANDIDATES)
+        return ('SKIP',
+                f'no generator found: looked for {DECLARATION} and {looked}', [])
     scratch = tempfile.mkdtemp(prefix='regen-')
     work = os.path.join(scratch, os.path.basename(repo))
     # .dart_tool is copied, not skipped: `flutter gen-l10n` needs the package
@@ -93,9 +122,10 @@ def check(repo):
     shutil.copytree(repo, work, ignore=shutil.ignore_patterns('.git', 'build'))
     ran = []
     for runner, rel in gens:
+        cmd = rel if runner == 'declared' else f'{runner} {rel}'
         try:
-            r = subprocess.run([runner, rel], cwd=work, capture_output=True,
-                               text=True, timeout=180)
+            r = subprocess.run(cmd, shell=(runner == 'declared'), cwd=work,
+                               capture_output=True, text=True, timeout=180)
         except Exception as e:
             return 'FAIL', f'{rel} could not run: {e}', []
         if r.returncode != 0:
