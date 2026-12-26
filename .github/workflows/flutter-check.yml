@@ -862,6 +862,26 @@ jobs:
         continue-on-error: true
         run: python3 .shared-guard/checks/verify_rules.py --local .
 
+      # test/art_manifest_test.dart is copied into each repo and each repo RUNS
+      # ITS OWN COPY, so a stale copy changes what CI decides - unlike the frame
+      # check, which the workflow runs out of the guard checkout, which is why
+      # gate-18 can warn where this cannot.
+      #
+      # The defect this exists for: on 26 December the canonical file in
+      # roidnet-workflows was 654 lines while every repo that carries it ran 802.
+      # Syncing from the canonical would have been a silent downgrade of sixty
+      # repos, and nothing compared the two, so the drift ran in the direction
+      # nobody was looking.
+      #
+      # --warn while the fleet is brought onto the canonical; the count it prints
+      # is the measurement. Flip it off when that count is zero.
+      - name: Every copy of the art manifest check matches the canonical file
+        id: gate-38
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        run: python3 .shared-guard/checks/art_manifest/verify_copy.py --local . --warn
+
       # A date or a number formatted anywhere but lib/core/format.dart is a screen
       # that can come back in Arabic-Indic digits: intl hands Arabic month names
       # AND Arabic digits together, and MaterialLocalizations formats a time
