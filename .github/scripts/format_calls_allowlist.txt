@@ -25,7 +25,6 @@
 # repo not listed here may not format at all, and adding one is a decision that needs
 # a reason in the commit.
 
-mileagetracker 2
 pregnancyweekscalc 2
 awscloudpractitioner 1
 citizenshiptest 1
