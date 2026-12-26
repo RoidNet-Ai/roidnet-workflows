@@ -68,10 +68,16 @@ void main() {
     // theme never names, has already been skipped above, because its text is
     // drawn by the platform family. Reaching this test means the app draws with
     // fonts it ships, which is the only case where a cmap decides anything.
-    for (final family in perFamily.keys) {
-      expect(_wholeFamily(perFamily[family]!), contains(0x41),
-          reason: '$family cannot draw "A" in every weight');
-    }
+    // One family carrying "A" is enough to prove the parser reads real cmap
+    // ranges. Requiring it of every family was wrong: an app that also names a
+    // script face - a Quranic KFGQPC font, a Nastaliq, a Bengali - fails here
+    // for the font doing its job. nooraniqaida reds on "KFGQPCDouri cannot draw
+    // A" for exactly that reason, while the test that matters below passes.
+    expect(
+        perFamily.values.any((files) => _wholeFamily(files).contains(0x41)),
+        isTrue,
+        reason: 'no declared family can draw "A", so the cmap parser is not '
+            'reading real ranges');
     // The two assertions that used to sit here required Arabic alef and the euro
     // sign in every app's fonts. That tests the font, not the app: an app whose
     // custom font is Latin-only failed on a character it never draws, and a guard
