@@ -87,8 +87,10 @@ empty. The count went 77 in 28 repos (25 Dec, literals only) -> 0 for those shap
 re-measure that agreed: all 1,017 repos, 0 calls, 0 repos; then 23 fresh re-clones,
 0 again.
 
-**gate-34, header titles.** 54 of 54 fixed, allowlist empty, 0 hits and 0 stale over
-all 1,017. The seed read 84 of the 1,017 repos and found 23; the fleet-wide
+**gate-34, header titles.** Blocking since 26 December, and it runs in the
+store-compliance job beside gate-33 rather than in `check` - which matters when
+someone goes looking for it after a red. 54 of 54 fixed, allowlist empty, 0 hits
+and 0 stale over all 1,017. The seed read 84 of the 1,017 repos and found 23; the fleet-wide
 reconciliation found 31 more, and they were two shared widgets copied into 31 apps -
 `common.dart`'s `SectionHeader` and `track_header.dart`'s `TrackHeader`. The last 23
 were the `PageHeader` copies in `lib/ui/widgets.dart`: seven distinct surroundings,
