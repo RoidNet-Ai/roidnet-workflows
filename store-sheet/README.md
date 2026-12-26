@@ -1,5 +1,19 @@
 # store-sheet
 
+## A share of the canvas is not portable across aspects
+
+The measured template and the card profile both take numbers as shares of the
+canvas. Those shares are measured on one canvas and do not transfer to another:
+`frames_geometry.md` records bedtimestories' card top at y 596 on the 1080x1920
+Play canvas, which is 0.31 of the height; applied to a 1179x2556 Apple canvas
+the same 0.31 put the card 84px low, and the 84px was then misread as a crop of
+the capture, which ate the app's own app bar.
+
+So: measure `CARD_TOP` and every other vertical share on the canvas you are
+drawing, or anchor them to the copy block above them. A width share does
+transfer, because the template scales in width units (`u = W / 1320`).
+
+
 The store sheet every RoidNet app inherits: one template, one palette loader, one
 counts contract, one set of gates. An app supplies its palette names, its copy and
 its captures, and nothing else.

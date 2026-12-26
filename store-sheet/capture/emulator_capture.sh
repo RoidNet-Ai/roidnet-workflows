@@ -39,6 +39,40 @@ EOF3
 # PNGs satisfied a count of seven and shipped: `|| true` swallows the failure and
 # the echo counts the attempt, not the picture. So the file is checked here, at the
 # write, and the run fails on an empty or non-PNG frame naming the frame.
+
+# The locale the app was ACTUALLY running in when a shot was taken, read from the
+# device rather than inferred from the folder the file lands in. A capture taken
+# in Arabic and filed under en/ is the same mistake as a frame drawn from the
+# wrong capture, one link further up the chain: the path is a claim, and this is
+# the fact that can contradict it.
+#
+# Per-app locales are Android 13+; the system locale is the fallback for older
+# builds. If neither answers, the sidecar says so with source "unknown" and the
+# provenance gate reports that it cannot tell rather than assuming.
+app_locale() {
+  local l
+  l=$(adb shell cmd locale get-app-locales "$PKG" 2>/dev/null | tr -d '\r' | head -1 | awk '{print $1}')
+  case "${l:-}" in
+    ""|null|Unknown) ;;
+    *) printf '%s|app' "$l"; return ;;
+  esac
+  l=$(adb shell getprop persist.sys.locale 2>/dev/null | tr -d '\r')
+  case "${l:-}" in
+    ""|null) printf '|unknown' ;;
+    *) printf '%s|system' "$l" ;;
+  esac
+}
+
+# One sidecar per capture, beside it, written at the moment of the shot.
+write_locale_sidecar() {
+  local name=$1 loc lang src
+  loc=$(app_locale)
+  src=${loc##*|}
+  lang=${loc%%|*}
+  printf '{"capture":"%s","png":"%s.png","locale":"%s","source":"%s"}\n' \
+    "$name" "$name" "$lang" "$src" > "$OUT/$name.locale.json"
+}
+
 shot() {
   for i in 1 2; do adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; [ -s "$OUT/$1.png" ] && break; sleep 2; done
   [ -s "$OUT/$1.png" ] || { echo "::error::screencap wrote nothing for $1 after two attempts"; exit 1; }
@@ -52,7 +86,8 @@ shot() {
     fail=1
     return 1
   fi
-  echo "captured $1"
+  write_locale_sidecar "$1"
+  echo "captured $1 ($(app_locale | cut -d"|" -f1))"
 }
 
 dump_ui() {

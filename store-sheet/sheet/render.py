@@ -22,6 +22,7 @@ CONFIG is a dict:
 """
 from __future__ import annotations
 
+import json
 import os
 
 from PIL import Image
@@ -54,6 +55,15 @@ def _save(img, path):
 def _frames_for(config, lang):
     frames = config['frames']
     return frames[lang] if isinstance(frames, dict) else frames
+
+
+def _capture_locale(path):
+    """The locale a capture file was drawn from, read off its own path."""
+    parts = path.replace('\\', '/').split('/')
+    for i, part in enumerate(parts[:-1]):
+        if part in ('screenshots', 'captures') and i + 1 < len(parts) - 1:
+            return parts[i + 1]
+    return ''
 
 
 def run(app_root, config, dry_run=False):
@@ -100,11 +110,24 @@ def run(app_root, config, dry_run=False):
         G.seeded_notice(app_root)
         return
 
+    records = []
     for lang, loc in SHOT.items():
         play = PLAY[lang]
         frames = _frames_for(config, lang)
         for i, frame in enumerate(frames, start=1):
             shot = shots[(lang, frame['capture'])]
+            cap_path = config['captures'].format(
+                root=app_root, capture=frame['capture'], locale=SHOT[lang])
+            cap_loc = _capture_locale(cap_path)
+            records.append({
+                'set': f'fastlane/screenshots/{loc}/designed',
+                'frame': i,
+                'capture': frame['capture'],
+                'capture_file': os.path.relpath(cap_path, app_root),
+                'capture_locale': cap_loc,
+                'set_locale': loc,
+                'fallback': bool(cap_loc) and cap_loc != loc,
+            })
             frame = dict(frame)
             if frame.get('kind') != 'zoom':
                 frame['pill'] = C.fill(frame['pill'], nums)
@@ -154,3 +177,14 @@ def run(app_root, config, dry_run=False):
                   f'{app_root}/fastlane/metadata/android/{play}/images/icon.png')
 
     G.seeded_notice(app_root)
+
+    # What each frame was drawn from, written beside the frames. A set built
+    # from another locale's captures says so in a file instead of leaving it to
+    # be spotted in the pixels: the fallback becomes a record, and the
+    # provenance gate reads the record.
+    prov = os.path.join(app_root, 'store', 'frames_provenance.json')
+    os.makedirs(os.path.dirname(prov), exist_ok=True)
+    with open(prov, 'w', encoding='utf-8') as f:
+        json.dump({'frames': records}, f, ensure_ascii=False, indent=1)
+        f.write('\n')
+    print(f'{prov}  {len(records)} frames recorded')
