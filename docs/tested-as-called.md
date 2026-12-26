@@ -37,6 +37,21 @@ Before reporting that something cannot see, cannot run, or is missing:
 - prefer the source that owns the fact - the API over the clone, the mounted
   path over the assumed one - and say which one was read.
 
+## And the reading side: parse a summary by its shape, not by one phrase
+
+Three variants of the same mistake turned up in one morning:
+
+- a parser that matched `(\d+) failed` and not `none failed`, so every healthy
+  line in a gate's own summary parsed as "no measurement" - 84 repos reported as
+  0 frames when the gate had measured 332;
+- a count read from the wrong box, where the vault was mounted in the other one;
+- a budgeted pass that began at the same alphabetical prefix every run, so it
+  measured the same eight repos three times and each run reported progress.
+
+A gate's summary line is a sentence with a shape. Parse the shape - the number,
+the word that stands where a number can stand, the total - and when a line does
+not match, say so rather than reading it as zero.
+
 ## The other half: make every gate say what it could not read
 
 The class this was hunting is real even though the probe's number was not.
