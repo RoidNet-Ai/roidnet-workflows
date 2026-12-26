@@ -98,6 +98,8 @@ def play_ratio(root, files=None):
     for rel in (files if files is not None else shipping_files(root)):
         if not PLAY_SHOT.search(rel):
             continue
+        if not os.path.exists(os.path.join(root, rel)):
+            continue  # a manifest line with no file is --check's finding, not this rule's
         size = png_size(root, rel)
         if not size:
             continue
