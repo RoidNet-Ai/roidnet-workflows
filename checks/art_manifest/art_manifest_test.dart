@@ -28,15 +28,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter_test/flutter_test.dart';
-
-import 'art_bank.dart';
-
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'art_bank.dart';
 
 /// SHA-256 over the bytes, in pure Dart so the check needs no new dependency.
 /// A known answer is asserted below, because a hash function that is quietly
