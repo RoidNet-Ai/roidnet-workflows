@@ -80,9 +80,20 @@ run so a wall of greens cannot be totalled into a fleet that was checked:
               seeds name no content id)
     zero seed: 0 failed, 13 measured, 71 not measurable (22 no seed file, 49 whose
               seeds carry no progress signal)
-    empty state: 0 failed, 71 measured, 13 not measurable (8 whose home names no
-              page it can open, 4 not Flutter trees, 1 with no home screen)
+    empty state: 0 failed, 79 measured, 5 not measurable (4 not Flutter trees, 1
+              with no home screen it can find)
 
 The second count is the one worth reading. Before this, all three gates printed a
 clean line for a repo they had not judged, and 84 of those lines added up to a
 fleet nobody had checked - seed_ids had exercised its rule on two repos.
+
+Eight of empty_state's thirteen came back on the first pass as a resolver bug, not
+a repo fact: `=> const HomePage(` had the modifier read as the widget name, so the
+walk started on 'const', found no such file and stopped. A gate that stops on a
+name it misread and then reports that it found nothing is the whole of this
+lesson. The selftest now fails without that fix.
+
+One denominator note to keep beside these numbers: the 84 clones are 84 trees,
+not 84 apps. exam-gates, omar2-audit-board, roidnet-dashboard and
+roidnet-workflows-selftest are not Flutter apps, so any fleet figure that divides
+by 84 divides by a number that counts tools as apps.
