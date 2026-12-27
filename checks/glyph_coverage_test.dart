@@ -29,10 +29,14 @@ void main() {
     // cmap here to parse and nothing this check can say about a character.
     // Skipped rather than failed: twelve of the eighty callers declare no fonts,
     // and reding them would be a red about the guard, not about the app.
-    test('every shipped string is drawable in the fonts the app ships', () {},
-        skip: 'no fonts declared in pubspec.yaml: this app draws with the '
-            'platform fonts, which are not in the repository and cannot be '
-            'parsed');
+    test(
+      'every shipped string is drawable in the fonts the app ships',
+      () {},
+      skip:
+          'no fonts declared in pubspec.yaml: this app draws with the '
+          'platform fonts, which are not in the repository and cannot be '
+          'parsed',
+    );
     return;
   }
   final families = _themeFamilies(fonts);
@@ -40,9 +44,13 @@ void main() {
     // Fonts are declared but the theme never names one, so the app still draws
     // with the platform family. A declared-but-unused font cannot save a
     // character from .notdef and cannot be the reason to fail either.
-    test('every shipped string is drawable in the fonts the app ships', () {},
-        skip: 'fonts are declared in pubspec.yaml but no fontFamily in lib/ '
-            'names one, so this app draws with the platform fonts');
+    test(
+      'every shipped string is drawable in the fonts the app ships',
+      () {},
+      skip:
+          'fonts are declared in pubspec.yaml but no fontFamily in lib/ '
+          'names one, so this app draws with the platform fonts',
+    );
     return;
   }
   // A character is drawable only when one whole family carries it in every
@@ -51,9 +59,7 @@ void main() {
   // one weight of one declared-but-unused family draws nothing.
   final perFamily = <String, Map<String, Set<int>>>{
     for (final family in families)
-      family: {
-        for (final file in fonts[family]!) file: _readCoverage(file),
-      },
+      family: {for (final file in fonts[family]!) file: _readCoverage(file)},
   };
   final drawable = <int>{
     for (final entry in perFamily.entries)
@@ -74,10 +80,12 @@ void main() {
     // for the font doing its job. nooraniqaida reds on "KFGQPCDouri cannot draw
     // A" for exactly that reason, while the test that matters below passes.
     expect(
-        perFamily.values.any((files) => _wholeFamily(files).contains(0x41)),
-        isTrue,
-        reason: 'no declared family can draw "A", so the cmap parser is not '
-            'reading real ranges');
+      perFamily.values.any((files) => _wholeFamily(files).contains(0x41)),
+      isTrue,
+      reason:
+          'no declared family can draw "A", so the cmap parser is not '
+          'reading real ranges',
+    );
     // The two assertions that used to sit here required Arabic alef and the euro
     // sign in every app's fonts. That tests the font, not the app: an app whose
     // custom font is Latin-only failed on a character it never draws, and a guard
@@ -85,9 +93,13 @@ void main() {
     // is noise. The test below is the one that matters - every character the app
     // actually ships has to be drawable in the family it actually draws with - and
     // "A" above already proves the parser reads a real cmap.
-    expect(drawable, isNot(contains(0x10FFFD)),
-        reason: 'a private-use plane character was reported as covered, so the '
-            'parser is not reading real ranges');
+    expect(
+      drawable,
+      isNot(contains(0x10FFFD)),
+      reason:
+          'a private-use plane character was reported as covered, so the '
+          'parser is not reading real ranges',
+    );
   });
 
   test('every shipped string is drawable in the fonts the app ships', () {
@@ -107,10 +119,11 @@ void main() {
     // Localizations: every ARB the app ships, every locale.
     final l10n = Directory('lib/l10n');
     if (l10n.existsSync()) {
-      for (final file in l10n
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.arb'))) {
+      for (final file
+          in l10n
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.arb'))) {
         final map = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
         map.forEach((key, value) {
           if (key.startsWith('@') || value is! String) return;
@@ -123,10 +136,11 @@ void main() {
     // the app calls its cards, questions, routines or lessons.
     final assets = Directory('assets');
     if (assets.existsSync()) {
-      for (final file in assets
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.json'))) {
+      for (final file
+          in assets
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.json'))) {
         final data = jsonDecode(file.readAsStringSync());
         _walkStrings(data, (path, text) => check('${file.path}$path', text));
       }
@@ -134,17 +148,19 @@ void main() {
 
     // Code: any non-ASCII character outside a comment is drawn somewhere, and a
     // separator chosen in code is exactly how the arrow got in.
-    for (final file in Directory('lib')
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.dart'))) {
+    for (final file
+        in Directory('lib')
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.dart'))) {
       check(file.path, _codeWithoutComments(file.readAsStringSync()));
     }
 
     expect(
       missing,
       isEmpty,
-      reason: 'these strings use characters no shipped font can draw:\n'
+      reason:
+          'these strings use characters no shipped font can draw:\n'
           '${missing.entries.map((e) => '  ${e.key}: ${_codePoints(e.value)}').join('\n')}',
     );
   });
@@ -187,8 +203,11 @@ String _codePoints(Set<int> runes) {
 }
 
 /// Every string value in a decoded JSON document, with a path for the report.
-void _walkStrings(Object? node, void Function(String path, String text) visit,
-    [String path = '']) {
+void _walkStrings(
+  Object? node,
+  void Function(String path, String text) visit, [
+  String path = '',
+]) {
   if (node is String) {
     visit(path, node);
   } else if (node is List) {
@@ -226,9 +245,11 @@ String _codeWithoutComments(String source) {
   final withoutBlocks = source.replaceAll(RegExp(r'/\*[\s\S]*?\*/'), ' ');
   return withoutBlocks
       .split('\n')
-      .map((line) => line.contains('://') || !line.contains('//')
-          ? line
-          : line.substring(0, line.indexOf('//')))
+      .map(
+        (line) => line.contains('://') || !line.contains('//')
+            ? line
+            : line.substring(0, line.indexOf('//')),
+      )
       .join('\n');
 }
 
@@ -238,13 +259,15 @@ String _codeWithoutComments(String source) {
 /// so their glyphs do not save a character from .notdef.
 List<String> _themeFamilies(Map<String, List<String>> fonts) {
   final names = <String>{};
-  for (final file in Directory('lib')
-      .listSync(recursive: true)
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.dart'))) {
+  for (final file
+      in Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))) {
     final source = _codeWithoutComments(file.readAsStringSync());
-    for (final match
-        in RegExp(r"fontFamily(?:Fallback)?:\s*[^;\n]*").allMatches(source)) {
+    for (final match in RegExp(
+      r"fontFamily(?:Fallback)?:\s*[^;\n]*",
+    ).allMatches(source)) {
       for (final quoted
           // A family name may contain a space - "Noto Sans" is the commonest
           // family in this fleet - and a regex that only accepted word
@@ -270,8 +293,9 @@ List<String> _themeFamilies(Map<String, List<String>> fonts) {
           .trim();
       final bare = RegExp(r'^([A-Za-z_]\w*)$').firstMatch(value);
       if (bare != null) {
-        final assign =
-            RegExp(r'\b' + RegExp.escape(bare.group(1)!) + r'\s*=\s*[^;]*');
+        final assign = RegExp(
+          r'\b' + RegExp.escape(bare.group(1)!) + r'\s*=\s*[^;]*',
+        );
         for (final a in assign.allMatches(source)) {
           for (final quoted in RegExp(r"'([^']+)'").allMatches(a.group(0)!)) {
             names.add(quoted.group(1)!);
@@ -308,30 +332,86 @@ Set<int> _wholeFamily(Map<String, Set<int>> files) {
 /// That keeps the arrow (U+2190) failing: it is the defect this guard was
 /// written for, and an exemption that swallowed it would be worse than the red.
 const List<List<int>> _emojiPresentation = [
-  [0x231A, 0x231B], [0x23E9, 0x23EC], [0x23F0, 0x23F0], [0x23F3, 0x23F3],
-  [0x25FD, 0x25FE], [0x2614, 0x2615], [0x2648, 0x2653], [0x267F, 0x267F],
-  [0x2693, 0x2693], [0x26A1, 0x26A1], [0x26AA, 0x26AB], [0x26BD, 0x26BE],
-  [0x26C4, 0x26C5], [0x26CE, 0x26CE], [0x26D4, 0x26D4], [0x26EA, 0x26EA],
-  [0x26F2, 0x26F3], [0x26F5, 0x26F5], [0x26FA, 0x26FA], [0x26FD, 0x26FD],
-  [0x2705, 0x2705], [0x270A, 0x270B], [0x2728, 0x2728], [0x274C, 0x274C],
-  [0x274E, 0x274E], [0x2753, 0x2755], [0x2757, 0x2757], [0x2795, 0x2797],
-  [0x27B0, 0x27B0], [0x27BF, 0x27BF], [0x2B1B, 0x2B1C], [0x2B50, 0x2B50],
-  [0x2B55, 0x2B55], [0x1F004, 0x1F004], [0x1F0CF, 0x1F0CF],
-  [0x1F18E, 0x1F18E], [0x1F191, 0x1F19A], [0x1F1E6, 0x1F1FF],
-  [0x1F201, 0x1F201], [0x1F21A, 0x1F21A], [0x1F22F, 0x1F22F],
-  [0x1F232, 0x1F236], [0x1F238, 0x1F23A], [0x1F250, 0x1F251],
-  [0x1F300, 0x1F320], [0x1F32D, 0x1F335], [0x1F337, 0x1F37C],
-  [0x1F37E, 0x1F393], [0x1F3A0, 0x1F3CA], [0x1F3CF, 0x1F3D3],
-  [0x1F3E0, 0x1F3F0], [0x1F3F4, 0x1F3F4], [0x1F3F8, 0x1F43E],
-  [0x1F440, 0x1F440], [0x1F442, 0x1F4FC], [0x1F4FF, 0x1F53D],
-  [0x1F54B, 0x1F54E], [0x1F550, 0x1F567], [0x1F57A, 0x1F57A],
-  [0x1F595, 0x1F596], [0x1F5A4, 0x1F5A4], [0x1F5FB, 0x1F64F],
-  [0x1F680, 0x1F6C5], [0x1F6CC, 0x1F6CC], [0x1F6D0, 0x1F6D2],
-  [0x1F6D5, 0x1F6D7], [0x1F6DC, 0x1F6DF], [0x1F6EB, 0x1F6EC],
-  [0x1F6F4, 0x1F6FC], [0x1F7E0, 0x1F7EB], [0x1F7F0, 0x1F7F0],
-  [0x1F90C, 0x1F93A], [0x1F93C, 0x1F945], [0x1F947, 0x1F9FF],
-  [0x1FA70, 0x1FA7C], [0x1FA80, 0x1FA88], [0x1FA90, 0x1FABD],
-  [0x1FABF, 0x1FAC5], [0x1FACE, 0x1FADB], [0x1FAE0, 0x1FAE8],
+  [0x231A, 0x231B],
+  [0x23E9, 0x23EC],
+  [0x23F0, 0x23F0],
+  [0x23F3, 0x23F3],
+  [0x25FD, 0x25FE],
+  [0x2614, 0x2615],
+  [0x2648, 0x2653],
+  [0x267F, 0x267F],
+  [0x2693, 0x2693],
+  [0x26A1, 0x26A1],
+  [0x26AA, 0x26AB],
+  [0x26BD, 0x26BE],
+  [0x26C4, 0x26C5],
+  [0x26CE, 0x26CE],
+  [0x26D4, 0x26D4],
+  [0x26EA, 0x26EA],
+  [0x26F2, 0x26F3],
+  [0x26F5, 0x26F5],
+  [0x26FA, 0x26FA],
+  [0x26FD, 0x26FD],
+  [0x2705, 0x2705],
+  [0x270A, 0x270B],
+  [0x2728, 0x2728],
+  [0x274C, 0x274C],
+  [0x274E, 0x274E],
+  [0x2753, 0x2755],
+  [0x2757, 0x2757],
+  [0x2795, 0x2797],
+  [0x27B0, 0x27B0],
+  [0x27BF, 0x27BF],
+  [0x2B1B, 0x2B1C],
+  [0x2B50, 0x2B50],
+  [0x2B55, 0x2B55],
+  [0x1F004, 0x1F004],
+  [0x1F0CF, 0x1F0CF],
+  [0x1F18E, 0x1F18E],
+  [0x1F191, 0x1F19A],
+  [0x1F1E6, 0x1F1FF],
+  [0x1F201, 0x1F201],
+  [0x1F21A, 0x1F21A],
+  [0x1F22F, 0x1F22F],
+  [0x1F232, 0x1F236],
+  [0x1F238, 0x1F23A],
+  [0x1F250, 0x1F251],
+  [0x1F300, 0x1F320],
+  [0x1F32D, 0x1F335],
+  [0x1F337, 0x1F37C],
+  [0x1F37E, 0x1F393],
+  [0x1F3A0, 0x1F3CA],
+  [0x1F3CF, 0x1F3D3],
+  [0x1F3E0, 0x1F3F0],
+  [0x1F3F4, 0x1F3F4],
+  [0x1F3F8, 0x1F43E],
+  [0x1F440, 0x1F440],
+  [0x1F442, 0x1F4FC],
+  [0x1F4FF, 0x1F53D],
+  [0x1F54B, 0x1F54E],
+  [0x1F550, 0x1F567],
+  [0x1F57A, 0x1F57A],
+  [0x1F595, 0x1F596],
+  [0x1F5A4, 0x1F5A4],
+  [0x1F5FB, 0x1F64F],
+  [0x1F680, 0x1F6C5],
+  [0x1F6CC, 0x1F6CC],
+  [0x1F6D0, 0x1F6D2],
+  [0x1F6D5, 0x1F6D7],
+  [0x1F6DC, 0x1F6DF],
+  [0x1F6EB, 0x1F6EC],
+  [0x1F6F4, 0x1F6FC],
+  [0x1F7E0, 0x1F7EB],
+  [0x1F7F0, 0x1F7F0],
+  [0x1F90C, 0x1F93A],
+  [0x1F93C, 0x1F945],
+  [0x1F947, 0x1F9FF],
+  [0x1FA70, 0x1FA7C],
+  [0x1FA80, 0x1FA88],
+  [0x1FA90, 0x1FABD],
+  [0x1FABF, 0x1FAC5],
+  [0x1FACE, 0x1FADB],
+  [0x1FAE0, 0x1FAE8],
   [0x1FAF0, 0x1FAF8],
 ];
 
@@ -378,7 +458,13 @@ Set<int> _readCoverage(String path) {
     subtables[key] = cmap + data.getUint32(at + 4);
   }
   // The full Unicode tables first, then the BMP ones, then anything.
-  const preferred = [0x0003000A, 0x00000004, 0x00000006, 0x00030001, 0x00000003];
+  const preferred = [
+    0x0003000A,
+    0x00000004,
+    0x00000006,
+    0x00030001,
+    0x00000003,
+  ];
   final order = [
     ...preferred.where(subtables.containsKey),
     ...subtables.keys.where((k) => !preferred.contains(k)),
