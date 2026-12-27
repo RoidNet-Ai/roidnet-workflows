@@ -74,15 +74,22 @@ every process and on every machine.
 
 ## Adding an app
 
-Two lines go in the app's `.gitignore` before the first render:
+Three lines go in the app's `.gitignore` before the first render:
 
     __pycache__/
     *.pyc
+    test/failures/
 
 `store/make_art.py` imports `sheet`, so Python writes `store/__pycache__/` on
 every run. That directory was committed twice by accident on this fleet because
 nothing ignored it, and a compiled file in a store repo is noise that never
 needs to be there.
+
+`test/failures/` is what a failed golden comparison writes, four PNGs per
+failure. pregnancytrackerdaybydaycalculator committed 16 of them in e8bfe5b on
+27 December, 2.7 MB of debug output that nothing in that repo reads, and the
+only thing saying not to was a paragraph in its own `docs/capture-notes.md`. A
+paragraph is read by whoever remembers to read it; an ignore line is not.
 
 ## Engine rules a new app inherits
 

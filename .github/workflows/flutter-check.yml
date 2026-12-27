@@ -587,6 +587,24 @@ jobs:
         continue-on-error: true
         run: python3 .shared-guard/.github/scripts/ignored_but_tracked.py .
 
+      # Report only, and named that way. A failed golden comparison writes four
+      # PNGs per failure into test/failures/; nothing in an app reads them and they
+      # are not small. pregnancytrackerdaybydaycalculator committed 16 of them in
+      # e8bfe5b on 27 December, 2.7 MB. That repo now ignores the directory and
+      # gate-10 catches a comment that disagrees with the tree, but neither helps a
+      # repo that never wrote the rule down, which is most of them: nothing in this
+      # fleet is cut from a template, so a new app's .gitignore is whatever the
+      # block in store-sheet/README.md said the day it was cut.
+      #
+      # No `gate-` id on purpose. The summary counts `gate-*` steps, and a green
+      # tick from a step that cannot fail would read as coverage. This reports the
+      # number now; the flip is --mode block, once the receipt shows how many repos
+      # it would red on the day it lands.
+      - name: Report only - debug artifacts are tracked under test/failures
+        id: report-failures
+        continue-on-error: true
+        run: python3 .shared-guard/.github/scripts/debug_artifacts_tracked.py .
+
       # A composed frame can change without a red, and then it ships: awscloudpractitioner's
       # feature graphic still said 1,107 questions against a bank of 1,247 while the
       # generator's output was current, and no text gate could see paint. The manifest is
