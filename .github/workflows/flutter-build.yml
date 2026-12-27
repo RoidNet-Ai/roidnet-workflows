@@ -1,0 +1,186 @@
+name: Flutter build
+
+# The build a repo runs on a push: one APK, uploaded as an artifact, with the
+# Gradle cache that stops every run re-downloading the distribution and the whole
+# dependency graph, and a retry that can outlast a Maven Central throttle.
+#
+# Call it from a repo:
+#
+#   jobs:
+#     build:
+#       uses: RoidNet-Ai/roidnet-workflows/.github/workflows/flutter-build.yml@main
+#       with:
+#         target_platform: android-x64    # only for a repo that boots an x64 emulator
+#
+# The trigger and any paths filter stay in the caller: only the caller knows its
+# own layout, and a filter here would be wrong for half of them. A caller whose
+# filter matches nothing does not start this workflow at all, so it cannot fail.
+#
+# Five decisions live here rather than in 43 callers:
+#
+# 1. The Flutter version is fixed, not an input. A version input with a default is
+#    drift wearing a pin's clothes: it looks decided here while any caller can
+#    override it, and the override is invisible from this file. Fixed means an
+#    upgrade is one commit that moves every caller and one revert that rolls them
+#    all back. A repo that needs a different SDK is a conversation, not a
+#    parameter.
+# 2. Java is fixed at 17 next to it, because the two are coupled. A caller that
+#    could change one half of that pair could create a failure nobody attributes
+#    correctly.
+# 3. `runs-on` is fixed, so no caller can quietly move itself to a bigger runner
+#    and spend more of the account's Actions budget.
+# 4. There is deliberately NO `concurrency:` block. A called workflow inherits the
+#    caller's github.workflow, so a group built from it here would be the caller's
+#    own group and the job would be cancelled as it was created. flutter-check.yml
+#    carries the same note for the same reason.
+# 5. The build retries with a backoff that can outlast a throttle window. Maven
+#    Central answers 429 to shared runner IPs, and the 30-second retry that used
+#    to live in islamicquiz's ci.yml landed inside that window: main went red on
+#    27 December with "Received status code 429" while Flutter's own :gradle
+#    included build resolved kotlin-gradle-plugins-bom 2.2.20.
+#
+# A release-apk caller must pass the signing secrets through with
+# `secrets: inherit`; the debug build needs none.
+on:
+  workflow_call:
+    inputs:
+      build_type:
+        description: debug-apk, or release-apk when a repo wants a signed build on every push.
+        type: string
+        default: debug-apk
+      target_platform:
+        description: android-arm64, or android-x64 for a repo that boots an x64 emulator.
+        type: string
+        default: android-arm64
+      artifact_name:
+        description: Name for the uploaded artifact. Defaults to <repo>-<build_type>.
+        type: string
+        default: ''
+      retention_days:
+        description: How long the artifact is kept.
+        type: number
+        default: 3
+    outputs:
+      artifact_name:
+        description: The name the APK was uploaded under.
+        value: ${{ jobs.build.outputs.artifact_name }}
+      apk_path:
+        description: Where the APK sits inside the artifact.
+        value: ${{ jobs.build.outputs.apk_path }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      artifact_name: ${{ steps.names.outputs.artifact_name }}
+      apk_path: ${{ steps.names.outputs.apk_path }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - name: Name the artifact and the APK
+        id: names
+        run: |
+          set -eu
+          case "${BUILD_TYPE}" in
+            debug-apk) file=app-debug.apk ;;
+            release-apk) file=app-release.apk ;;
+            *) echo "::error::build_type must be debug-apk or release-apk, not '${BUILD_TYPE}'"; exit 1 ;;
+          esac
+          name="${ARTIFACT_NAME}"
+          if [ -z "$name" ]; then
+            name="$(basename "$GITHUB_REPOSITORY")-${BUILD_TYPE}"
+          fi
+          echo "artifact_name=$name" >> "$GITHUB_OUTPUT"
+          echo "apk_path=build/app/outputs/flutter-apk/$file" >> "$GITHUB_OUTPUT"
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+      # On a hit Gradle resolves from ~/.gradle/caches and never asks the network,
+      # so a throttled host has nothing to refuse. On a miss the mirror below is
+      # what keeps the download off repo.maven.apache.org.
+      - name: Cache Gradle and pub
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: ${{ runner.os }}-gradle-${{ inputs.build_type }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'pubspec.yaml', 'pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-${{ inputs.build_type }}-
+      # The artifact that fails on a throttled runner is resolved inside Flutter's
+      # own included build, where an app's repository list cannot reach. An init
+      # script is applied to every build Gradle starts, included builds and all,
+      # so the mirror is asked before Central anywhere in the graph.
+      - name: Ask Google's mirror from inside every build
+        run: |
+          set -eu
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/central-mirror.gradle <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+          settingsEvaluated { settings ->
+            settings.pluginManagement.repositories {
+              maven { url = mirror }
+            }
+          }
+
+          allprojects {
+            buildscript { repositories { maven { url = mirror } } }
+            repositories { maven { url = mirror } }
+          }
+          GRADLE
+      - run: flutter pub get
+      - name: Build
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          TARGET: ${{ inputs.target_platform }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -eu
+          case "$BUILD_TYPE" in
+            debug-apk) flag=--debug ;;
+            release-apk) flag=--release ;;
+          esac
+          started=$(date +%s)
+          attempt=1
+          while :; do
+            if flutter build apk "$flag" --target-platform "$TARGET"; then
+              break
+            fi
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error::flutter build failed on all 3 attempts"
+              exit 1
+            fi
+            pause=$((attempt * 60))
+            echo "::warning::build attempt $attempt failed; waiting ${pause}s, because a Maven Central 429 outlasts 30s"
+            sleep "$pause"
+            attempt=$((attempt + 1))
+          done
+          # Two lines in the summary, so the cache's effect is readable from the
+          # run page without opening a log.
+          echo "build: ${BUILD_TYPE} on ${TARGET}, attempt ${attempt}, $(( $(date +%s) - started ))s" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${CACHE_HIT:-}" = "true" ]; then
+            echo "gradle cache: hit" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "gradle cache: miss" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.names.outputs.artifact_name }}
+          path: ${{ steps.names.outputs.apk_path }}
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: error
