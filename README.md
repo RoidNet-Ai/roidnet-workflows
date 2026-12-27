@@ -37,6 +37,16 @@ keep their copy and are not affected by this change; moving them onto the
 shared workflow is a separate job, and it should not be done in the same window
 as a template change.
 
+## A store frame that cannot repeat
+
+A capture harness that draws anything from the wall clock produces a different
+PNG every render, so the manifest gate fails for a reason nobody can name and
+re-rendering only updates the number. Two ways to make a frame repeat: pin the
+seed under the capture flag and prove it across three dates (islamicquiz), or
+freeze the clock at one seam and derive the fixture from that instant
+(mileagetracker). `docs/a-frame-that-cannot-repeat.md` has the rule, the two
+counter-examples, and a thirty-second check for whether a frame is a frame.
+
 ## flutter-android-release.yml
 
 Android release for a Flutter app. Call it from a repo:
