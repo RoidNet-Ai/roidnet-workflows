@@ -672,6 +672,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v${{ inputs.version_name }}-${{ inputs.version_code }}"
+          # The tag has to name the commit that built this APK. Left unset,
+          # action-gh-release creates the ref at the repository's default
+          # branch, so a dispatch from a feature branch tags main instead: on 28
+          # December, v0.9.15-16 to v0.9.28-29 of
+          # pregnancytrackerdaybydaycalculator all pointed at main, whose tree
+          # has none of the redesign their APKs were built from. A tag that
+          # resolves to a tree which never produced the artifact is worse than
+          # no tag: anyone who rebuilds or audits from it concludes the work
+          # never shipped.
+          target_commitish: ${{ github.sha }}
           name: "Release v${{ inputs.version_name }} (Build ${{ inputs.version_code }})"
           files: |
             build/app/outputs/bundle/release/*.aab
@@ -683,6 +693,32 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Proves the tag names this build rather than trusting the action to have
+      # done it. A release whose tag does not resolve to the built SHA is the
+      # same failure as a kit file that is in the repo but not in the pinned
+      # ref: the thing you verify and the thing you ship are not the same thing.
+      - name: The tag names the commit that built this APK
+        if: ${{ success() }}
+        env:
+          TAG: "v${{ inputs.version_name }}-${{ inputs.version_code }}"
+        run: |
+          set -eu
+          # ^{} peels an annotated tag to its commit; a lightweight tag has no
+          # peeled ref, so fall back to the ref itself.
+          sha="$(git ls-remote origin "refs/tags/$TAG^{}" | awk '{print $1}' | head -1)"
+          if [ -z "$sha" ]; then
+            sha="$(git ls-remote origin "refs/tags/$TAG" | awk '{print $1}' | head -1)"
+          fi
+          if [ -z "$sha" ]; then
+            echo "::error::tag $TAG is not on the remote after publishing"
+            exit 1
+          fi
+          if [ "$sha" != "$GITHUB_SHA" ]; then
+            echo "::error::tag $TAG resolves to $sha, not to $GITHUB_SHA, the commit that built this APK - a rebuild from it would produce different code"
+            exit 1
+          fi
+          echo "tag $TAG -> $sha, the commit that built this APK"
 
       # The app's own words, if it has any. Optional and empty by default, so
       # every existing caller behaves exactly as it did.
