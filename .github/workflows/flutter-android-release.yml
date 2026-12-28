@@ -704,8 +704,16 @@ jobs:
           TAG: "v${{ inputs.version_name }}-${{ inputs.version_code }}"
         run: |
           set -eu
-          git fetch --quiet --tags origin "refs/tags/$TAG:refs/tags/$TAG"
-          sha="$(git rev-parse "$TAG^{commit}")"
+          # ^{} peels an annotated tag to its commit; a lightweight tag has no
+          # peeled ref, so fall back to the ref itself.
+          sha="$(git ls-remote origin "refs/tags/$TAG^{}" | awk '{print $1}' | head -1)"
+          if [ -z "$sha" ]; then
+            sha="$(git ls-remote origin "refs/tags/$TAG" | awk '{print $1}' | head -1)"
+          fi
+          if [ -z "$sha" ]; then
+            echo "::error::tag $TAG is not on the remote after publishing"
+            exit 1
+          fi
           if [ "$sha" != "$GITHUB_SHA" ]; then
             echo "::error::tag $TAG resolves to $sha, not to $GITHUB_SHA, the commit that built this APK - a rebuild from it would produce different code"
             exit 1
