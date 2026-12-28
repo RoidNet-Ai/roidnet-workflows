@@ -545,6 +545,7 @@ jobs:
           python3 .shared-guard/.github/scripts/no_store_submit.py --selftest
           python3 .shared-guard/.github/scripts/signing_guard.py --selftest
           python3 .shared-guard/.github/scripts/release_key_gate.py --selftest
+          python3 .shared-guard/.github/scripts/proguard_keep.py --selftest
           python3 .shared-guard/checks/qmark_lint.py --selftest
 
       # A golden is a picture of a particular day, and nothing said so. On 22
@@ -745,6 +746,22 @@ jobs:
         env:
           RELEASE_KEY: ${{ vars.RELEASE_KEY || 'block' }}
         run: python3 .shared-guard/.github/scripts/release_key_gate.py . --mode=$RELEASE_KEY
+
+      # The launch crash of 28 December, as a gate. google_mobile_ads pulls
+      # WorkManager and Room; a shrinking release that keeps WorkDatabase_Impl
+      # without its no-argument constructor dies while the process starts, inside
+      # InitializationProvider, before any Dart code runs - so it looks like "the
+      # app opens and closes" and nothing in Dart can catch it.
+      #
+      # Audit first, deliberately: in block mode this reds every app that has the
+      # defect on the day it lands, and a red that appears for everyone on day one
+      # is a red everyone learns to ignore. Flip PROGUARD_KEEP to block once the
+      # batch of fixes has landed.
+      - name: WorkManager's database constructor survives R8
+        continue-on-error: true
+        env:
+          PROGUARD_KEEP: ${{ vars.PROGUARD_KEEP || 'audit' }}
+        run: python3 .shared-guard/.github/scripts/proguard_keep.py . --mode=$PROGUARD_KEEP
 
       # An app whose paywall cannot complete a purchase does not go to review.
       # One app carried a RevenueCat project id in source for a project that
