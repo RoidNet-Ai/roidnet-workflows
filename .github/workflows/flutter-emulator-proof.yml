@@ -98,16 +98,28 @@ jobs:
       # path under test.
       - name: build release apk
         env:
-          CI: ''
-          GITHUB_ACTIONS: ''
-          ALLOW_TEST_ADMOB: ${{ inputs.allow_test_admob && 'true' || '' }}
+          # GitHub sets CI and GITHUB_ACTIONS itself and a step env cannot
+          # overwrite them, so they are removed from the child process instead.
+          # These repos refuse a CI release with no signing key on purpose, so
+          # that a debug-signed artifact can never reach a store; this artifact
+          # goes to an emulator and nowhere else, and takes the local fallback
+          # the app's gradle already defines. The store guard is untouched.
+          #
+          # The AdMob test app id is supplied as a gradle project property
+          # because two shapes exist in the fleet: one guard refuses a release
+          # that resolves to the test publisher unless the build opts in, and the
+          # other refuses any release with no id at all. Both are satisfied here
+          # and neither can reach a store from this lane.
+          ORG_GRADLE_PROJECT_ADMOB_APP_ID_ANDROID: ${{ inputs.allow_test_admob && 'ca-app-pub-3940256099942544~3347511713' || '' }}
+          ORG_GRADLE_PROJECT_allowTestAdmob: ${{ inputs.allow_test_admob && 'true' || '' }}
+          ORG_GRADLE_PROJECT_requireAdmobAppId: 'false'
         run: |
           set -euo pipefail
           ARGS=""
           if [ -n "${{ inputs.version_name }}" ]; then ARGS="$ARGS --build-name=${{ inputs.version_name }}"; fi
           if [ -n "${{ inputs.version_code }}" ]; then ARGS="$ARGS --build-number=${{ inputs.version_code }}"; fi
           echo "flutter build apk --release $ARGS"
-          flutter build apk --release $ARGS 2>&1 | tee build.log
+          env -u CI -u GITHUB_ACTIONS flutter build apk --release $ARGS 2>&1 | tee build.log
           ls -l build/app/outputs/flutter-apk/
           sha256sum build/app/outputs/flutter-apk/app-release.apk
           grep -i 'ADMOB: application id' build.log || echo "no ADMOB line in the build log"
