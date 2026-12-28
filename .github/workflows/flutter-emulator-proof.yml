@@ -127,6 +127,12 @@ jobs:
         run: |
           set -euo pipefail
           ARGS=""
+          # An empty environment variable is not the same as an unset one: the
+          # app's gradle reads System.getenv first, and an empty string there
+          # shadows a real id the app carries in android/gradle.properties. When
+          # this lane has no id to give, it gives none.
+          if [ -z "${ADMOB_APP_ID_ANDROID:-}" ]; then unset ADMOB_APP_ID_ANDROID; fi
+          if [ -z "${ORG_GRADLE_PROJECT_ADMOB_APP_ID_ANDROID:-}" ]; then unset ORG_GRADLE_PROJECT_ADMOB_APP_ID_ANDROID; fi
           if [ -n "${{ inputs.version_name }}" ]; then ARGS="$ARGS --build-name=${{ inputs.version_name }}"; fi
           if [ -n "${{ inputs.version_code }}" ]; then ARGS="$ARGS --build-number=${{ inputs.version_code }}"; fi
           echo "flutter build apk --release $ARGS"
