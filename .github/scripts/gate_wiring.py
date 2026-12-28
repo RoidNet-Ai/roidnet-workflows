@@ -38,7 +38,7 @@ GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.p
          'futurebuilder_in_build.py', 'seed_reach.py', 'date_locale.py',
          'tee_pipefail.py', 'intl_locale_lock.py', 'no_store_submit.py',
          'signing_guard.py', 'release_key_gate.py', 'qmark_lint.py',
-         'golden_comparator.py', 'proguard_keep.py')
+         'golden_comparator.py', 'proguard_keep.py', 'admob_app_id.py')
 
 # Checks that are wired but have no --selftest of their own. They are named here
 # so that a step which is deleted, renamed, or reduced to a comment fails by name
@@ -176,6 +176,7 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --selftest
           python3 .shared-guard/.github/scripts/golden_comparator.py --selftest
           python3 .shared-guard/.github/scripts/proguard_keep.py --selftest
+          python3 .shared-guard/.github/scripts/admob_app_id.py --selftest
       - name: Frames
         run: |
           python3 .shared-guard/checks/verify_check_frames.py . --warn
@@ -187,6 +188,8 @@ GOOD = """jobs:
           cp .shared-guard/checks/glyph_coverage_test.dart test/ && flutter test test/glyph_coverage_test.dart
       - name: WorkManager's database constructor survives R8
         run: python3 .shared-guard/.github/scripts/proguard_keep.py . --mode=block
+      - name: An AdMob id that resolves to nothing cannot reach a release
+        run: python3 .shared-guard/.github/scripts/admob_app_id.py . --mode=block
       - name: Scans
         run: |
           python3 .shared-guard/.github/scripts/store_compliance.py .
@@ -268,6 +271,13 @@ def selftest():
     only_selftest = GOOD.replace('          python3 .shared-guard/.github/scripts/seed_ids.py . --mode=block\n', '')
     f, _ = check_workflow(put('selftest-only/flutter-check.yml', only_selftest))
     expect('a gate that only self-tests fails', any('only as a selftest' in x for x in f), str(f))
+
+    no_admob_gate = GOOD.replace(
+        "      - name: An AdMob id that resolves to nothing cannot reach a release\n"
+        "        run: python3 .shared-guard/.github/scripts/admob_app_id.py . --mode=block\n", '')
+    f, _ = check_workflow(put('noadmob/flutter-check.yml', no_admob_gate))
+    expect('a dropped empty-AdMob-id gate fails by name',
+           any('admob_app_id.py' in x for x in f), str(f))
 
     no_proguard = GOOD.replace(
         "      - name: WorkManager's database constructor survives R8\n"

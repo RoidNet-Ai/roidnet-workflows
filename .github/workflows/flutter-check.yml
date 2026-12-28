@@ -546,6 +546,7 @@ jobs:
           python3 .shared-guard/.github/scripts/signing_guard.py --selftest
           python3 .shared-guard/.github/scripts/release_key_gate.py --selftest
           python3 .shared-guard/.github/scripts/proguard_keep.py --selftest
+          python3 .shared-guard/.github/scripts/admob_app_id.py --selftest
           python3 .shared-guard/checks/qmark_lint.py --selftest
 
       # A golden is a picture of a particular day, and nothing said so. On 22
@@ -768,6 +769,23 @@ jobs:
         env:
           PROGUARD_KEEP: ${{ vars.PROGUARD_KEEP || 'block' }}
         run: python3 .shared-guard/.github/scripts/proguard_keep.py . --mode=$PROGUARD_KEEP
+
+      # The launch crash of 28 December had a second cause, found the same night:
+      # an AdMob application id that resolves to an empty string. The Ads SDK's
+      # MobileAdsInitProvider runs while the process starts and throws on an empty
+      # id, so the app installs, opens and closes before any Dart runs. Seven apps
+      # were proved to die this way; 75 repos carry the identical expression.
+      #
+      # Blocking on the shape that crashed, a warning on the looser empty fallback
+      # until its count is known. An app cannot delete this: the gate lives here.
+      - name: An AdMob id that resolves to nothing cannot reach a release
+        id: gate-41
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
+        continue-on-error: true
+        env:
+          ADMOB_APP_ID_GATE: ${{ vars.ADMOB_APP_ID_GATE || 'block' }}
+        run: python3 .shared-guard/.github/scripts/admob_app_id.py . --mode=$ADMOB_APP_ID_GATE
 
       # An app whose paywall cannot complete a purchase does not go to review.
       # One app carried a RevenueCat project id in source for a project that
