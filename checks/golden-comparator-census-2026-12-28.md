@@ -7,9 +7,12 @@ fail.
 
 ## Answer
 
-**0 files in 1,163 repos.** No app in this org installs a comparator today. The
-seven that did - in the pregnancy app - were cleaned on 28 December, before this
-census ran.
+**0 files in 1,163 repos, and the zero is after the seven were cleaned.** Seven
+files in the pregnancy app installed one; they were cleaned on 28 December,
+before this census ran, and two of the resulting assert runs went red. This is a
+count taken after that cleanup, not evidence that the fleet was always clean. A
+reader in a month must not take it as proof that nothing ever installed a
+comparator here.
 
 That zero is the useful part of the number, and it is not a reason to skip the
 check. The comparator came back the same day it was deleted, in two brand-new
@@ -36,8 +39,17 @@ frame or screenshot. The CI check itself reads every `.dart` in the app, so the
 job is strictly wider than this census: a comparator defined in a file with an
 unremarkable name would be missed here and caught there.
 
-Scope: this org only. A repo outside `RoidNet-Ai` is not measured by this
-number, and the two shots tests that came back on 28 December were not in it.
+Scope: this org, and **default branches only**. Two gaps follow from that, both
+worth knowing before anyone quotes the number:
+
+- A branch that has not merged is not in the 9,208 files. On 28 December
+  `pregnancytrackerdaybydaycalculator` carried `claude/redesign-v1` with 66 test
+  files and 207 Dart files, 40 commits that day, none of it in this census. Read
+  by hand at its tip (f0852d9b, 11:19) it holds no comparator either - commit
+  25b32b79, "Seven frame checks stop reporting a pass they could not fail", is
+  where they went - but that is one branch checked by hand, not a measurement.
+- A repo outside `RoidNet-Ai` is not measured at all. This number says nothing
+  about any other org or account.
 
 ## What the check reports
 
@@ -62,8 +74,18 @@ fetched and grepped, resuming from a JSONL. Two passes - one over `test/` only,
 one over `test/` plus name-matched files - both returned zero, and the second is
 the number above. 0 API errors, 0 repos unread.
 
-The callers column comes from reading every workflow file in each repo for
-`flutter-check.yml`, because the job reaches an app only if that app calls the
-workflow. 14 of the 1,163 repos call it from no workflow at all: their pushes run
-no check of any kind, which is the caller question `gate_wiring.py` fails on and
-this job inherits.
+The callers column comes from reading every workflow file on each repo's default
+branch for `flutter-check.yml`, because the job reaches an app only if that app
+calls the workflow. 14 of the 1,163 repos call it from no workflow at all. None of
+the 14 is an app: none carries a `pubspec.yaml` or a test file, and they are the
+rules, dashboard, audit-board and tooling repos. That is a different defect from a
+dark app - there are no tests there to be wrongly green about - but their pushes
+are still unjudged.
+
+Calling the workflow is also not the same as running it. `pregnancytrackerdaybydaycalculator`
+calls it from `shared-check.yml` on push, pull request and dispatch, and on 28
+December its open pull request was conflicted with main (`mergeable: false`), so
+GitHub created no pull_request runs for it: the day's 40 commits each carry one
+check-run, `Analyze and test`, from the app's own `ci.yml`, dispatched by hand.
+The last `Check` run on that branch was 27 December. A caller that is configured
+is not a check that ran.
