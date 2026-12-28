@@ -24,6 +24,20 @@ on:
         required: false
         type: string
         default: '33'
+      version_name:
+        description: >-
+          Version name for the proof build. Empty keeps the app's own pubspec
+          value. An app that has already shipped builds its proof at a code
+          above the one on the phone, because Android refuses to install a
+          downgrade and "App not installed" reads as the fix not working.
+        required: false
+        type: string
+        default: ''
+      version_code:
+        description: 'Version code for the proof build. Empty keeps the pubspec value.'
+        required: false
+        type: string
+        default: ''
       allow_test_admob:
         description: >-
           True for a proof build of a repo that carries no AdMob application id
@@ -89,7 +103,11 @@ jobs:
           ALLOW_TEST_ADMOB: ${{ inputs.allow_test_admob && 'true' || '' }}
         run: |
           set -eu
-          flutter build apk --release 2>&1 | tee build.log
+          ARGS=""
+          if [ -n "${{ inputs.version_name }}" ]; then ARGS="$ARGS --build-name=${{ inputs.version_name }}"; fi
+          if [ -n "${{ inputs.version_code }}" ]; then ARGS="$ARGS --build-number=${{ inputs.version_code }}"; fi
+          echo "flutter build apk --release $ARGS"
+          flutter build apk --release $ARGS 2>&1 | tee build.log
           ls -l build/app/outputs/flutter-apk/
           sha256sum build/app/outputs/flutter-apk/app-release.apk
           grep -i 'ADMOB: application id' build.log || echo "no ADMOB line in the build log"
