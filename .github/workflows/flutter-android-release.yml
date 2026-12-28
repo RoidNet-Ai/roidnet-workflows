@@ -588,7 +588,22 @@ jobs:
           EXTRA_DEFINES: ${{ inputs.extra_dart_defines }}
         run: |
           set -eu
-          ARGS=(--target-platform android-arm64)
+          # No --target-platform, deliberately. This used to read
+          # ARGS=(--target-platform android-arm64), which emits libflutter.so and
+          # libapp.so for arm64 only while every plugin's AAR still fills
+          # armeabi-v7a and x86_64 with its own libraries. The APK then installs
+          # cleanly on a 32-bit phone and dies the moment Android loads an engine
+          # that is not there: no Dart, no error screen, nothing to catch. That is
+          # what closed pregnancytrackerdaybydaycalculator on the owner's phone on
+          # 28 December, and it was invisible because nothing checked the artifact.
+          #
+          # --split-per-abi would be smaller, and it renames the artifacts to
+          # app-<abi>-release.apk. Repos in this fleet send and publish
+          # build/app/outputs/flutter-apk/*.apk by that name, so splitting here
+          # would quietly change what every one of them uploads. One universal APK
+          # keeps the name and the glob, and the check below is what makes it
+          # safe.
+          ARGS=()
           if [ "$USE_DEFINE" = "true" ]; then ARGS+=(--dart-define=RC_ANDROID_KEY="$RC_ANDROID_KEY"); fi
           # One loop for every secret-backed define: a name the app never set is
           # skipped, so no empty define can override a default in the code.
@@ -609,6 +624,40 @@ jobs:
           if [ -n "${FB_DEFINE:-}" ]; then ARGS+=("$FB_DEFINE"); fi
           for d in $EXTRA_DEFINES; do ARGS+=(--dart-define="$d"); done
           flutter build apk --release "${ARGS[@]}"
+
+      # Read the artifact, not the log. Whatever the line above produced, this
+      # fails the build unless every ABI the APK actually contains carries the
+      # engine and the app: a universal build that silently dropped an ABI, or a
+      # future --target-platform creeping back in, stops here instead of on
+      # somebody's phone. Written after the 28 December install that closed
+      # before Dart started, where the APK was green and the engine was missing.
+      - name: Prove the engine is in every ABI
+        if: ${{ success() }}
+        run: |
+          set -eu
+          APK=$(find build/app/outputs/flutter-apk -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then
+            echo "::error::no APK was built"
+            exit 1
+          fi
+          echo "APK: $APK"
+          unzip -l "$APK" | awk '{print $4}' | grep -E '^lib/[^/]+/' | cut -d/ -f2 | sort -u > /tmp/abis.txt
+          echo "ABIs in the APK:"; cat /tmp/abis.txt
+          if [ ! -s /tmp/abis.txt ]; then
+            echo "::error::the APK carries no native libraries at all"
+            exit 1
+          fi
+          fail=0
+          while read -r abi; do
+            for lib in libflutter.so libapp.so; do
+              if ! unzip -l "$APK" | grep -q "lib/${abi}/${lib}"; then
+                echo "::error::${abi} is missing ${lib} - this APK would install and close on that ABI"
+                fail=1
+              fi
+            done
+          done < /tmp/abis.txt
+          if [ "$fail" -ne 0 ]; then exit 1; fi
+          echo "every ABI in this APK carries libflutter.so and libapp.so"
 
       # The files are named where this Flutter version actually writes them.
       # The copies this workflow replaces named build/app/outputs/apk/release/,
