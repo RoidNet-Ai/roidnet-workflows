@@ -70,8 +70,22 @@ jobs:
       - name: pub get
         run: flutter pub get
 
+      # Two things this build says out loud, both of them proof-lane decisions:
+      #
+      # CI is cleared, because these repos refuse a CI release build with no
+      # signing key - on purpose, so that a debug-signed artifact can never
+      # reach a store. This artifact goes to an emulator and nowhere else, so it
+      # takes the local fallback the app's gradle already defines; the store
+      # guard is untouched for the release workflow.
+      #
+      # ALLOW_TEST_ADMOB says the same about ads: a repo with no AdMob
+      # application id secret would otherwise fail before compiling, and the ads
+      # SDK still initialises and still pulls WorkManager, which is the startup
+      # path under test.
       - name: build release apk
         env:
+          CI: ''
+          GITHUB_ACTIONS: ''
           ALLOW_TEST_ADMOB: ${{ inputs.allow_test_admob && 'true' || '' }}
         run: |
           set -eu
