@@ -110,6 +110,7 @@ jobs:
           # that resolves to the test publisher unless the build opts in, and the
           # other refuses any release with no id at all. Both are satisfied here
           # and neither can reach a store from this lane.
+          ADMOB_APP_ID_ANDROID: ${{ inputs.allow_test_admob && 'ca-app-pub-3940256099942544~3347511713' || '' }}
           ORG_GRADLE_PROJECT_ADMOB_APP_ID_ANDROID: ${{ inputs.allow_test_admob && 'ca-app-pub-3940256099942544~3347511713' || '' }}
           ORG_GRADLE_PROJECT_allowTestAdmob: ${{ inputs.allow_test_admob && 'true' || '' }}
           ORG_GRADLE_PROJECT_requireAdmobAppId: 'false'
