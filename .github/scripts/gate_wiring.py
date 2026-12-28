@@ -38,7 +38,7 @@ GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.p
          'futurebuilder_in_build.py', 'seed_reach.py', 'date_locale.py',
          'tee_pipefail.py', 'intl_locale_lock.py', 'no_store_submit.py',
          'signing_guard.py', 'release_key_gate.py', 'qmark_lint.py',
-         'golden_comparator.py')
+         'golden_comparator.py', 'proguard_keep.py')
 
 # Checks that are wired but have no --selftest of their own. They are named here
 # so that a step which is deleted, renamed, or reduced to a comment fails by name
@@ -175,6 +175,7 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/seed_reach.py --selftest
           python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --selftest
           python3 .shared-guard/.github/scripts/golden_comparator.py --selftest
+          python3 .shared-guard/.github/scripts/proguard_keep.py --selftest
       - name: Frames
         run: |
           python3 .shared-guard/checks/verify_check_frames.py . --warn
@@ -184,6 +185,8 @@ GOOD = """jobs:
           python3 .shared-guard/checks/verify_rules.py --local .
           python3 .shared-guard/.github/scripts/format_calls.py .
           cp .shared-guard/checks/glyph_coverage_test.dart test/ && flutter test test/glyph_coverage_test.dart
+      - name: WorkManager's database constructor survives R8
+        run: python3 .shared-guard/.github/scripts/proguard_keep.py . --mode=block
       - name: Scans
         run: |
           python3 .shared-guard/.github/scripts/store_compliance.py .
@@ -266,6 +269,13 @@ def selftest():
     f, _ = check_workflow(put('selftest-only/flutter-check.yml', only_selftest))
     expect('a gate that only self-tests fails', any('only as a selftest' in x for x in f), str(f))
 
+    no_proguard = GOOD.replace(
+        "      - name: WorkManager's database constructor survives R8\n"
+        "        run: python3 .shared-guard/.github/scripts/proguard_keep.py . --mode=block\n", '')
+    f, _ = check_workflow(put('noproguard/flutter-check.yml', no_proguard))
+    expect('a dropped launch-crash gate fails by name',
+           any('proguard_keep.py' in x for x in f), str(f))
+
     no_frame_verifier = GOOD.replace(
         '          python3 .shared-guard/checks/verify_check_frames.py . --warn\n', '')
     f, _ = check_workflow(put('noframes/flutter-check.yml', no_frame_verifier))
@@ -294,7 +304,8 @@ def selftest():
         return 1
     print('gate wiring self-test: a removed step, a reader with no writer, a missing guard '
           'checkout, a selftest-only gate, a gate whose exit is swallowed, a dropped frame '
-          'verifier, a dropped glyph call and a missing caller all go red')
+          'verifier, a dropped glyph call, a dropped launch-crash gate and a missing caller '
+          'all go red')
     return 0
 
 

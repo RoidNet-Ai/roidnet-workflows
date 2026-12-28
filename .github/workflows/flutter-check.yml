@@ -753,14 +753,20 @@ jobs:
       # InitializationProvider, before any Dart code runs - so it looks like "the
       # app opens and closes" and nothing in Dart can catch it.
       #
-      # Audit first, deliberately: in block mode this reds every app that has the
-      # defect on the day it lands, and a red that appears for everyone on day one
-      # is a red everyone learns to ignore. Flip PROGUARD_KEEP to block once the
-      # batch of fixes has landed.
+      # Blocking, not audit. It ran in audit for one day while the inventory was
+      # taken, and the inventory is the argument for blocking: 33 repos carried
+      # the defect, the owner installed one of their APKs and the app closed on
+      # launch. A note nobody reads is how that happens twice. A repo that needs
+      # a day to land its keep line sets PROGUARD_KEEP=audit as a repo variable,
+      # which is a decision someone makes on purpose; the default offers no such
+      # escape, and an app cannot reach this file to delete the step.
       - name: WorkManager's database constructor survives R8
+        id: gate-40
+        # Every gate runs whether or not an earlier one failed, records its own
+        # outcome, and one summary step at the end names every gate that failed.
         continue-on-error: true
         env:
-          PROGUARD_KEEP: ${{ vars.PROGUARD_KEEP || 'audit' }}
+          PROGUARD_KEEP: ${{ vars.PROGUARD_KEEP || 'block' }}
         run: python3 .shared-guard/.github/scripts/proguard_keep.py . --mode=$PROGUARD_KEEP
 
       # An app whose paywall cannot complete a purchase does not go to review.
