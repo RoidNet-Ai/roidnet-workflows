@@ -164,6 +164,39 @@ file. The warning was written about a filter that is too narrow; it did not cove
 a filter that omits a whole tree. A path filter has to name every tree the check
 reads, and the check's own warning is not a substitute for reading its triggers.
 
+## A golden check that cannot fail
+
+A test can compare a frame against a comparator it wrote itself, and then the
+green means nothing. Found in the pregnancy app on 28 December: twelve test files
+call `matchesGoldenFile`, and seven of them installed a `GoldenFileComparator`
+subclass whose `compare()` wrote the image to disk and returned `true`. Every
+golden assertion in those seven passed unconditionally and rewrote the frame on
+every run, with or without `--update-goldens`. The comparator was deleted from
+the seven, two of the resulting assert runs went red, and that is how the drift
+was found at all.
+
+It came back the same day, in two brand-new shots tests copied from the same
+template. A cleanup is a photograph; the template is what keeps producing them.
+So the guard lives in `flutter-check.yml`, in its own `golden-comparator` job,
+and it is fetched from the commit of that workflow - an app can fail it, and
+cannot delete it.
+
+`golden_comparator.py` reports two shapes, by file and line: a class that
+extends, implements or mixes in `GoldenFileComparator`, and an assignment to
+`goldenFileComparator` that is not a restore and not a plain
+`LocalFileComparator(...)`. The restore form - `goldenFileComparator =
+defaultComparator;` - and the local form are named as notes and never failed:
+both compare, and a guard that reds the documented way to point goldens at
+another directory teaches everyone to work around it.
+
+**It reports and does not fail, on this pass.** The fleet is about 1,160 repos,
+and a hard failure would turn every app carrying the shape red on the same
+morning and stop releases. The step prints the repo, the file, the line and the
+counts, and passes the build whatever it finds. Flipping it is a separate, later
+change: `GOLDEN_COMPARATOR=block` as a repository variable, for one repo or for
+the fleet, once the count is zero and a red would mean a regression rather than a
+census. `checks/golden-comparator-census-2026-12-28.md` records the first pass.
+
 ## Before you dispatch a release
 
 Read the whole workflow, not only its inputs. A dispatch whose inputs you

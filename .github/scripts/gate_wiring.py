@@ -37,7 +37,8 @@ GATES = ('store_compliance.py', 'seed_ids.py', 'bank_manifest.py', 'test_truth.p
          'clock_seam.py', 'no_manual_release.py', 'guard_paths.py',
          'futurebuilder_in_build.py', 'seed_reach.py', 'date_locale.py',
          'tee_pipefail.py', 'intl_locale_lock.py', 'no_store_submit.py',
-         'signing_guard.py', 'release_key_gate.py', 'qmark_lint.py')
+         'signing_guard.py', 'release_key_gate.py', 'qmark_lint.py',
+         'golden_comparator.py')
 
 # Checks that are wired but have no --selftest of their own. They are named here
 # so that a step which is deleted, renamed, or reduced to a comment fails by name
@@ -173,6 +174,7 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/guard_paths.py --selftest
           python3 .shared-guard/.github/scripts/seed_reach.py --selftest
           python3 .shared-guard/.github/scripts/futurebuilder_in_build.py --selftest
+          python3 .shared-guard/.github/scripts/golden_comparator.py --selftest
       - name: Frames
         run: |
           python3 .shared-guard/checks/verify_check_frames.py . --warn
@@ -203,6 +205,7 @@ GOOD = """jobs:
           python3 .shared-guard/.github/scripts/guard_paths.py
           python3 .shared-guard/.github/scripts/seed_reach.py . --mode=block
           python3 .shared-guard/.github/scripts/futurebuilder_in_build.py .
+          python3 .shared-guard/.github/scripts/golden_comparator.py .
 """
 
 

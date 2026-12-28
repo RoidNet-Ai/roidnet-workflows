@@ -1400,3 +1400,67 @@ jobs:
           if bad:
               sys.exit(1)
           GATES
+
+  # A test that installs its own golden comparator cannot fail, and nothing else
+  # in this file can see it: the suite runs, the frame is compared by a comparator
+  # the test itself wrote, and that comparator returns true. The report is
+  # accurate, the pixels are never judged, and no reader of the log can tell.
+  #
+  # Found in the pregnancy app on 28 December: twelve test files called
+  # matchesGoldenFile, and seven of them installed a GoldenFileComparator
+  # subclass whose compare() wrote the image to disk and returned true. Every
+  # golden assertion in those seven passed unconditionally and rewrote the frame
+  # on every run, with or without --update-goldens. Their green was a statement
+  # that the code ran. The comparator was deleted from the seven, two of the
+  # resulting assert runs went red, and that is how the drift was found at all.
+  #
+  # It came back the same day: after the comparator was deleted from four files,
+  # two brand-new shots tests were written with the comparator in them again,
+  # copied from the same template. That is why this is here and not in the app -
+  # the same reason the compliance scan is here. A cleanup is a photograph; a
+  # check in the workflow every app already runs is what stops the next drop.
+  #
+  # Report-only on the first pass, deliberately. The fleet is about 1,160 repos,
+  # and a hard failure would turn every app carrying the shape red on the same
+  # morning and stop releases - a red that appears for everyone at once is a red
+  # everyone learns to ignore. The step names the repo, the file and the line,
+  # prints the counts, and passes the build whatever it finds. Flipping it to a
+  # failure is a separate, later change, made with the fleet's count in hand:
+  # set the GOLDEN_COMPARATOR repository variable to block for one repo or for
+  # the fleet. The count on 28 December, before this landed, was zero files in
+  # this org; checks/golden-comparator-census-2026-12-28.md has what was read.
+  golden-comparator:
+    name: Golden comparator
+    # The same gate as the other jobs, so a branch push cannot bill a runner for
+    # this either, and no two jobs disagree about which refs run.
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The app's own tree, which is what gets scanned.
+      - uses: actions/checkout@v4
+
+      # The guard, fetched from the commit of THIS workflow file - not from the
+      # caller, which has no copy of it, and not from `main`, so a run always
+      # judges by the guard it was actually called with. No sparse checkout, for
+      # the reason the compliance job records: a list of paths a guard needs is a
+      # list somebody has to keep complete.
+      - name: Check out the guard from this workflow's own commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-guard
+          persist-credentials: false
+
+      # Before it judges the app, it proves it still catches what it is for: a
+      # comparator class, an install of one, a restore and a LocalFileComparator
+      # that must keep passing, and a tree that does not exist. A guard that has
+      # been blunted fails here instead of reporting clean.
+      - name: The guard still catches what it is for
+        run: python3 .shared-guard/.github/scripts/golden_comparator.py --selftest
+
+      - name: No test installs its own golden comparator
+        env:
+          GOLDEN_COMPARATOR: ${{ vars.GOLDEN_COMPARATOR || 'report' }}
+        run: python3 .shared-guard/.github/scripts/golden_comparator.py . --mode=$GOLDEN_COMPARATOR
