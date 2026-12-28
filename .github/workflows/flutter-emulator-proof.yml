@@ -102,7 +102,7 @@ jobs:
           GITHUB_ACTIONS: ''
           ALLOW_TEST_ADMOB: ${{ inputs.allow_test_admob && 'true' || '' }}
         run: |
-          set -eu
+          set -euo pipefail
           ARGS=""
           if [ -n "${{ inputs.version_name }}" ]; then ARGS="$ARGS --build-name=${{ inputs.version_name }}"; fi
           if [ -n "${{ inputs.version_code }}" ]; then ARGS="$ARGS --build-number=${{ inputs.version_code }}"; fi
