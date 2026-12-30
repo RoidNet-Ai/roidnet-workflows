@@ -278,6 +278,11 @@ jobs:
       # capture lane and the check lane cannot disagree about what "the same picture" means.
       - name: The capture moved between shots
         run: |
+          # The guard proves itself first, on synthetic frames: the same screen
+          # in another language passes, identical bytes across languages still
+          # stall, and a near-duplicate inside one language still fails. A
+          # guard that cannot show those three is not evidence about this run.
+          python3 .shared-guard/.github/scripts/capture_moved.py --selftest
           args=""
           for d in ${{ inputs.artifact_dirs }}; do
             args="$args $d"
