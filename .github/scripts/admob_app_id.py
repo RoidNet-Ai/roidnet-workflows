@@ -25,7 +25,14 @@ Two shapes are reported differently on purpose:
 
 A tree is clean when its fallback is a value the SDK accepts - Google's test
 publisher, which initialises and then shows nothing because the Dart side refuses
-to request an ad without real unit ids - or when it has no AdMob handling at all.
+to request an ad without real unit ids - or when the manifest itself carries a
+literal application id (ca-app-pub-<digits>~<digits>) in the
+com.google.android.gms.ads.APPLICATION_ID meta-data, which cannot resolve to
+empty at all. That last shape is measured, not skipped: zakatcalculator ships
+exactly it, and skipping it left the gate failing a clean app for examining
+nothing (2026-12-30). A literal empty value in that meta-data is the crash
+itself and is an error. A placeholder or a missing meta-data with no gradle
+handling stays a named skip, because this gate cannot see where it resolves.
 
     python3 .github/scripts/admob_app_id.py .            # judge this checkout
     python3 .github/scripts/admob_app_id.py REPO REPO    # a census
@@ -50,6 +57,10 @@ REJECTS_TEST = re.compile(r'!\s*it\.startsWith\("ca-app-pub-3940256099942544"\)'
 TEST_FALLBACK = re.compile(r'\?\:\s*"' + TEST_PREFIX + r'|admobRealId\s*\?\:\s*"')
 PLACEHOLDER = re.compile(r'manifestPlaceholders\[\s*"admobAppId"\s*\]')
 WINDOW = 1800
+MANIFEST = os.path.join("android", "app", "src", "main", "AndroidManifest.xml")
+META_DATA = re.compile(r"<meta-data\b[^>]*>", re.S)
+META_VALUE = re.compile(r'android:value\s*=\s*"([^"]*)"')
+LITERAL_ID = re.compile(r"^ca-app-pub-\d+~\d+$")
 
 
 def _read(path):
@@ -67,6 +78,18 @@ def admob_window(text):
     return text[m.start():m.start() + WINDOW]
 
 
+def manifest_app_id(root):
+    """The literal APPLICATION_ID meta-data value in the manifest, or None
+    when the meta-data is absent. Attribute order does not matter."""
+    text = _read(os.path.join(root, MANIFEST))
+    for tag in META_DATA.findall(text):
+        if "com.google.android.gms.ads.APPLICATION_ID" not in tag:
+            continue
+        m = META_VALUE.search(tag)
+        return m.group(1) if m else ""
+    return None
+
+
 def scan_repo(root):
     name = os.path.basename(os.path.abspath(root))
     res = {"repo": name, "findings": [], "skip": None, "admob": False}
@@ -82,6 +105,20 @@ def scan_repo(root):
     text = _read(gradle_path)
     window = admob_window(text)
     if window is None:
+        # No gradle expression decides the id. The manifest may still carry
+        # it literally, which is the one shape that cannot resolve to empty.
+        literal = manifest_app_id(root)
+        if literal is not None and LITERAL_ID.match(literal):
+            res["admob"] = True
+            return res  # measured: a real id in the manifest, clean
+        if literal == "":
+            res["admob"] = True
+            res["findings"].append((
+                "error", "EMPTY_ID_IN_RELEASE", MANIFEST,
+                "the APPLICATION_ID meta-data in the manifest is empty - an empty id makes "
+                "MobileAdsInitProvider throw at process start, so the app installs, opens "
+                "and closes"))
+            return res
         res["skip"] = "no AdMob app id handling in gradle"
         return res
     res["admob"] = True
@@ -188,7 +225,7 @@ val admobAppId: String = admobRealId ?: "ca-app-pub-3940256099942544~3347511713"
 """
 
 
-def make_tree(tmp, name, gradle, ads=True):
+def make_tree(tmp, name, gradle, ads=True, manifest_id=None):
     root = os.path.join(tmp, name)
     os.makedirs(os.path.join(root, "android", "app"), exist_ok=True)
     open(os.path.join(root, "android", "app", "build.gradle.kts"), "w").write(
@@ -196,6 +233,13 @@ def make_tree(tmp, name, gradle, ads=True):
     open(os.path.join(root, "pubspec.yaml"), "w").write(
         "dependencies:\n  flutter:\n    sdk: flutter\n"
         + ("  google_mobile_ads: ^9.2.0\n" if ads else ""))
+    if manifest_id is not None:
+        mdir = os.path.join(root, "android", "app", "src", "main")
+        os.makedirs(mdir, exist_ok=True)
+        open(os.path.join(mdir, "AndroidManifest.xml"), "w").write(
+            '<manifest><application>'
+            '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"'
+            ' android:value="%s"/></application></manifest>\n' % manifest_id)
     return root
 
 
@@ -239,6 +283,18 @@ def selftest():
     expect("a repo with no android module is a named skip",
            scan_repo(empty_tree)["skip"] is not None)
 
+    literal = scan_repo(make_tree(
+        tmp, "literal_manifest", "",
+        manifest_id="ca-app-pub-1953373847953177~2817400171"))
+    expect("a literal real id in the manifest is clean and measured",
+           not literal["findings"] and literal["skip"] is None and literal["admob"],
+           str(literal))
+
+    literal_empty = scan_repo(make_tree(
+        tmp, "literal_empty_manifest", "", manifest_id=""))
+    expect("a literal empty id in the manifest is an error",
+           "EMPTY_ID_IN_RELEASE" in codes(literal_empty), str(literal_empty))
+
     # the loose shape must not fail the build in block mode, the crashing one must
     if report([loose], "block", annotate=False) != 0:
         fails.append("the loose shape failed a blocking run; it is a warning until its count is known")
@@ -249,9 +305,11 @@ def selftest():
         for f in fails:
             print("selftest FAIL: %s" % f)
         return 1
-    print("%s selftest: 7 case(s) pass - the crashing shape is an error, the loose shape is a "
+    print("%s selftest: 9 case(s) pass - the crashing shape is an error, the loose shape is a "
           "warning, the fixed shape and the run-block fallback are clean, no ads and no android "
-          "module are named skips, and only the crashing shape fails a blocking run" % GATE)
+          "module are named skips, a literal real id in the manifest is clean and measured, a "
+          "literal empty id there is an error, and only the crashing shape fails a blocking run"
+          % GATE)
     return 0
 
 

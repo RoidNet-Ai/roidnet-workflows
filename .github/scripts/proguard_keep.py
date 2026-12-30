@@ -13,8 +13,10 @@ Nothing in Dart can catch it, and it looks like "the app opens and closes".
   androidx.work.impl.WorkDatabase
 
 A tree is clean when its release build does not shrink, or when a file the release
-block names carries `-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }`,
-or when android/gradle.properties sets android.enableR8.fullMode=false, which keeps
+block names carries a keep that covers WorkDatabase_Impl's no-argument constructor
+(the exact `-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }`, a broader
+`-keep class androidx.work.** { *; }`, or a RoomDatabase subclass keep), or when
+android/gradle.properties sets android.enableR8.fullMode=false, which keeps
 the constructor without any rule. That last one is noted rather than passed
 silently: it is a whole-tree trade, and a reader should see it was relied on.
 
@@ -41,9 +43,14 @@ import signing_guard  # noqa: E402  - one definition of where the release block 
 
 GATE = "proguard-keep"
 
-KEEP = re.compile(r"-keep\s+class\s+androidx\.work\.impl\.WorkDatabase_Impl\s*\{[^}]*"
-                  r"<init>\s*\(\s*\)")
-NAMED = re.compile(r"proguardFiles?\s*\(([^)]*)\)?|proguardFiles?\s+([^\n]+)")
+# A keep covers the constructor when it names WorkDatabase_Impl itself, a
+# package wildcard that contains it (androidx.work.** / androidx.work.impl.**),
+# or every RoomDatabase subclass, and keeps <init>() or all members (*).
+KEEP = re.compile(
+    r"-keep\s+class\s+(?:androidx\.work\.(?:\*\*|impl\.(?:\*\*|WorkDatabase_Impl))"
+    r"|\*\s+extends\s+androidx\.room\.RoomDatabase)\s*\{[^}]*"
+    r"(?:<init>\s*\(\s*\)|\*)")
+NAMED_CALL = re.compile(r"proguardFiles?\b")
 QUOTED = re.compile(r"[\"']([^\"']+)[\"']")
 MINIFY_ON = re.compile(r"isMinifyEnabled\s*=\s*true|minifyEnabled\s+true"
                        r"|isShrinkResources\s*=\s*true|shrinkResources\s+true")
@@ -92,14 +99,48 @@ def agp_major(root):
 
 
 def named_proguard_files(root, body):
-    """Every file the release block names, resolved, whether or not it exists."""
+    """Every file the release block names, resolved, whether or not it exists.
+
+    The call is read with balanced parentheses: the common Kotlin shape
+    proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),
+                  "proguard-rules.pro")
+    has a nested call before the app's own file, and a [^)]* capture stops at
+    the nested closing parenthesis and never sees "proguard-rules.pro" - which
+    is how zakatcalculator, whose keep file was named and correct, was
+    reported as naming no proguard file at all (2026-12-30)."""
     out = []
-    for m in NAMED.finditer(body):
-        chunk = m.group(1) or m.group(2) or ""
+    for m in NAMED_CALL.finditer(body):
+        rest = body[m.end():]
+        stripped = rest.lstrip()
+        if stripped.startswith("("):
+            start = m.end() + (len(rest) - len(stripped))
+            depth = 0
+            quote = None
+            end = len(body)
+            for i in range(start, len(body)):
+                c = body[i]
+                if quote:
+                    if c == quote:
+                        quote = None
+                elif c in "\"'":
+                    quote = c
+                elif c == "(":
+                    depth += 1
+                elif c == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = i
+                        break
+            chunk = body[start:end]
+        else:
+            # Groovy shape without parentheses: proguardFiles 'a.pro', 'b.pro'
+            chunk = rest.splitlines()[0] if rest else ""
         for name in QUOTED.findall(chunk):
             if name.startswith("proguard-android"):
                 continue  # the SDK's own defaults, not a place this app can add a rule
-            out.append(os.path.join(root, "android", "app", name))
+            path = os.path.join(root, "android", "app", name)
+            if path not in out:
+                out.append(path)
     return out
 
 
@@ -150,9 +191,10 @@ def scan_repo(root):
                "androidx.work.impl.WorkDatabase_Impl's no-argument constructor: this app dies at "
                "startup in InitializationProvider once google_mobile_ads is in it")
     else:
-        msg = ("the release build shrinks and none of the files it names (%s) carries "
-               "-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }, so this app dies at "
-               "startup in InitializationProvider"
+        msg = ("the release build shrinks and none of the files it names (%s) carries a keep "
+               "covering androidx.work.impl.WorkDatabase_Impl's no-argument constructor "
+               "(-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); } or broader), "
+               "so this app dies at startup in InitializationProvider"
                % ", ".join(os.path.basename(p) for p in files))
     res["findings"].append(("error", "SHRINKS_WITHOUT_KEEP", where, msg))
     return res
@@ -234,6 +276,22 @@ GRADLE_AGP9_NAMED_EMPTY = """android {
     }
 }
 """
+# The zakatcalculator shape (2026-12-30): Kotlin DSL, nested
+# getDefaultProguardFile(...) first, the app's file on the next line, and a
+# package-wide keep instead of the exact class line.
+GRADLE_KOTLIN_MULTILINE = """android {
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+}
+"""
 
 
 def make_tree(tmp, name, gradle, proguard=None, props="", ads=True, agp=None):
@@ -288,12 +346,30 @@ def selftest():
     expect("an app without google_mobile_ads is a named skip",
            no_ads["skip"] is not None, str(no_ads))
 
+    kotlin = scan_repo(make_tree(
+        tmp, "kotlin_multiline", GRADLE_KOTLIN_MULTILINE,
+        "-keep class androidx.work.** { *; }\n"
+        "-keep class * extends androidx.room.RoomDatabase { <init>(); }\n"))
+    expect("the Kotlin multiline shape with a package-wide keep is clean and measured",
+           not [f for f in kotlin["findings"] if f[0] == "error"] and kotlin["files"] == 1,
+           str(kotlin["findings"]) + " files=%s" % kotlin["files"])
+
+    kotlin_no_keep = scan_repo(make_tree(
+        tmp, "kotlin_multiline_no_keep", GRADLE_KOTLIN_MULTILINE, "nothing here\n"))
+    expect("the same shape without a keep is red and names the file it read",
+           "SHRINKS_WITHOUT_KEEP" in codes(kotlin_no_keep)
+           and kotlin_no_keep["files"] == 1
+           and "proguard-rules.pro" in kotlin_no_keep["findings"][0][3],
+           str(kotlin_no_keep["findings"]) + " files=%s" % kotlin_no_keep["files"])
+
     if fails:
         for f in fails:
             print("selftest FAIL: %s" % f)
         return 1
-    print("%s selftest: 5 case(s) pass - red without the keep line, clean with it, red on AGP 9 "
-          "when the named file lacks it, a note when full mode is off, a named skip without ads"
+    print("%s selftest: 7 case(s) pass - red without the keep line, clean with it, red on AGP 9 "
+          "when the named file lacks it, a note when full mode is off, a named skip without ads, "
+          "the Kotlin multiline shape with a package-wide keep clean and measured, and the same "
+          "shape without a keep red naming the file it read"
           % GATE)
     return 0
 
