@@ -297,6 +297,10 @@ jobs:
       # check passed every frame.
       - name: Every frame shows the app
         run: |
+          # The guard proves itself first: an emulator dump naming the app and
+          # a widget-lane tree dump pass, another window, an error widget and
+          # a frame with no evidence fail.
+          python3 .shared-guard/.github/scripts/capture_windows.py --selftest
           args=""
           for d in ${{ inputs.artifact_dirs }}; do
             args="$args $d"

@@ -17,9 +17,22 @@ a witness that fails inside a try - it prints, nobody reads it, and a lane that 
 keeps shipping frames nobody judged. The two counts are reported separately, because "this art is
 wrong" and "this art cannot be checked" are different problems with different fixes.
 
+Two lanes produce captures and each leaves its own evidence. An emulator lane dumps the
+uiautomator hierarchy beside the frame (ui-<stem>.xml) and the dump must name the app package.
+A widget-test lane has no window to dump: the frame is rasterised in-process from the app's own
+widget tree, so an ANR or the launcher cannot be in it, and demanding a uiautomator dump from it
+refuses every correct set the fleet shoots - the census found the fleet captures through Dart
+testWidgets harnesses, zakatcalculator's 198 frames among them. That lane's evidence is the tree
+dump the harness writes at shot time beside the frame (tree-<stem>.txt): the frame it belongs to,
+the app root widget it found in the tree, the route, whether an ErrorWidget was present, and the
+visible words the tree carried. The gate judges that evidence - frame name matches, root present,
+no error widget, real words on the screen - which a reviewer can hold against the picture. A
+frame with neither dump is still UNVERIFIED and still fails: the lane changed, the standard did
+not.
+
 Usage: capture_windows.py DIR [DIR...] [--app-package com.example.app]
 Exit 0 when every frame was judged and shows the app, 1 when one does not, 1 when one could not be
-judged.
+judged. capture_windows.py --selftest proves both lanes and their refusals on synthetic dumps.
 """
 
 import os
@@ -59,7 +72,47 @@ def packages_in(dump):
     return seen, None
 
 
+def tree_evidence(path, frame):
+    """Why a widget-lane tree dump does not judge its frame, or None when it does.
+
+    The dump is written by the harness in the same breath as the PNG, from the
+    tree it rasterised: frame, root, route, error-widget, then one text line
+    per visible string. Judging it means the frame it names is this frame, the
+    app root was in the tree, no ErrorWidget stood in for a screen, and the
+    screen carried words - a blank or error frame fails here even though no
+    window ever existed to dump.
+    """
+    try:
+        lines = open(path, encoding='utf-8').read().splitlines()
+    except Exception as exc:
+        return 'the tree dump will not read (%s)' % exc
+    fields = {}
+    texts = []
+    for line in lines:
+        key, sep, value = line.partition(': ')
+        if not sep:
+            continue
+        if key == 'text':
+            if value.strip():
+                texts.append(value.strip())
+        else:
+            fields[key] = value.strip()
+    if fields.get('frame') != frame:
+        return 'the tree dump names %s, not %s' % (fields.get('frame') or 'no frame', frame)
+    if not fields.get('root'):
+        return 'the tree dump found no app root widget in the tree it shot'
+    if fields.get('error-widget') != 'absent':
+        return 'the tree dump reports error-widget: %s' % (
+            fields.get('error-widget') or 'unreported')
+    if len(set(texts)) < 3:
+        return 'the tree dump carries %d distinct visible text line(s); a store ' \
+               'screen with almost no words is a blank or a splash, not the app' % len(set(texts))
+    return None
+
+
 def main(argv):
+    if '--selftest' in argv:
+        return selftest()
     args = [a for a in argv if not a.startswith('--')]
     app = None
     for a in argv:
@@ -77,53 +130,141 @@ def main(argv):
     for d in args:
         if not os.path.isdir(d):
             continue
-        dumps = sorted(f for f in os.listdir(d) if f.startswith('ui-') and f.endswith('.xml'))
-        if not dumps:
-            frames = sorted(f for f in os.listdir(d) if f.endswith('.png'))
-            if not frames:
-                print('%s: no frames, nothing to judge' % d)
-                continue
-            unverified += len(frames)
-            print('UNVERIFIED %s - no uiautomator dump beside %d frame(s), so none of them was '
-                  'judged. A frame nobody could check is not a frame that passed.' % (d, len(frames)))
+        frames = sorted(f for f in os.listdir(d) if f.lower().endswith('.png'))
+        if not frames:
+            print('%s: no frames, nothing to judge' % d)
             continue
+        # Every frame judged once, by whichever evidence its lane left. The
+        # old shape judged dumps, so a directory holding one dump and ninety
+        # frames reported one judged and said nothing about the ninety.
+        dumps = {}
+        for f in os.listdir(d):
+            if f.startswith('ui-') and f.endswith('.xml'):
+                dumps[f[len('ui-'):-len('.xml')]] = os.path.join(d, f)
         judged = 0
-        for dump in dumps:
-            stem = dump[len('ui-'):-len('.xml')]
-            frames = sorted(f for f in os.listdir(d)
-                            if f.endswith('.png') and (f.startswith(stem + '-') or f == stem + '.png'))
-            if not frames:
+        for frame in frames:
+            stem = frame[:-len('.png')]
+            dump = next((path for key, path in dumps.items()
+                         if stem == key or stem.startswith(key + '-')), None)
+            if dump is not None:
+                pkgs, err = packages_in(dump)
+                if pkgs is None:
+                    print('UNVERIFIED %s - the dump will not parse (%s), so this frame '
+                          'was not judged' % (frame, err))
+                    unverified += 1
+                    continue
+                if app is None:
+                    print('UNVERIFIED %s - no app package known, so this frame was not '
+                          'judged' % frame)
+                    unverified += 1
+                    continue
+                judged += 1
+                if app in pkgs:
+                    continue
+                other = ', '.join(sorted(p for p in pkgs if p not in SYSTEM_HINTS)) or 'nothing'
+                refused += 1
+                print('NOT THE APP %s - the hierarchy at %s names %s, and not %s. A frame '
+                      'showing another window is not a screenshot of the app: refuse it and '
+                      're-shoot, do not ship it.' % (frame, os.path.basename(dump), other, app))
                 continue
-            pkgs, err = packages_in(os.path.join(d, dump))
-            if pkgs is None:
-                print('UNVERIFIED %s - the dump will not parse (%s), so %s was not judged'
-                      % (frames[0], err, frames[0]))
-                unverified += 1
+            tree = os.path.join(d, 'tree-%s.txt' % stem)
+            if os.path.isfile(tree):
+                why = tree_evidence(tree, frame)
+                if why is None:
+                    judged += 1
+                else:
+                    refused += 1
+                    print('NOT THE APP %s - %s. Refuse it and re-shoot, do not ship it.'
+                          % (frame, why))
                 continue
-            judged += 1
-            if app is None:
-                print('UNVERIFIED %s - no app package known, so this frame was not judged'
-                      % frames[0])
-                unverified += 1
-                continue
-            if app in pkgs:
-                continue
-            other = ', '.join(sorted(p for p in pkgs if p not in SYSTEM_HINTS)) or 'nothing'
-            refused += 1
-            print('NOT THE APP %s - the hierarchy at %s names %s, and not %s. A frame showing '
-                  'another window is not a screenshot of the app: refuse it and re-shoot, do not '
-                  'ship it.' % (frames[0], dump, other, app))
-        print('%s: %d frame(s) judged against %s' % (d, judged, app or 'an unknown package'))
+            unverified += 1
+            print('UNVERIFIED %s - no uiautomator dump and no tree dump beside it, so it '
+                  'was not judged. A frame nobody could check is not a frame that passed.'
+                  % frame)
+        print('%s: %d of %d frame(s) judged' % (d, judged, len(frames)))
     print('windows: %d refused, %d unverified' % (refused, unverified))
     if refused:
-        print('::error::%d frame(s) show a window that is not the app. The usual causes are an ANR '
-              'dialog, a permission prompt, a system overlay, or the launcher after the app died.'
-              % refused)
+        print('::error::%d frame(s) do not show the app. On an emulator lane the usual causes '
+              'are an ANR dialog, a permission prompt, a system overlay, or the launcher after '
+              'the app died; on a widget lane, an error widget, a blank screen, or a dump '
+              'written for another frame.' % refused)
     if unverified:
-        print('::error::%d frame(s) could not be judged because the lane did not dump the hierarchy '
-              'beside them. Capture with a dump, or this check cannot say anything about the art.'
-              % unverified)
+        print('::error::%d frame(s) could not be judged because the lane left no evidence '
+              'beside them: an emulator lane dumps ui-<stem>.xml, a widget lane writes '
+              'tree-<stem>.txt at shot time. Capture with evidence, or this check cannot say '
+              'anything about the art.' % unverified)
     return 1 if (refused or unverified) else 0
+
+
+def _dump_xml(package):
+    return ('<hierarchy><node package="%s"><node package="com.android.systemui"/>'
+            '</node></hierarchy>' % package)
+
+
+def _tree(frame, root='ZakatApp', error='absent', texts=('Zakat', 'Cash', 'Bank')):
+    lines = ['frame: %s' % frame, 'root: %s' % root, 'route: /home',
+             'error-widget: %s' % error]
+    lines += ['text: %s' % t for t in texts]
+    return '\n'.join(lines) + '\n'
+
+
+def selftest():
+    """Prove both lanes pass on real evidence and fail without it."""
+    import contextlib
+    import io
+    import shutil
+    import tempfile
+
+    app = 'com.roidnet.zakatcalculator'
+    # (label, {filename: content}, want exit, want substring)
+    cases = [
+        ('emulator dump naming the app passes',
+         {'en_calc.png': '', 'ui-en_calc.xml': _dump_xml(app)}, 0, '1 of 1'),
+        ('emulator dump naming another window fails',
+         {'en_calc.png': '', 'ui-en_calc.xml': _dump_xml('com.android.launcher3')},
+         1, 'NOT THE APP'),
+        ('tree dump from the widget lane passes',
+         {'ipad_en_calc.png': '', 'tree-ipad_en_calc.txt': _tree('ipad_en_calc.png')},
+         0, '1 of 1'),
+        ('tree dump for another frame fails',
+         {'ipad_en_calc.png': '', 'tree-ipad_en_calc.txt': _tree('ipad_ar_calc.png')},
+         1, 'NOT THE APP'),
+        ('tree dump with an error widget fails',
+         {'en_calc.png': '', 'tree-en_calc.txt': _tree('en_calc.png', error='present')},
+         1, 'error-widget'),
+        ('tree dump with no app root fails',
+         {'en_calc.png': '', 'tree-en_calc.txt': _tree('en_calc.png', root='')},
+         1, 'no app root'),
+        ('tree dump with almost no words fails',
+         {'en_calc.png': '', 'tree-en_calc.txt': _tree('en_calc.png', texts=('Zakat',))},
+         1, 'almost no words'),
+        ('a frame with no evidence still fails',
+         {'en_calc.png': ''}, 1, 'UNVERIFIED'),
+        ('one judged frame does not cover its neighbour',
+         {'en_calc.png': '', 'en_fitr.png': '',
+          'tree-en_calc.txt': _tree('en_calc.png')}, 1, '1 of 2'),
+    ]
+    bad = 0
+    for label, files, want_exit, want_text in cases:
+        d = tempfile.mkdtemp(prefix='capture_windows_selftest_')
+        try:
+            for name, content in files.items():
+                with open(os.path.join(d, name), 'w', encoding='utf-8') as fh:
+                    fh.write(content)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                got_exit = main([d, '--app-package=' + app])
+            out = buf.getvalue()
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        ok = got_exit == want_exit and want_text in out
+        bad += not ok
+        print('%s %s: want exit %d with %s, got exit %d'
+              % ('ok  ' if ok else 'FAIL', label, want_exit, want_text, got_exit))
+        if not ok:
+            print(out)
+    print('FAILED' if bad else 'all cases behave')
+    return 1 if bad else 0
 
 
 if __name__ == '__main__':
