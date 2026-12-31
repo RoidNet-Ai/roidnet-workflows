@@ -437,6 +437,25 @@ attendance set it would have re-cut 34 frames to satisfy a rule nobody had asked
 The check that separates them is the paper count, not the shape of the surface: 0 to 8 rows
 between the last inked row and the card's edge is a slice; 27 or more is a clean end.
 
+### The app's own viewport is not the crop
+
+Ruled on 31 December, for movingday's google-play/06, and the line that set was cut to.
+
+**A row sliced by our crop is a fail. A row clipped by the app's own scroll viewport is the app.**
+
+The test is the row's text, not the row's height. If the letters themselves are sliced, the crop is
+wrong and the frame does not ship. If the row's text is whole and only its bottom padding runs past
+the list's edge, inside a card that carries on - its own field, its Add button, its rounded bottom,
+page paper under it - then the app is showing a list with more below it, which is what it is, and
+the frame stays.
+
+The case: google-play/06. The "Later" card's last visible row, B-04, has its text whole and only
+its padding clipped by the list's own edge; the card continues and ends on its rounded bottom with
+canvas under it. That frame ships. The counter-example was a row cut by a panel's bottom edge with
+the card ending at that same edge, so nothing in the picture said "more below" - that one reads as
+broken and does not ship. Every other cut in that set lands in a page-level paper row between two
+cards, which is the stricter rule and stays the default.
+
 ### Incident: the band has to be blank, not white
 
 Measured on attendance, 26 December. The first version of its composer port required the crop to
