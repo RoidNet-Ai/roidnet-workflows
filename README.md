@@ -445,3 +445,45 @@ whatever depended on it. But the capture lane uploads its artifact under `if: al
 cancelled capture can still publish a partial `captures` artifact under the normal name. Any lane
 that downloads artifacts by name alone will read that partial set as the set. Before consuming an
 artifact, check the producing run's conclusion; if the conclusion is not `success`, refuse the set.
+
+## A capture pass is a list of frames, not one transaction
+
+A capture harness that shoots sixty frames inside one test body is a single transaction: the first
+frame whose preparation throws takes the other fifty-nine with it, and the run reports "failed",
+which says nothing about any frame. movingday spent five runs and forty minutes on one step that
+would not open and learned nothing about the sixty-one frames behind it.
+
+The guard is generic, has no per-app knowledge in it, and belongs beside the harness rather than in
+each harness: a loop over frame specs, each in its own guard, a result per frame, a pass that
+finishes and reports, and an upload that runs whatever happened.
+
+```dart
+final guard = FrameGuard(tester, onRecover: () async {
+  // put the app back on its feet for the next frame
+});
+await guard.frame('chapter', () async {
+  // prepare and shoot this frame
+});
+guard.report();
+```
+
+`frame_guard.dart` in this repo is the helper to copy; it carries the rules below in its own doc
+comments so a lane that copies the file gets the reasoning with it.
+
+- **A frame that cannot be prepared costs its own frame.** The failure is recorded with its reason,
+  the app is recovered, and the pass continues. The run's result is a list of frames with pass or
+  fail and why - never one exit code that speaks for sixty-two.
+- **A harness photographs a fixture; it must not change it.** Copy the seeded state at boot and
+  compare it at the end of the pass. movingday's summary frame read 24 tasks done on the phone
+  passes and 23 on the tablet because a tap at a tile's centre landed on a step's checkbox at one
+  width: a capture changing the data it was photographing, with nothing in the picture saying so.
+- **A crop aligned at 0.0 clips Arabic and leaves English clean.** Arabic's ascenders and hamza
+  rise above the text box that 0.0 puts on the viewport edge; English's cap height does not. Align
+  at 0.05.
+- **A caption's line count is measured, never estimated.** The browser resolves the face and wraps
+  greedily at the drawn width; an average character width guesses it wrong in both languages.
+
+Adoption is on contact, not a migration: the helper and these rules land here, and each lane takes
+them the next time it touches its own harness, with a green run afterwards proving it. A harness
+that genuinely cannot use the guard - one whose capture is not a loop over frame specs - may take
+the pattern instead, and says why in its pull request.
