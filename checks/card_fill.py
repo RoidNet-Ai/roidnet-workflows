@@ -80,6 +80,34 @@ LOGICAL = ("screen_w", "screen_min")  # px in the capture's own space: never can
 # how a rule stops being one.
 MAX_DEAD_BAND = 0.25
 
+# A repo that cannot meet the rule yet records why, in the tree, where the next
+# person will see it before they see a green check. The file's first line is the
+# threshold, the rest is the reason. The gate prints it on every run, so a repo
+# running with an override says so in the check output and in the fleet report
+# rather than looking like a set that passed on its merits.
+OVERRIDE_FILE = os.path.join("store", "screenshots", "dead_band_override.txt")
+
+
+def read_override(repo):
+    """(threshold, reason) from the repo's override file, or (None, None)."""
+    path = os.path.join(repo, OVERRIDE_FILE)
+    if not os.path.isfile(path):
+        return None, None
+    try:
+        lines = [l.rstrip() for l in open(path, encoding="utf-8").read().splitlines()]
+    except OSError:
+        return None, None
+    lines = [l for l in lines if l.strip() and not l.lstrip().startswith("#")]
+    if not lines:
+        return None, None
+    try:
+        value = float(lines[0].strip().rstrip("%"))
+    except ValueError:
+        return None, None
+    if value > 1:
+        value = value / 100.0
+    return value, " ".join(lines[1:]).strip() or "no reason recorded"
+
 
 def legacy_profile(profiles, store, canvas):
     """The profile for an older accepted canvas, or None when there is nothing to add.
@@ -381,9 +409,11 @@ def main():
                     help="a directory of frames, e.g. store/screenshots/ipad")
     ap.add_argument("--frame", dest="frames", action="append", default=[])
     ap.add_argument("--profile", default="auto", help="auto, or a canvas2 profile name")
-    ap.add_argument("--max-dead-band", type=float, default=MAX_DEAD_BAND,
+    ap.add_argument("--max-dead-band", type=float, default=None,
                     help="blank paper below the last row, as a share of the card's "
-                         "height (default 0.25)")
+                         "height (default 0.25, or the repo's override file)")
+    ap.add_argument("--why", default="",
+                    help="the reason for a raised --max-dead-band; required with it")
     ap.add_argument("--selftest", action="store_true",
                     help="prove the dead-band rule fails a frame it should, then exit")
     ap.add_argument("--json", action="store_true")
@@ -391,6 +421,22 @@ def main():
     if args.selftest:
         return selftest()
     repo = os.path.abspath(args.repo)
+    file_max, file_why = read_override(repo)
+    max_dead_band = args.max_dead_band if args.max_dead_band is not None else (
+        file_max if file_max is not None else MAX_DEAD_BAND)
+    if args.max_dead_band is not None and args.max_dead_band > MAX_DEAD_BAND:
+        if not args.why.strip():
+            raise SystemExit("a raised --max-dead-band needs --why: an override that "
+                             "nobody wrote down is a rule that stopped existing")
+    override = None
+    if max_dead_band > MAX_DEAD_BAND:
+        override = {"max_dead_band": max_dead_band,
+                    "why": args.why.strip() or file_why,
+                    "source": "--max-dead-band" if args.max_dead_band is not None
+                              else OVERRIDE_FILE}
+        print("OVERRIDE dead band %.0f%% (rule %.0f%%): %s [%s]"
+              % (max_dead_band * 100, MAX_DEAD_BAND * 100,
+                 override["why"], override["source"]))
     tools = os.path.join(repo, "store", "screenshots", "tools")
     if not os.path.isdir(tools):
         # This check measures a card inside a canvas whose insets it reads from
@@ -423,12 +469,17 @@ def main():
         from PIL import Image
         size = Image.open(p).size
         name, pr = pick_profile(profiles, size, args.profile)
-        r = measure(p, pr, paper, args.max_dead_band)
+        r = measure(p, pr, paper, max_dead_band)
         r["profile"] = name
+        if override:
+            r["override"] = override
         results.append(r)
     bad = [r for r in results if not r.get("ok")]
     if args.json:
-        print(json.dumps({"count": len(results), "failed": len(bad), "frames": results}, indent=2))
+        print(json.dumps({"count": len(results), "failed": len(bad),
+                          "max_dead_band": max_dead_band,
+                          "override": override,
+                          "frames": results}, indent=2))
     else:
         for r in results:
             rel = os.path.relpath(r["frame"], repo)
