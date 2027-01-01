@@ -26,12 +26,23 @@ two independent runs**, and the Apple set rendered with and without
 `--run-all-compositor-stages-before-draw` is **byte-identical, 0 of 56 frames
 moved** on the runner.
 
+Measured before the compositor flag and the canvas-scaled budget went in, so
+re-measure rather than reuse that number if either changes: a set whose largest
+canvas is above four megapixels now has three times the shot budget, and a
+measurement taken at a fixed budget does not describe that renderer.
+
 Two things follow that are easy to get wrong:
 
 - **A local render is not comparable to a CI render.** On the same repo the local
   Apple set differed from the committed CI set on all 20 frames, while each was
   internally consistent. A byte gate must run in the environment that produced
   the frames, and a pin on the browser build is a requirement, not an option.
+- **The shot budget has to scale with the canvas.** Waiting for every compositor
+  stage costs time in proportion to pixels: a 3840x2560 graphic timed out at
+  180 s after the flag went in, having rendered fine before it. 180 s below four
+  megapixels and 420 s above is the shape the fleet settled on, with the reason
+  beside the number. A fixed timeout is the same defect as a fixed tolerance -
+  it is right for the canvas it was written against and silent about the rest.
 - **The set has to be reproducible between days.** A repo whose seed dates are
   built from "today" produced 40 different frames out of 62 across two days for
   that reason alone. Musa's ruling on movingday #40 is the fleet's answer: a
