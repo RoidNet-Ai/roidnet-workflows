@@ -33,10 +33,21 @@ So this measures the pixels and the geometry, not the file:
            even when no paper shows. Fails a render whose card was narrowed to
            1180 px against a 1600 px capture; passes every good set.
 
-The top and bottom are reported but not failed: a card may end on its own blank
-paper below the last row of content - that is a crop decision, and the person
-who made it is the one who judges it. What this refuses is paper beside the
-capture and a card that cannot hold it.
+The top is reported but not failed: a card may start on its own blank paper.
+Two measures are failed, because both defects shipped tonight and neither is
+visible in a downscaled preview:
+
+  canvas gap  the card's bottom edge against the canvas bottom, as a share of
+              the canvas height. A small mock floating in the upper half of a
+              3:4 canvas reads as a broken frame however good the crop reason.
+              Musa's rule, 2027-01-01: no more than 25%. On the day it was
+              written, 30 of giftplanner's 78 frames broke it while this check
+              was green - app-store-ipad en/01 left 35.94% of its canvas empty
+              below the card - which is the argument for it being here: a check
+              that does not measure a thing certifies the thing it cannot see.
+  dead band   paper inside the card below its last row of content, as a share
+              of the card's height. The other half of the same defect: a card
+              that fills the canvas but stops a third of the way down.
 
     python3 checks/card_fill.py --repo /path/to/clone --set store/screenshots/ipad
     python3 checks/card_fill.py --repo /path/to/clone --frame /tmp/control/01.png --profile ipad
@@ -62,6 +73,49 @@ INK_TOL = 40         # sum of channel deltas that counts as content
 
 
 LOGICAL = ("screen_w", "screen_min")  # px in the capture's own space: never canvas
+
+# Blank paper below the last row of content, as a share of the card's height.
+# 25% is the standing rule. Override with --max-dead-band for a repo whose art is
+# mid-repair, and say why in the commit: an override that outlives its reason is
+# how a rule stops being one.
+MAX_DEAD_BAND = 0.25
+
+# How far a composed card may run past the canvas's bottom edge, as a share of the
+# canvas height. A card that continues below the frame is a composition choice and
+# is drawn a few tens of pixels past the edge on purpose; a card that is hundreds
+# of pixels too tall is a crop by another name, because the canvas clips it and
+# slices whatever sits at the frame's own bottom edge. Every band measurement
+# looks below the cut and passes in both cases, which is why this needs its own
+# number.
+CANVAS_OVERFLOW = 0.03
+
+# A repo that cannot meet the rule yet records why, in the tree, where the next
+# person will see it before they see a green check. The file's first line is the
+# threshold, the rest is the reason. The gate prints it on every run, so a repo
+# running with an override says so in the check output and in the fleet report
+# rather than looking like a set that passed on its merits.
+OVERRIDE_FILE = os.path.join("store", "screenshots", "dead_band_override.txt")
+
+
+def read_override(repo):
+    """(threshold, reason) from the repo's override file, or (None, None)."""
+    path = os.path.join(repo, OVERRIDE_FILE)
+    if not os.path.isfile(path):
+        return None, None
+    try:
+        lines = [l.rstrip() for l in open(path, encoding="utf-8").read().splitlines()]
+    except OSError:
+        return None, None
+    lines = [l for l in lines if l.strip() and not l.lstrip().startswith("#")]
+    if not lines:
+        return None, None
+    try:
+        value = float(lines[0].strip().rstrip("%"))
+    except ValueError:
+        return None, None
+    if value > 1:
+        value = value / 100.0
+    return value, " ".join(lines[1:]).strip() or "no reason recorded"
 
 
 def legacy_profile(profiles, store, canvas):
@@ -207,7 +261,31 @@ def card_band(a, pr):
     return best
 
 
-def measure(path, pr, paper):
+def canvas_fit(path, canvas_h, tol=CANVAS_OVERFLOW):
+    """Does the composed card fit the canvas it was drawn into?
+
+    Read from the composer's sidecar beside the frame, because the pixels cannot
+    tell a card that continues past the edge on purpose from one the canvas
+    clipped: both leave the card's sides running to the last row. Without a
+    sidecar the answer is unknown, and unknown is reported as unknown - a check
+    that cannot run must not look like a check that passed.
+    """
+    side = os.path.splitext(path)[0] + ".json"
+    if not os.path.isfile(side):
+        return {"fit": "unknown"}
+    try:
+        meta = json.load(open(side, encoding="utf-8"))
+    except Exception:
+        return {"fit": "unknown"}
+    top, height = meta.get("phone_top"), meta.get("phone_h")
+    if top is None or height is None:
+        return {"fit": "unknown"}
+    over = int(top) + int(height) - int(canvas_h)
+    return {"fit": "fits" if over <= tol * canvas_h else "clipped",
+            "overflow": over}
+
+
+def measure(path, pr, paper, max_dead_band=MAX_DEAD_BAND):
     from PIL import Image
     im = Image.open(path).convert("RGB")
     a = np.asarray(im).astype(np.int16)
@@ -223,6 +301,7 @@ def measure(path, pr, paper):
     # 1080 canvas, so a centred band started 97 px inside the card, read the card's
     # own paper as the gradient behind it, and measured a 21-row fragment - which
     # the gate then reported as six repos failing on geometry that is correct.
+    fit = canvas_fit(path, h)
     band = card_band(a, pr)
     if band is None:
         return {"frame": path, "error": "no card edge %d px wide in this frame"
@@ -263,7 +342,27 @@ def measure(path, pr, paper):
     if width_off > WIDTH_TOL:
         fails.append("card is %d px wide, the capture is drawn at %.1f px"
                      % (int(pr["phone_w"]), drawn))
+    blank_bottom = edge_run(row < 0.002, False)
+    card_h = int(card.shape[0])
+    dead = (blank_bottom / float(card_h)) if card_h else 0.0
+    # The card's own bottom edge against the canvas: a small mock on an empty
+    # canvas is the same defect as a card that stops early, seen from outside.
+    canvas_gap = (h - 1 - y1) / float(h)
+    if canvas_gap > max_dead_band:
+        fails.append("card ends %d px above the canvas bottom, %.1f%% of the "
+                     "canvas empty below it; the rule is %.0f%%"
+                     % (h - 1 - y1, canvas_gap * 100, max_dead_band * 100))
+    if fit.get("fit") == "clipped":
+        fails.append("the composed card is %d px taller than the canvas "
+                     "(%.1f%% of its height), so the canvas clips it and the frame "
+                     "is a crop whatever row the cut landed on"
+                     % (fit["overflow"], 100.0 * fit["overflow"] / h))
+    if not note and dead > max_dead_band:
+        fails.append("blank band %.1f%% of the card's height below the last row of "
+                     "content (%d of %d px); the rule is %.0f%%"
+                     % (dead * 100, blank_bottom, card_h, max_dead_band * 100))
     return {
+        "canvas_fit": fit,
         "frame": path,
         "card": [x0, y0, x1, y1],
         "card_w": int(pr["phone_w"]),
@@ -271,11 +370,99 @@ def measure(path, pr, paper):
         "strip_left": strip_l,
         "strip_right": strip_r,
         "blank_top": edge_run(row < 0.002, True),
-        "blank_bottom": edge_run(row < 0.002, False),
+        "blank_bottom": blank_bottom,
+        "dead_band": round(dead, 4),
+        "canvas_gap": round(canvas_gap, 4),
         "note": note,
         "fails": fails,
         "ok": not fails,
     }
+
+
+def selftest():
+    """Prove the dead-band rule fails what it should, on frames built to fail.
+
+    A gate nobody has seen fail is a gate that reports clean. This builds two
+    cards from the same code: one whose content runs to three quarters of the
+    card's height, and one that stops at half. The first must pass, the second
+    must fail with the band in the message, and the same frame must pass when the
+    threshold is lifted - which is what an override is for.
+    """
+    import tempfile
+    from PIL import Image
+
+    pr = {"W": 400, "H": 800, "phone_w": 320, "radius": 0,
+          "screen_w": 320, "phone_scale": 1.0}
+    paper = (255, 255, 255)
+    ink = (0, 0, 0)
+    behind = (120, 60, 100)  # far enough from both that neither reads as the gradient
+    card_y0, card_y1, card_x0, card_x1 = 100, 700, 40, 360
+    card_h = card_y1 - card_y0
+
+    def build(ink_frac, card_bottom=None, side=None):
+        bottom = card_bottom or card_y1
+        a = np.zeros((pr["H"], pr["W"], 3), dtype=np.uint8)
+        a[:, :] = behind
+        a[card_y0:bottom, card_x0:card_x1] = paper
+        stop = card_y0 + int((bottom - card_y0) * ink_frac)
+        a[card_y0 + 8:stop, card_x0 + 8:card_x1 - 8] = ink
+        f = os.path.join(tempfile.mkdtemp(), "card.png")
+        Image.fromarray(a).save(f)
+        if side:
+            json.dump(side, open(os.path.splitext(f)[0] + ".json", "w"))
+        return f
+
+    ok_frame = build(0.80)
+    bad_frame = build(0.50)
+    # A card that fills its own height but ends halfway up the canvas: the defect
+    # that was green while 30 of giftplanner's 78 frames had it.
+    short_canvas = build(0.90, card_bottom=400)
+    r_ok = measure(ok_frame, pr, paper)
+    r_bad = measure(bad_frame, pr, paper)
+    r_lifted = measure(bad_frame, pr, paper, max_dead_band=0.60)
+    r_canvas = measure(short_canvas, pr, paper)
+    # A card the canvas cannot hold: it looks identical to one that continues
+    # past the edge on purpose, so only the composer's own numbers can tell them
+    # apart. Built with a sidecar that says the card is 300 px too tall.
+    clipped = build(0.90, card_bottom=pr["H"] - 1,
+                    side={"phone_top": card_y0, "phone_h": pr["H"] - card_y0 + 300})
+    r_clipped = measure(clipped, pr, paper)
+    # The same frame with a card that runs a few pixels past the edge, which is
+    # how a page that continues is drawn.
+    continues = build(0.90, card_bottom=pr["H"] - 1,
+                      side={"phone_top": card_y0, "phone_h": pr["H"] - card_y0 + 10})
+    r_continues = measure(continues, pr, paper)
+    fails = []
+    if not r_ok.get("ok"):
+        fails.append("a card with 20% paper below its content failed: %s" % r_ok.get("fails"))
+    if r_bad.get("ok"):
+        fails.append("a card with 50% paper below its content passed")
+    elif not any("blank band" in f for f in r_bad["fails"]):
+        fails.append("the failure did not name the blank band: %s" % r_bad["fails"])
+    if r_clipped.get("ok"):
+        fails.append("a card 300 px taller than its canvas passed")
+    elif not any("taller than the canvas" in f for f in r_clipped["fails"]):
+        fails.append("the clipped card failed without saying it is taller than the "
+                     "canvas: %s" % r_clipped["fails"])
+    if not r_continues.get("ok"):
+        fails.append("a card running 10 px past the edge failed: %s"
+                     % r_continues.get("fails"))
+    if not r_lifted.get("ok"):
+        fails.append("the same frame did not pass with the threshold lifted: %s"
+                     % r_lifted.get("fails"))
+    if r_canvas.get("ok"):
+        fails.append("a card ending halfway up the canvas passed")
+    elif not any("canvas" in f for f in r_canvas["fails"]):
+        fails.append("the canvas failure did not name the canvas: %s" % r_canvas["fails"])
+    for f in fails:
+        print("FAIL selftest: " + f)
+    if not fails:
+        print("card_fill self-test: 20% paper passes, 50% paper fails and names the "
+              "band, a card ending halfway up the canvas fails on the canvas gap, "
+              "a card 300 px taller than its canvas fails as a crop by another name, "
+              "a card running 10 px past the edge passes, and the same frame passes "
+              "once the threshold is lifted")
+    return 1 if fails else 0
 
 
 def main():
@@ -285,9 +472,34 @@ def main():
                     help="a directory of frames, e.g. store/screenshots/ipad")
     ap.add_argument("--frame", dest="frames", action="append", default=[])
     ap.add_argument("--profile", default="auto", help="auto, or a canvas2 profile name")
+    ap.add_argument("--max-dead-band", type=float, default=None,
+                    help="blank paper below the last row, as a share of the card's "
+                         "height (default 0.25, or the repo's override file)")
+    ap.add_argument("--why", default="",
+                    help="the reason for a raised --max-dead-band; required with it")
+    ap.add_argument("--selftest", action="store_true",
+                    help="prove the dead-band rule fails a frame it should, then exit")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
+    if args.selftest:
+        return selftest()
     repo = os.path.abspath(args.repo)
+    file_max, file_why = read_override(repo)
+    max_dead_band = args.max_dead_band if args.max_dead_band is not None else (
+        file_max if file_max is not None else MAX_DEAD_BAND)
+    if args.max_dead_band is not None and args.max_dead_band > MAX_DEAD_BAND:
+        if not args.why.strip():
+            raise SystemExit("a raised --max-dead-band needs --why: an override that "
+                             "nobody wrote down is a rule that stopped existing")
+    override = None
+    if max_dead_band > MAX_DEAD_BAND:
+        override = {"max_dead_band": max_dead_band,
+                    "why": args.why.strip() or file_why,
+                    "source": "--max-dead-band" if args.max_dead_band is not None
+                              else OVERRIDE_FILE}
+        print("OVERRIDE dead band %.0f%% (rule %.0f%%): %s [%s]"
+              % (max_dead_band * 100, MAX_DEAD_BAND * 100,
+                 override["why"], override["source"]))
     tools = os.path.join(repo, "store", "screenshots", "tools")
     if not os.path.isdir(tools):
         # This check measures a card inside a canvas whose insets it reads from
@@ -320,12 +532,17 @@ def main():
         from PIL import Image
         size = Image.open(p).size
         name, pr = pick_profile(profiles, size, args.profile)
-        r = measure(p, pr, paper)
+        r = measure(p, pr, paper, max_dead_band)
         r["profile"] = name
+        if override:
+            r["override"] = override
         results.append(r)
     bad = [r for r in results if not r.get("ok")]
     if args.json:
-        print(json.dumps({"count": len(results), "failed": len(bad), "frames": results}, indent=2))
+        print(json.dumps({"count": len(results), "failed": len(bad),
+                          "max_dead_band": max_dead_band,
+                          "override": override,
+                          "frames": results}, indent=2))
     else:
         for r in results:
             rel = os.path.relpath(r["frame"], repo)
@@ -334,9 +551,9 @@ def main():
             elif r.get("note"):
                 print("ok*  %s  %s  %s" % (rel, r["profile"], r["note"]))
             elif r["ok"]:
-                print("ok   %s  %s  strip %d/%d  blank top %d bottom %d"
+                print("ok   %s  %s  strip %d/%d  dead band %.1f%%  canvas gap %.1f%%"
                       % (rel, r["profile"], r["strip_left"], r["strip_right"],
-                         r["blank_top"], r["blank_bottom"]))
+                         r.get("dead_band", 0) * 100, r.get("canvas_gap", 0) * 100))
             else:
                 print("FAIL %s  %s  %s" % (rel, r["profile"], "; ".join(r["fails"])))
         unmeasured = [r for r in results if r.get("note")]
