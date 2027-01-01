@@ -80,6 +80,15 @@ LOGICAL = ("screen_w", "screen_min")  # px in the capture's own space: never can
 # how a rule stops being one.
 MAX_DEAD_BAND = 0.25
 
+# How far a composed card may run past the canvas's bottom edge, as a share of the
+# canvas height. A card that continues below the frame is a composition choice and
+# is drawn a few tens of pixels past the edge on purpose; a card that is hundreds
+# of pixels too tall is a crop by another name, because the canvas clips it and
+# slices whatever sits at the frame's own bottom edge. Every band measurement
+# looks below the cut and passes in both cases, which is why this needs its own
+# number.
+CANVAS_OVERFLOW = 0.03
+
 # A repo that cannot meet the rule yet records why, in the tree, where the next
 # person will see it before they see a green check. The file's first line is the
 # threshold, the rest is the reason. The gate prints it on every run, so a repo
@@ -252,6 +261,30 @@ def card_band(a, pr):
     return best
 
 
+def canvas_fit(path, canvas_h, tol=CANVAS_OVERFLOW):
+    """Does the composed card fit the canvas it was drawn into?
+
+    Read from the composer's sidecar beside the frame, because the pixels cannot
+    tell a card that continues past the edge on purpose from one the canvas
+    clipped: both leave the card's sides running to the last row. Without a
+    sidecar the answer is unknown, and unknown is reported as unknown - a check
+    that cannot run must not look like a check that passed.
+    """
+    side = os.path.splitext(path)[0] + ".json"
+    if not os.path.isfile(side):
+        return {"fit": "unknown"}
+    try:
+        meta = json.load(open(side, encoding="utf-8"))
+    except Exception:
+        return {"fit": "unknown"}
+    top, height = meta.get("phone_top"), meta.get("phone_h")
+    if top is None or height is None:
+        return {"fit": "unknown"}
+    over = int(top) + int(height) - int(canvas_h)
+    return {"fit": "fits" if over <= tol * canvas_h else "clipped",
+            "overflow": over}
+
+
 def measure(path, pr, paper, max_dead_band=MAX_DEAD_BAND):
     from PIL import Image
     im = Image.open(path).convert("RGB")
@@ -268,6 +301,7 @@ def measure(path, pr, paper, max_dead_band=MAX_DEAD_BAND):
     # 1080 canvas, so a centred band started 97 px inside the card, read the card's
     # own paper as the gradient behind it, and measured a 21-row fragment - which
     # the gate then reported as six repos failing on geometry that is correct.
+    fit = canvas_fit(path, h)
     band = card_band(a, pr)
     if band is None:
         return {"frame": path, "error": "no card edge %d px wide in this frame"
@@ -318,11 +352,17 @@ def measure(path, pr, paper, max_dead_band=MAX_DEAD_BAND):
         fails.append("card ends %d px above the canvas bottom, %.1f%% of the "
                      "canvas empty below it; the rule is %.0f%%"
                      % (h - 1 - y1, canvas_gap * 100, max_dead_band * 100))
+    if fit.get("fit") == "clipped":
+        fails.append("the composed card is %d px taller than the canvas "
+                     "(%.1f%% of its height), so the canvas clips it and the frame "
+                     "is a crop whatever row the cut landed on"
+                     % (fit["overflow"], 100.0 * fit["overflow"] / h))
     if not note and dead > max_dead_band:
         fails.append("blank band %.1f%% of the card's height below the last row of "
                      "content (%d of %d px); the rule is %.0f%%"
                      % (dead * 100, blank_bottom, card_h, max_dead_band * 100))
     return {
+        "canvas_fit": fit,
         "frame": path,
         "card": [x0, y0, x1, y1],
         "card_w": int(pr["phone_w"]),
@@ -359,7 +399,7 @@ def selftest():
     card_y0, card_y1, card_x0, card_x1 = 100, 700, 40, 360
     card_h = card_y1 - card_y0
 
-    def build(ink_frac, card_bottom=None):
+    def build(ink_frac, card_bottom=None, side=None):
         bottom = card_bottom or card_y1
         a = np.zeros((pr["H"], pr["W"], 3), dtype=np.uint8)
         a[:, :] = behind
@@ -368,6 +408,8 @@ def selftest():
         a[card_y0 + 8:stop, card_x0 + 8:card_x1 - 8] = ink
         f = os.path.join(tempfile.mkdtemp(), "card.png")
         Image.fromarray(a).save(f)
+        if side:
+            json.dump(side, open(os.path.splitext(f)[0] + ".json", "w"))
         return f
 
     ok_frame = build(0.80)
@@ -379,6 +421,17 @@ def selftest():
     r_bad = measure(bad_frame, pr, paper)
     r_lifted = measure(bad_frame, pr, paper, max_dead_band=0.60)
     r_canvas = measure(short_canvas, pr, paper)
+    # A card the canvas cannot hold: it looks identical to one that continues
+    # past the edge on purpose, so only the composer's own numbers can tell them
+    # apart. Built with a sidecar that says the card is 300 px too tall.
+    clipped = build(0.90, card_bottom=pr["H"] - 1,
+                    side={"phone_top": card_y0, "phone_h": pr["H"] - card_y0 + 300})
+    r_clipped = measure(clipped, pr, paper)
+    # The same frame with a card that runs a few pixels past the edge, which is
+    # how a page that continues is drawn.
+    continues = build(0.90, card_bottom=pr["H"] - 1,
+                      side={"phone_top": card_y0, "phone_h": pr["H"] - card_y0 + 10})
+    r_continues = measure(continues, pr, paper)
     fails = []
     if not r_ok.get("ok"):
         fails.append("a card with 20% paper below its content failed: %s" % r_ok.get("fails"))
@@ -386,6 +439,14 @@ def selftest():
         fails.append("a card with 50% paper below its content passed")
     elif not any("blank band" in f for f in r_bad["fails"]):
         fails.append("the failure did not name the blank band: %s" % r_bad["fails"])
+    if r_clipped.get("ok"):
+        fails.append("a card 300 px taller than its canvas passed")
+    elif not any("taller than the canvas" in f for f in r_clipped["fails"]):
+        fails.append("the clipped card failed without saying it is taller than the "
+                     "canvas: %s" % r_clipped["fails"])
+    if not r_continues.get("ok"):
+        fails.append("a card running 10 px past the edge failed: %s"
+                     % r_continues.get("fails"))
     if not r_lifted.get("ok"):
         fails.append("the same frame did not pass with the threshold lifted: %s"
                      % r_lifted.get("fails"))
@@ -398,7 +459,9 @@ def selftest():
     if not fails:
         print("card_fill self-test: 20% paper passes, 50% paper fails and names the "
               "band, a card ending halfway up the canvas fails on the canvas gap, "
-              "and the same frame passes once the threshold is lifted")
+              "a card 300 px taller than its canvas fails as a crop by another name, "
+              "a card running 10 px past the edge passes, and the same frame passes "
+              "once the threshold is lifted")
     return 1 if fails else 0
 
 
