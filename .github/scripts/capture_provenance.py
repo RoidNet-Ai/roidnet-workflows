@@ -68,6 +68,16 @@ def git_head_for(directory):
     return {"commit": commit, "committed_at": when}
 
 
+def _is_ancestor(commit, ref="HEAD"):
+    """True when commit is in the history of ref."""
+    try:
+        subprocess.check_output(["git", "merge-base", "--is-ancestor", commit, ref],
+                                stderr=subprocess.DEVNULL)
+        return True
+    except Exception:
+        return False
+
+
 def write(directory, run_id, attempt, started_at, commit):
     files = {}
     for path in captures(directory):
@@ -102,26 +112,25 @@ def check(directory, strict_mtime=True):
             return 2
     history = git_head_for(directory)
 
-    if record and history:
-        same = record.get("commit", "").startswith(history["commit"][:12]) or \
-            history["commit"].startswith(record.get("commit", "")[:12])
-        if same:
-            print("HEAD from run record: %s (run %s attempt %s), agrees with the "
-                  "commit that last wrote %s"
-                  % (record["commit"][:12], record["run_id"],
-                     record.get("attempt", "?"), directory))
-        else:
-            print("DISAGREE run record says %s (run %s), git history says %s "
-                  "(committed %s) - the record and the tree disagree about who "
-                  "wrote these captures"
-                  % (record["commit"][:12], record["run_id"],
-                     history["commit"][:12], history["committed_at"]))
+    if record:
+        head = record.get("commit", "")
+        print("HEAD from run record: %s (run %s attempt %s)"
+              % (head[:12], record.get("run_id", "?"), record.get("attempt", "?")))
+        # The record names the head the captures were SHOT AT; the last commit
+        # that touched the captures tree is the commit that committed them, so
+        # the two are never equal by design and comparing them for equality was
+        # wrong - it failed the first honest run. What has to hold is that the
+        # shot-at commit is in this tree's history.
+        if head and not _is_ancestor(head):
+            print("DISAGREE the record names %s and this tree does not contain it"
+                  % head[:12])
             return 1
-    elif record:
-        print("HEAD from run record: %s (run %s attempt %s); no git history for "
-              "%s to compare against"
-              % (record["commit"][:12], record["run_id"],
-                 record.get("attempt", "?"), directory))
+        if history and not (head.startswith(history["commit"][:12])
+                            or history["commit"].startswith(head[:12])):
+            print("note: %s was last written by %s (committed %s) - expected, "
+                  "since the record names the head the captures were shot at and "
+                  "that is not the commit that carries them"
+                  % (directory, history["commit"][:12], history["committed_at"]))
     elif history:
         print("HEAD from git history: %s (committed %s); no run record beside the "
               "captures - this repo has no provenance step, so the head is the "
